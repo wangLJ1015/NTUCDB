@@ -23,7 +23,7 @@
 | `AGENTS.md` | 所有 AI agent 的固定流程、角色表、硬性規則、技術約定 |
 | `CONTRIBUTING.md` | 每位組員負責的查詢與工作 |
 | `docs/roles/*.md` | 各角色的職責與限制（協調者、實作者、檢查者、交叉審查者、學習助手） |
-| `docs/plan/status.md` | 目前階段、前置準備與各查詢的進度 |
+| `docs/plan/tasks.md` | 任務拆分 J01～J31：負責人、日期、依賴、完成條件；進度以 GitHub Issues 為準 |
 | `docs/plan/roadmap.md` | 開發藍圖：決策清單、規格缺口、SQL 分工、雙 session 流程、各階段 workflow（11/11 定案） |
 | `docs/spec/data_dictionary.md` | 17 張資料表的欄位、型態、鍵、限制、值域與 referential triggers（實作的主要依據） |
 | `docs/spec/business_rules.md` | 業務規則 BR-01～BR-45（含 11/3 修訂紀錄） |

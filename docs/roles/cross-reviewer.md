@@ -4,7 +4,7 @@
 |---|---|
 | 替誰工作 | SuperYoruko |
 | 工具 | Codex |
-| 啟用條件 | wangLJ1015 在 `docs/plan/status.md` 標示啟用後才能進行；未啟用時不得擔任此角色 |
+| 啟用條件 | wangLJ1015 把 J17 Issue 標上 `in-progress` 後才能進行；未啟用時不得擔任此角色 |
 | 審查範圍 | P2 schema 與約束、P4 資料管線、P5 API 與交易 |
 
 用另一個模型獨立審查，可以找出 Claude 的實作者與檢查者都沒發現的問題。

@@ -1,6 +1,6 @@
 # 參與指南
 
-本檔記錄每位組員負責的工作。開發流程與各階段細節見 [`docs/plan/roadmap.md`](docs/plan/roadmap.md)，目前進度見 [`docs/plan/status.md`](docs/plan/status.md)。使用 AI agent 的組員，也要讓 agent 先讀 [`AGENTS.md`](AGENTS.md)。
+本檔記錄每位組員負責的工作。開發流程與各階段細節見 [`docs/plan/roadmap.md`](docs/plan/roadmap.md)，每項任務的依賴與完成條件見 [`docs/plan/tasks.md`](docs/plan/tasks.md)，目前進度看 GitHub Issues：每個任務 `[Jxx]` 一個 Issue，已指派給負責人。使用 AI agent 的組員，也要讓 agent 先讀 [`AGENTS.md`](AGENTS.md)。
 
 ## 成員
 
@@ -58,7 +58,7 @@
 ### 其他工作
 
 - **資料管線審查（P4）：** 檢查 PTT 文章對應到班次的規則是否合理，抽查「對應不到」與「缺學期」的文章，確認待處理清單的內容。
-- **交叉審查（選配）：** 若 wangLJ1015 啟用，用 Codex 唯讀審查 P2 schema 與 P5 交易，做法見 [`docs/roles/cross-reviewer.md`](docs/roles/cross-reviewer.md)。
+- **交叉審查（選配）：** 若 wangLJ1015 把 J17 Issue 標上 `in-progress`，用 Codex 唯讀審查 P2 schema 與 P5 交易，做法見 [`docs/roles/cross-reviewer.md`](docs/roles/cross-reviewer.md)。
 - **人工標註（支援）：** 視需要分擔 MC-Chiang-777 的標註。
 - **P11：** 調校 U01。
 
@@ -99,8 +99,8 @@ P3 完成後會有詳細的 SQL 指南 `docs/team/sql_guide.md`，以下是大�
 1. 從最新的 `main` 開分支：`sql/<GitHub 帳號>/<代號>`，例如 `sql/MC-Chiang-777/U04`。
 2. 讀查詢檔開頭的要求，在 `-- BEGIN SQL` 與 `-- END SQL` 之間寫查詢。
 3. 用自己的 Neon branch 跑該查詢的測試，例如 `pytest backend/tests/queries/test_u04.py`。
-4. 測試通過後開 PR，在 [`docs/plan/status.md`](docs/plan/status.md) 把該查詢改為「待審」。
-5. 由下一位組員 review 後合併，合併者把狀態改為「已合併」。
+4. 測試通過後開 PR，說明寫 `Refs #<該批次的 Issue 編號>`（批次最後一個查詢寫 `Closes #`）。
+5. 由下一位組員 review 後合併，再到 Issue 勾選該查詢。
 
 | 作者 | Reviewer |
 |---|---|
