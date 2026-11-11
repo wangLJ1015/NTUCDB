@@ -66,6 +66,7 @@ P0 實作者列出的待決定事項（`docs/spec/traceability.md` 第 4 節）�
 | Q-09 | 被隱藏的留言可以恢復：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（schema 變更，已核准） |
 | 檢查 5 | 健康檢查的連線測試列為 H-03 允許清單中唯一的非交易例外 |
 | 檢查 10 | 保留 `REMARK_LIKE`，另在 `REMARK` 新增 `like_count`，按讚與取消在同一交易中更新兩者（刻意的反正規化，schema 變更，已核准）；U04 用 limit／offset 分頁，效能目標只要求前 10 頁；keyset 分頁留到 P11 比較 |
+| Q-10 | `MODERATION_LOG` 加 `CHECK`：`comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；`COMMENT` 加 (`comment_id`, `remark_id`) Unique，`MODERATION_LOG` 以此複合外鍵參照（schema 變更，11/12 已核准） |
 
 ### 3.1 會影響階段規劃的決策
 
@@ -176,7 +177,7 @@ P0 實作者列出的待決定事項（`docs/spec/traceability.md` 第 4 節）�
 
 1. 檢查者一律全新啟動，不 fork，不繼承對話。
 2. 給檢查者的 prompt 是固定範本，只填階段代號、commit SHA、檢查目錄路徑。實作者的回報、PR 說明、對話摘要都不傳。
-3. `.claude/settings.json` 拒絕 `Read(~/.claude/projects/**)`，避免讀到 session 紀錄。
+3. `.claude/settings.json` 拒絕 `Read(~/.claude/projects/**/*.jsonl)`，避免讀到 session 紀錄。只擋 `.jsonl` 是因為同一目錄下還有 Claude Code 的記憶檔（`.md`），擋整個目錄會讓所有 session 讀不到記憶。
 4. 檢查者沒有 Bash，也不能用 session 管理工具，所以無法搜尋對話紀錄或寫入程式碼。
 5. 實作者的 commit 訊息只寫做了什麼，不寫思考過程。
 6. 檢查者對照規格讀程式碼，不接受程式註解裡的自我辯護當作通過依據。
