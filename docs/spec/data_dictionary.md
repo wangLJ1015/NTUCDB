@@ -110,7 +110,7 @@
 | `merged_into` | COURSE | Restrict | Cascade |
 
 > 註：
-> - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。尚未生成摘要時為空。批次工作只在新結果的時間比現有值新時才覆寫（BR-41、`transactions.md` T-07）。
+> - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。從未生成過摘要時為空；課程已沒有任何公開資料時，批次把 `ai_summary` 清為空值，但這一欄仍記錄當次的時間。批次工作只在新結果的時間比現有值新時才覆寫（BR-41、`transactions.md` T-07）。
 > - **Trigger：併入不可成環（11/11 新增，G-12）**。在 `COURSE` 新增或修改 `merged_into` 時，沿 `merged_into` 鏈往下走，若會回到這一列的 `course_code` 就拒絕（以自訂 SQLSTATE 回報，`transactions.md` 對應為 HTTP 409 `merge_cycle`）。併行的整併由 W-23 的交易層級 advisory lock 依序執行，避免兩個交易同時通過檢查。鏈可以多層；查詢端用遞迴跟隨到最末端（U02、U01）。
 
 ## COURSE_OFFERING
@@ -168,7 +168,7 @@
 
 > 註：
 > - `coolness_score` 越高表示負擔越輕（BR-15）。
-> - `updated_at`：內容（分數、內文、匿名設定、所屬班次，以及 Admin 修改標籤）最後一次變更的時間，同時作為樂觀鎖的版本（`transactions.md` T-04）。只改狀態、或背景工作寫入 AI 抽取的標籤時不更新此欄。建立時等於 `created_at`。
+> - `updated_at`：內容（分數、內文、匿名設定、所屬班次、標籤，包括背景工作寫入 AI 抽取的標籤）最後一次變更的時間，以及作者撤回（`state_machines.md` R9）的時間；同時作為樂觀鎖的版本（`transactions.md` T-04）。Admin 只改狀態（核准、退回、隱藏、恢復、刪除）時不更新此欄，這些動作的時間記在 `MODERATION_LOG`。建立時等於 `created_at`。AI 摘要批次以此欄與 `MODERATION_LOG.action_at` 判斷課程資料是否有變動（`query_catalog.md` S01 要求 3）。
 > - `published_at`：最近一次因核准（站內）或建立（站外）而公開的時間；從未公開過為空。作者修改已公開的評價回到 `Pending` 時保留原值，重新核准時更新；從 `Hidden` 恢復時不更新。
 > - **Trigger：互斥且完全特化（11/11 新增，G-01）**。以 `DEFERRABLE INITIALLY DEFERRED` 的 constraint trigger 實作，在交易提交時檢查：每一列 `REMARK` 在 `INTERNAL_REVIEW` 與 `EXTERNAL_REVIEW` 中恰好有一列。觸發時機包括新增 `REMARK`、新增子類別列，以及子類別列的 `remark_id` 被修改或刪除。違反時整筆交易失敗。
 

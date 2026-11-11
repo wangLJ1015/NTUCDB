@@ -19,7 +19,7 @@
 | R6 | Pending | Rejected | Admin | 不是作者本人；`expected_updated_at` 相同；`reason` 必填 | `Reject` | |
 | R7 | Published | Hidden | Admin | `reason` 必填 | `Hide` | |
 | R8 | Hidden | Published | Admin | 該評價最近一筆 `Hide` 之後沒有其他改變狀態的紀錄（確認隱藏前為 Published） | `Restore` | `published_at` 不變 |
-| R9 | Pending、Published、Rejected、Hidden | Deleted | 作者本人 | | — | 撤回（G-08） |
+| R9 | Pending、Published、Rejected、Hidden | Deleted | 作者本人 | | — | 撤回（G-08）；更新 `updated_at`，讓摘要批次偵測到（S01 要求 3） |
 | R10 | Pending、Published、Rejected、Hidden | Deleted | Admin | `reason` 必填 | `Delete` | |
 | R11 | Deleted 以外 | 不變 | Admin | 目標班次存在；`reason` 必填 | `Move` | 改 `offering_id`，更新 `updated_at`（BR-42） |
 

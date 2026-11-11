@@ -54,7 +54,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-03 | 刪除自己的帳號（API-06） | 驗證密碼 → `account_status` 改為 Deleted（條件：目前為 Active） | AL-01 | 422 |
 | W-04 | 發表站內評價（API-16） | 新增 `REMARK`（Pending、User）與 `INTERNAL_REVIEW`，兩者同一交易（G-01 在提交時檢查） | 無；班次以外鍵檢查 | 422 |
 | W-05 | 作者修改評價（API-17） | 鎖列檢查 → 條件式更新 `REMARK`（分數、`status = Pending`、`updated_at = now()`）與 `INTERNAL_REVIEW` | AL-02；本人、站內、狀態為 Pending／Published／Rejected、版本相同（T-04） | 403、404、409 |
-| W-06 | 作者撤回（API-18） | 鎖列檢查 → `status` 改為 Deleted | AL-02；本人、不是 Deleted | 403、404、409 |
+| W-06 | 作者撤回（API-18） | 鎖列檢查 → `status` 改為 Deleted、`updated_at = now()` | AL-02；本人、不是 Deleted | 403、404、409 |
 | W-07 | 按讚與取消（API-19、20） | 按讚：檢查評價為 Published → 新增 `REMARK_LIKE`（`ON CONFLICT DO NOTHING`）。取消：刪除該列 | AL-03（只在按讚時） | 404 |
 | W-08 | 收藏與取消（API-21、22） | 同 W-07，對 `BOOKMARK` | AL-03（只在收藏時） | 404 |
 | W-09 | 留言（API-23） | 檢查評價為 Published → 新增 `COMMENT`（Visible） | AL-03 | 404 |
@@ -75,10 +75,11 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-24 | 主檔新增與修改（API-49～56） | 新增或更新單一主檔列。新增班次時，同一交易新增至少一列 `OFFERING_INSTRUCTOR`；修改授課教師時，鎖班次列（AL-15）後刪除該班次全部 `OFFERING_INSTRUCTOR` 再新增 | AL-15（只在修改授課教師時） | 404、409、422 |
 | W-25 | 停權與恢復帳號（API-57） | 鎖對象帳號檢查 → 更新 `account_status` | AL-16；不是自己、不是 `system`、不是 Deleted | 404、409、422 |
 | W-26 | 設為 Admin（API-58） | 鎖對象帳號檢查 → 新增 `ADMIN` | AL-16；Active、不是 `system`；已是 Admin 由 Unique 判斷 | 404、409、422 |
-| W-27 | 寫入 AI 摘要（背景工作、API-59） | 交易外：S01 取得資料與 `data_as_of` → 呼叫 Gemini。交易內：條件式更新 `ai_summary`、`ai_summary_updated_at = data_as_of`（T-07） | 無 | 0 列時丟棄結果 |
-| W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文 → 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與讀取時相同 → 刪除該評價全部 `REMARK_TAG` 後新增；不更新 `updated_at`、不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
+| W-27 | 寫入 AI 摘要（背景工作、API-59） | 交易外：S01 取得資料與 `data_as_of` → 課程已沒有公開評價與成績時不呼叫 Gemini，摘要為空值；否則呼叫 Gemini。交易內：條件式更新 `ai_summary`、`ai_summary_updated_at = data_as_of`（T-07） | 無 | 0 列時丟棄結果 |
+| W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文 → 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與讀取時相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
 
 - 主檔沒有版本欄位，兩位 Admin 同時修改同一列主檔時以後寫入者為準；這是已知取捨，主檔修改頻率很低。
+- W-06、W-28 會更新 `updated_at`，讓 AI 摘要批次偵測到變動（S01 要求 3）。代價是作者若在標籤寫入前開啟編輯頁，送出時會得到 409 `stale_version`，重新整理即可；標籤通常在核准後數秒內寫入。
 - 刪除列只出現在 W-07、W-08（取消）、W-17、W-28（覆寫標籤）、W-24（取代授課教師），都是 `data_dictionary.md` 允許 `DELETE` 的表。
 
 ## 4 寫入交易內的鎖定與狀態檢查（允許清單）

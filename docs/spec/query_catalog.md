@@ -18,7 +18,8 @@
 8. 列表查詢的 `limit`、`offset` 由 API 傳入（API 會傳 `limit + 1` 判斷是否還有下一頁），查詢照實套用。
 9. 字串比對中使用者輸入的 `%`、`_`、`\` 必須當成一般字元，不得變成萬用字元。
 10. 匿名規則（BR-24、BR-48）：回傳作者顯示名稱的查詢一律遵守——站內非匿名且作者帳號未刪除為 username；作者帳號已刪除為 `已刪除的使用者`；匿名一律為 `匿名`；站外為空值。匿名評價在任何欄位都不得出現作者的代號、名稱或信箱。
-11. 計數不得因多表連接而重複計算（例如同時連接按讚、標籤、留言時，讚數被標籤數放大）。每個含計數的查詢都有對應的測試。
+11. 回傳 `instructor_ids`、`instructor_names` 的查詢，兩個陣列都列出該班次的全部教師，依 `instructor_id` 排序，位置一一對應（同 M03 要求 4）。
+12. 計數不得因多表連接而重複計算（例如同時連接按讚、標籤、留言時，讚數被標籤數放大）。每個含計數的查詢都有對應的測試。
 
 ### 1.1 效能量測方式
 
@@ -231,7 +232,7 @@
 | 負責人／批次／難度 | MC-Chiang-777／T2／困難（P11 調校對象之一） |
 | 相關 BR | BR-13、BR-16、BR-18、BR-19、BR-24、BR-34、BR-48 |
 | 參數 | `course_code text`、`kind text NULL`、`offering_id bigint NULL`、`instructor_id bigint NULL`、`tag text NULL`、`sort text`、`viewer_id bigint NULL`、`limit int`、`offset int` |
-| 回傳欄位 | `remark_id bigint`、`kind text`、`offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_ids bigint[]`、`instructor_names text[]`、`quality_score smallint`、`coolness_score smallint`、`sweetness_score smallint`、`substance_score smallint`、`avg_score numeric`、`score_source text`、`tags text[]`、`like_count bigint`、`comment_count bigint`、`liked_by_me boolean`、`bookmarked_by_me boolean`、`is_mine boolean`、`published_at timestamptz`、`author_display text NULL`、`content text NULL`、`article_id bigint NULL`、`platform text NULL`、`article_title text NULL`、`article_url text NULL`、`article_posted_at timestamptz NULL`、`article_status text NULL` |
+| 回傳欄位 | `remark_id bigint`、`kind text`、`course_code text`、`course_name text`、`offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_ids bigint[]`、`instructor_names text[]`、`quality_score smallint`、`coolness_score smallint`、`sweetness_score smallint`、`substance_score smallint`、`avg_score numeric`、`score_source text`、`tags text[]`、`like_count bigint`、`comment_count bigint`、`liked_by_me boolean`、`bookmarked_by_me boolean`、`is_mine boolean`、`published_at timestamptz`、`author_display text NULL`、`content text NULL`、`article_id bigint NULL`、`platform text NULL`、`article_title text NULL`、`article_url text NULL`、`article_posted_at timestamptz NULL`、`article_status text NULL` |
 | 排序與分頁 | 見要求 6；`limit`、`offset` |
 | 效能目標 | perf p95 < 300 ms（約 300 萬筆按讚） |
 
@@ -240,7 +241,7 @@
 2. `kind`（`internal` 或 `external`）、`offering_id`、`instructor_id`（班次由該教師授課）、`tag`（評價帶有該標籤）有值時同時套用。
 3. `author_display` 依通用要求 10。`is_mine` 只在 `viewer_id` 等於站內評價作者時為真，其餘為假。
 4. `like_count` 為讚數；`comment_count` 只算 Visible 的留言；`liked_by_me`、`bookmarked_by_me` 在 `viewer_id` 為空時為假。
-5. `tags` 依字串排序。站內評價的 `content` 為內文、文章欄位為空值；站外評價相反。
+5. `tags` 依字串排序。站內評價的 `content` 為內文、文章欄位為空值；站外評價相反。`course_code`、`course_name` 為評價所屬班次目前的課程。
 6. `sort`：`newest` 依 `published_at` 由新到舊；`likes` 依 `like_count` 由多到少，再依 `published_at` 由新到舊；`avg_score` 依平均分數由高到低，再依 `published_at` 由新到舊。三種最後都依 `remark_id` 由大到小。
 
 邊界情況：課程沒有評價回傳 0 列；作者帳號已刪除；匿名評價的作者正在查看（`is_mine` 為真，`author_display` 仍為 `匿名`）；站外文章為 Broken 時照常回傳，`article_status` 讓前端標示。
@@ -254,7 +255,7 @@
 | 負責人／批次／難度 | MC-Chiang-777／T2／中等 |
 | 相關 BR | BR-19、BR-24、BR-32、BR-48 |
 | 參數 | `remark_id bigint`、`viewer_id bigint NULL`、`viewer_is_admin boolean` |
-| 回傳欄位 | U04 的全部欄位，另加 `status text`、`course_code text`、`course_name text`、`comments jsonb` |
+| 回傳欄位 | U04 的全部欄位，另加 `status text`、`comments jsonb` |
 | 排序與分頁 | 最多一列 |
 | 效能目標 | MVP p95 < 50 ms |
 
@@ -273,7 +274,7 @@
 | 負責人／批次／難度 | MC-Chiang-777／T2／中等 |
 | 相關 BR | BR-35～BR-39 |
 | 參數 | `course_code text`、`offering_id bigint NULL` |
-| 回傳欄位 | `offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_names text[]`、`report_id bigint`、`class_size int NULL`、`pct_a_plus`～`pct_f`（十欄，`numeric NULL`，名稱同資料字典）、`submitted_at timestamptz`、`is_latest boolean` |
+| 回傳欄位 | `offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_ids bigint[]`、`instructor_names text[]`、`report_id bigint`、`class_size int NULL`、`pct_a_plus`～`pct_f`（十欄，`numeric NULL`，名稱同資料字典）、`submitted_at timestamptz`、`is_latest boolean` |
 | 排序與分頁 | 班次依 `academic_year` 由新到舊、`term` 由大到小、`offering_id`；同一班次內 `is_latest` 為真者在前，其餘依 `submitted_at`、`report_id` 由新到舊；不分頁 |
 | 效能目標 | MVP p95 < 100 ms |
 
@@ -309,13 +310,13 @@
 | 負責人／批次／難度 | MC-Chiang-777／T2／簡單 |
 | 相關 BR | BR-33 |
 | 參數 | `user_id bigint`、`limit int`、`offset int` |
-| 回傳欄位 | `bookmarked_at timestamptz`、`is_available boolean`、`course_code text NULL`、`course_name text NULL`，再接 U04 的全部欄位 |
+| 回傳欄位 | `bookmarked_at timestamptz`、`is_available boolean`，再接 U04 的全部欄位 |
 | 排序與分頁 | `bookmarked_at` 由新到舊、`remark_id` 由大到小；`limit`、`offset` |
 | 效能目標 | MVP p95 < 100 ms |
 
 要求：
 1. 回傳該使用者的所有收藏。`is_available` 表示評價目前為 Published。
-2. `is_available` 為假時，`course_code`、`course_name` 與除了 `remark_id` 以外的 U04 欄位都為空值（陣列欄位為空陣列、布林欄位為假），不得透露未公開評價的內容。
+2. `is_available` 為假時，除了 `remark_id` 以外的 U04 欄位都為空值（陣列欄位為空陣列、布林欄位為假），不得透露未公開評價的內容。
 3. `is_available` 為真時，U04 欄位的規則與 U04 相同，`viewer_id` 即 `user_id`。
 
 測試要點：收藏的評價被隱藏後仍列出但不含內容；匿名；排序。
@@ -329,7 +330,7 @@
 | 負責人／批次／難度 | wangLJ1015／T2／中等 |
 | 相關 BR | BR-19、BR-22、BR-24、BR-45 |
 | 參數 | `status text`、`kind text NULL`、`course_code text NULL`、`viewer_user_id bigint`、`limit int`、`offset int` |
-| 回傳欄位 | U04 的全部欄位（`liked_by_me`、`bookmarked_by_me`、`is_mine` 以 `viewer_user_id` 計算），另加 `status text`、`course_code text`、`course_name text`、`created_at timestamptz`、`updated_at timestamptz`、`is_own boolean`、`last_log_action text NULL`、`last_log_at timestamptz NULL`、`last_log_reason text NULL` |
+| 回傳欄位 | U04 的全部欄位（`liked_by_me`、`bookmarked_by_me`、`is_mine` 以 `viewer_user_id` 計算），另加 `status text`、`created_at timestamptz`、`updated_at timestamptz`、`is_own boolean`、`last_log_action text NULL`、`last_log_at timestamptz NULL`、`last_log_reason text NULL` |
 | 排序與分頁 | `status = Pending` 時依 `updated_at` 由舊到新（先送先審）；其他狀態依 `updated_at` 由新到舊；最後依 `remark_id`；`limit`、`offset` |
 | 效能目標 | MVP p95 < 200 ms |
 
@@ -368,7 +369,7 @@
 | 負責人／批次／難度 | wangLJ1015／T2／中等 |
 | 相關 BR | BR-37、BR-38、BR-39、BR-47 |
 | 參數 | `status text`、`course_code text NULL`、`viewer_user_id bigint`、`limit int`、`offset int` |
-| 回傳欄位 | `report_id bigint`、`status text`、`offering_id bigint`、`course_code text`、`course_name text`、`academic_year smallint`、`term smallint`、`serial_no text`、`instructor_names text[]`、`class_size int NULL`、`pct_a_plus`～`pct_f`（十欄）、`submitter_username text`、`is_system_submitter boolean`、`submitted_at timestamptz`、`is_own boolean`、`current_report_id bigint NULL`、`current_class_size int NULL`、`current_pct_a_plus`～`current_pct_f`（十欄）、`max_abs_diff numeric NULL`、`published_count bigint` |
+| 回傳欄位 | `report_id bigint`、`status text`、`offering_id bigint`、`course_code text`、`course_name text`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_ids bigint[]`、`instructor_names text[]`、`class_size int NULL`、`pct_a_plus`～`pct_f`（十欄）、`submitter_username text`、`is_system_submitter boolean`、`submitted_at timestamptz`、`is_own boolean`、`current_report_id bigint NULL`、`current_class_size int NULL`、`current_pct_a_plus`～`current_pct_f`（十欄）、`max_abs_diff numeric NULL`、`published_count bigint` |
 | 排序與分頁 | `submitted_at` 由舊到新、`report_id`；`limit`、`offset` |
 | 效能目標 | MVP p95 < 200 ms |
 
@@ -405,7 +406,7 @@
 | 負責人／批次／難度 | wangLJ1015／T2／中等 |
 | 相關 BR | BR-43、BR-45 |
 | 參數 | `from_course_code text`、`into_course_code text` |
-| 回傳欄位 | `offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_names text[]`、`internal_count bigint`、`external_count bigint`、`published_remark_count bigint`、`grade_report_count bigint`、`comment_count bigint`、`like_count bigint` |
+| 回傳欄位 | `offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_ids bigint[]`、`instructor_names text[]`、`internal_count bigint`、`external_count bigint`、`published_remark_count bigint`、`grade_report_count bigint`、`comment_count bigint`、`like_count bigint` |
 | 排序與分頁 | `academic_year` 由新到舊、`term` 由大到小、`serial_no`；不分頁 |
 | 效能目標 | MVP p95 < 200 ms |
 
@@ -430,12 +431,18 @@
 要求：
 1. `data_as_of`：這次查詢所在交易的開始時間，W-27 以它作為摘要的版本（T-07）。
 2. `course_code` 有值時只回傳該課程，不論是否需要更新；該課已併入他課時回傳 0 列。
-3. `course_code` 為空時，回傳需要重新生成的最終課程：從未生成過且至少有一份已公開評價或 Published 成績；或在 `ai_summary_updated_at` 之後，該課有評價變為公開（`published_at`）、有成績變為 Published（有 `reviewed_at` 用它，否則用 `submitted_at`）、或其評價有任何管理紀錄（`action_at`）。
-4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。
+3. `course_code` 為空時，回傳需要重新生成的最終課程，也就是符合下列任一項者：
+   - 從未生成過（`ai_summary_updated_at` 為空），且至少有一份已公開評價或 Published 成績。
+   - 下列任一個時間晚於「`ai_summary_updated_at` 減 5 分鐘」：
+     - 該課曾經公開過的評價（`published_at` 不為空，不論目前狀態）的 `published_at` 或 `updated_at`。這涵蓋新公開、作者修改已公開評價而回到待審（R3）、作者撤回（R9）、AI 標籤寫入（W-28），因為這些動作都會更新 `updated_at`（`data_dictionary.md` REMARK 註）。
+     - 該課評價的任何管理紀錄的 `action_at`，涵蓋核准、退回、隱藏、恢復、刪除、移動、改分數與標籤、文章下架、課程整併。
+     - 該課成績資料的 `reviewed_at`（涵蓋審核通過與下架 G4），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
+   - 減 5 分鐘的緩衝是為了涵蓋在 `data_as_of` 之前開始、之後才提交的寫入交易（它們的時間早於 `data_as_of`，但上一輪讀不到）；代價是緩衝內的變動最多讓下一輪多生成一次。
+4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。符合要求 3 但已沒有任何已公開評價與 Published 成績的課程照常回傳（計數為 0、陣列為空），由 W-27 清空摘要。
 5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊，元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
 6. `grade_summary`：該課每個有 Published 成績的班次取最新一份（BR-39），最多 8 個班次、由新到舊，元素為 `{academic_year, term, class_size, pct}`，`pct` 為十個等第的物件。
 
-測試要點：需要更新的判定（四種情況各一）；已併入的課程不回傳；`recent_remarks` 沒有作者資訊；成績只取每班次最新一份。
+測試要點：需要更新的判定（新公開、R3 修改回待審、R9 撤回、標籤寫入、管理紀錄、成績審核與下架、直接公開的成績各一；5 分鐘緩衝的邊界；沒有變動的課程不回傳）；資料全部撤下的課程仍回傳；已併入的課程不回傳；`recent_remarks` 沒有作者資訊；成績只取每班次最新一份。
 
 ## 5 T3：分析
 
