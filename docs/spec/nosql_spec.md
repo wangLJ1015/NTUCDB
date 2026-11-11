@@ -1,0 +1,116 @@
+# NoSQL 規格（MongoDB Atlas）
+
+> 2026-11-11 新增，依開發藍圖 D-01、P6 與課程對 NoSQL 的要求（`docs/course/DB115-1_project.pdf` 3.2.2 節）。
+> 讀取（N01、N02 的 MongoDB 部分）由組員撰寫；寫入、索引、合成資料與備份由 agent 在 P6 實作。
+
+## 1 為什麼放 NoSQL
+
+| 考量 | 說明 |
+|---|---|
+| 資料性質 | 搜尋與瀏覽是行為資料：大量、只新增、不修改，和評價、成績這些交易資料無關 |
+| 一致性需求 | 不需要外鍵與交易；少記一筆不影響任何業務規則，所以寫入失敗可以直接放棄 |
+| 結構彈性 | 搜尋條件的組合多（關鍵字、系所、教師、學期、標籤、分數門檻、排序），以巢狀文件存放比拆成多張表自然，之後新增篩選條件也不用改 schema |
+| 負載隔離 | 每次搜尋與瀏覽都會寫一筆；放在 MongoDB 不會增加 Neon 的寫入與儲存量 |
+| 分析使用 | N01、N02 直接在 MongoDB 以 aggregation 分析；N02 再把結果交給 PostgreSQL 比對評價數 |
+
+## 2 資料庫與集合
+
+資料庫名稱 `ntucdb`（測試用 `ntucdb_test`）。兩個集合都只新增，不更新、不刪除。
+
+### 2.1 `search_events`：搜尋事件
+
+每次呼叫 API-10 且 `offset = 0` 時寫一筆（翻頁不重複記錄）。
+
+| 欄位 | 型態 | 必填 | 說明 |
+|---|---|---|---|
+| `_id` | ObjectId | 是 | MongoDB 自動產生 |
+| `schema_version` | int | 是 | 目前為 `1` |
+| `ts` | date | 是 | 後端收到請求的時間（UTC） |
+| `visitor_id` | string | 是 | 匿名訪客識別碼（第 3 節），登入與否都用它 |
+| `is_registered` | bool | 是 | 這次請求是否為已登入的使用者；不存 `user_id` |
+| `q_raw` | string | 是 | 使用者輸入的關鍵字，截到 100 字元；沒有關鍵字時為空字串 |
+| `q_norm` | string | 是 | 正規化後的關鍵字：Unicode NFKC、去掉前後空白、連續空白合併為一個、英文轉小寫；沒有關鍵字時為空字串 |
+| `filters` | object | 是 | 搜尋條件：`dept_code`、`instructor_id`、`academic_year`、`term`、`tags`（陣列）、`min_quality`、`min_coolness`、`min_sweetness`、`min_substance`、`min_avg`；沒用到的條件不寫入 |
+| `sort` | object | 是 | `{field, order}`，與 API-10 的 `sort`、`order` 相同 |
+| `result_count` | int | 是 | 這一頁回傳的筆數（未截斷前，最多 `limit`）；`0` 表示查無結果 |
+| `has_more` | bool | 是 | API-10 回應的 `has_more` |
+| `latency_ms` | int | 是 | U01 執行時間（毫秒） |
+
+`result_count` 記的是第一頁筆數而非總數，因為 API-10 不計算總數；N01 只需要分辨是否為 0。
+
+### 2.2 `course_view_events`：課程瀏覽事件
+
+每次呼叫 API-11 且回應的 `redirect_to` 為空時寫一筆（導向前的舊課程不記錄）。
+
+| 欄位 | 型態 | 必填 | 說明 |
+|---|---|---|---|
+| `_id` | ObjectId | 是 | |
+| `schema_version` | int | 是 | 目前為 `1` |
+| `ts` | date | 是 | 後端收到請求的時間（UTC） |
+| `visitor_id` | string | 是 | 同上 |
+| `is_registered` | bool | 是 | 同上 |
+| `course_code` | string | 是 | 瀏覽的課程（最終課程） |
+| `referrer` | string | 是 | 前端帶的來源：`search`、`remark`、`bookmark`、`direct`、`other` |
+| `search_event_id` | ObjectId | 否 | 從搜尋結果點進來時，前端帶上 API-10 回應中的搜尋事件代號 |
+
+課程整併後，舊課號的歷史瀏覽事件不改寫；N02 在 SQL 部分把舊課號對應到最終課程（`query_catalog.md` N02 要求 3）。
+
+## 3 訪客匿名識別碼
+
+- 後端在第一次收到沒有 `ntucdb_vid` cookie 的請求時，產生一個隨機 UUID v4，放進 cookie `ntucdb_vid`：`HttpOnly`、`SameSite=Lax`、`Path=/api`、有效期 180 天。
+- 識別碼與帳號無關：登入、登出、註冊都不換，也不寫進關聯式資料庫，所以無法從行為資料反推使用者。
+- 不記錄 IP、User-Agent、`user_id`、email。
+- 清除 cookie 後會得到新的識別碼；N01、N02 的「不同訪客數」因此是近似值，報告中說明。
+
+## 4 寫入方式
+
+| 項目 | 做法 |
+|---|---|
+| 時機 | API 產生回應後，以背景工作寫入，不延遲回應（P6 關卡：API 延遲不受記錄影響） |
+| 失敗 | 連線失敗、逾時（500 ms）或寫入錯誤只記錄到後端日誌，不重試、不回錯誤給前端 |
+| 寫入確認 | `w: 1`；不使用 MongoDB 交易 |
+| 驗證 | 集合設定 `$jsonSchema` validator（`validationAction: "warn"`），欄位與型態依第 2 節；後端寫入前也以同一份定義檢查 |
+| 測試 | 測試環境使用 `ntucdb_test`；MongoDB 無法連線時 API 測試仍須通過 |
+
+## 5 索引
+
+| 集合 | 索引 | 用途 |
+|---|---|---|
+| `search_events` | `{ts: -1}` | 依時間範圍篩選（N01） |
+| `search_events` | `{q_norm: 1, ts: -1}` | 依關鍵字分組、取最近一次（N01） |
+| `course_view_events` | `{ts: -1}` | 依時間範圍篩選（N02） |
+| `course_view_events` | `{course_code: 1, ts: -1}` | 依課程分組（N02） |
+
+索引由 P6 的腳本建立；組員撰寫 N01、N02 後，若 P11 量測需要，再調整索引並記錄依據。
+
+## 6 資料量預估
+
+| 集合 | 合成資料（P6） | 平均文件大小 | 資料量 | 索引 |
+|---|---|---|---|---|
+| `search_events` | 約 20 萬筆 | 約 400 bytes | 約 80 MB | 約 20 MB |
+| `course_view_events` | 約 30 萬筆 | 約 250 bytes | 約 75 MB | 約 25 MB |
+| 合計 | 約 50 萬筆 | | 約 155 MB | 約 45 MB |
+
+Atlas 免費叢集上限 512 MB（藍圖 D-01），合計約 200 MB，保留足夠空間給展示期間的實際事件。若實測超過 350 MB，先減少合成資料筆數再回報。
+
+合成資料的要求（P6）：
+
+- 時間分布在近 120 天，白天多、深夜少，選課期間（學期初兩週）明顯較多。
+- 關鍵字與課程瀏覽量呈冪律分布；約 5–10% 的搜尋為零結果，其中一部分是錯字或課名舊稱，讓 N01 有可分析的結果。
+- 瀏覽事件的 `course_code` 只用 `COURSE` 中存在的課號，並包含部分已併入他課的舊課號（整併前的瀏覽），讓 N02 的對應規則有測試資料。
+- `visitor_id` 約 2 萬個，每位訪客的事件數也呈冪律分布。
+- 固定亂數種子，可重現。
+
+## 7 N01、N02 需要的欄位
+
+| 查詢 | 集合 | 使用的欄位 |
+|---|---|---|
+| N01 零結果搜尋詞排行 | `search_events` | `ts`、`q_norm`、`result_count`、`visitor_id` |
+| N02 高瀏覽但評價少的課程 | `course_view_events` | `ts`、`course_code`、`visitor_id` |
+
+其餘欄位（`q_raw`、`filters`、`sort`、`latency_ms`、`referrer` 等）供報告與之後的分析使用，P6 查核時需說明每個欄位的用途。
+
+## 8 備份
+
+- P6 提供 `mongodump` 與 `mongorestore` 腳本，只備份 `ntucdb` 資料庫。
+- P12 繳交的備份為 MVP 資料量（約 50 萬筆），與 `pg_dump` 一起放在 GitHub（超過 100 MB 時改用 Git LFS 或 GitHub Release，藍圖 P12）。
