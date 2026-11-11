@@ -23,13 +23,13 @@
 |---|---|---|
 | 圖形介面、前後端分離、API 溝通 | P5、P8 | 待實作 |
 | 同一個前端系統，依權限顯示不同功能 | P8 | 待實作 |
-| 至少兩個前端連同一後端，展示同步與併行控制 | P10 | 同步機制未定（D-08） |
+| 至少兩個前端連同一後端，展示同步與併行控制 | P10 | 已定案：Server-Sent Events（D-08） |
 | 關聯式資料庫 ≥ 10 表、至少一表上萬筆 | P2、P4 | 17 表已設計 |
 | 盡量使用真實資料，效能分析放大量資料 | P4、P11 | 已定案（D-06、D-07） |
-| NoSQL 存行為資料，並被至少一項分析使用 | P6、P9 | NoSQL 產品未定（D-01） |
+| NoSQL 存行為資料，並被至少一項分析使用 | P6、P9 | 已定案：MongoDB Atlas（D-01） |
 | 索引、SQL 優化分析 | P11 | 待實作 |
 | 交易管理與併行控制 | P5、P10 | 情境見 P5 |
-| 用 status 軟刪除，不無差別 Cascade | P2 | 已設計，但主檔沒有 status（G-04） |
+| 用 status 軟刪除，不無差別 Cascade | P2 | 已定案：評價、留言、帳號用狀態欄位，主檔不提供刪除（G-04） |
 | ≥ 10 個功能的 SQL／NoSQL 指令（≥ 5 操作、≥ 5 分析、≥ 1 NoSQL） | P3、T 軌 | 草案見第 7 節 |
 | GitHub：程式碼、資料庫備份、README（簡介、安裝、示例） | P12 | 備份檔大小要注意（見 P12） |
 | 書面報告 ≤ 20 頁、影片 10–15 分鐘 | 不在本藍圖內 | 專案外工作，需要資料時另外索取（D-09） |
@@ -48,6 +48,24 @@
 | G-01～G-18 | 照 3.2 節的建議，包括會改 schema 的 G-02、G-03、G-13、G-16 |
 | BR-15、BR-23、BR-37 | 照 3.3 節的建議 |
 | 組員分工 | 見 T 軌的分工表 |
+
+### 3.0.1 P0 決策紀錄（11/12）
+
+P0 實作者列出的待決定事項（`docs/spec/traceability.md` 第 4 節）與第一輪檢查的建議，由 wangLJ1015 裁決如下：
+
+| 項目 | 結果 |
+|---|---|
+| Q-01 | 爬蟲自動建立的站外評價不寫 `MODERATION_LOG`，以 `score_source = AI` 辨識 |
+| Q-02 | 只有 Published 的評價可以隱藏，恢復一律回到 Published；Deleted 不能恢復 |
+| Q-03 | 成績投稿送出後不能修改或撤回，有誤時重新投稿 |
+| Q-04 | Admin 的成績投稿直接公開，`reviewer_id` 填自己、審核時間等於送出時間；站內評價維持 BR-22（Admin 的評價仍須由其他 Admin 審核） |
+| Q-05 | 十個等第比例的加總 ≤ 102：schema 加 `CHECK`，API 也驗證（schema 變更，已核准） |
+| Q-06 | 停權、恢復帳號、設為 Admin 本期不記錄 |
+| Q-07 | 成績匯入以 P4 腳本執行，後臺不提供匯入介面 |
+| Q-08 | H-03 只適用 `backend/app/`；ETL 與測試可以讀取資料庫，但不得重做查詢清單中任何查詢的功能 |
+| Q-09 | 被隱藏的留言可以恢復：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（schema 變更，已核准） |
+| 檢查 5 | 健康檢查的連線測試列為 H-03 允許清單中唯一的非交易例外 |
+| 檢查 10 | 保留 `REMARK_LIKE`，另在 `REMARK` 新增 `like_count`，按讚與取消在同一交易中更新兩者（刻意的反正規化，schema 變更，已核准）；U04 用 limit／offset 分頁，效能目標只要求前 10 頁；keyset 分頁留到 P11 比較 |
 
 ### 3.1 會影響階段規劃的決策
 
@@ -122,13 +140,13 @@
 -- id: U04_list_remarks
 -- feature: 課程頁的評價列表
 -- rules: BR-13, BR-19, BR-24
--- params: course_code text, sort text, limit int, cursor text NULL, viewer_id bigint NULL
+-- params: course_code text, sort text, limit int, offset int, viewer_id bigint NULL
 -- returns: remark_id, kind, 四項分數, avg_score, tags[], like_count, liked_by_me, author_display
 -- requirements:
 --   1. 只回傳 Published 的評價
 --   2. 匿名評價的 author_display 必須是「匿名」，不得回傳作者代號
---   3. 依 sort 排序，並用 cursor 分頁
--- performance: 300 萬筆按讚下 p95 < 300 ms
+--   3. 依 sort 排序，並用 limit／offset 分頁
+-- performance: 300 萬筆按讚下，前 10 頁 p95 < 300 ms
 -- tests: backend/tests/queries/test_u04.py
 -- BEGIN SQL
 
