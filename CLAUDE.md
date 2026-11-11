@@ -1,0 +1,74 @@
+# NTUCDB：課程評價網站
+
+開始任何工作前，先依 `AGENTS.md` 的固定流程進行：
+
+@AGENTS.md
+
+資料庫管理（115-1）期末專案，第 9 組（B13705002 梁世脩、B13705030 江明哲、B13705041 王荏甲）。
+這個網站把散落在 PTT、Dcard 與口耳相傳的課程資訊收攏到同一門課底下：開課資訊、站內外評價、歷年成績分布與 AI 摘要。
+
+## 目前階段：規格討論，尚未實作
+
+- 計畫書已於 11/4 繳交，資料庫設計以 `docs/spec/` 為準。
+- **使用者會先和你討論規格再實作。** 在使用者明確同意之前，不要建立程式碼、資料表或安裝套件；討論時列出選項與取捨，讓使用者決定。
+- 技術棧已定：前端 React（Vite + TypeScript）、後端 Python（FastAPI、psycopg 3，不用 ORM）、關聯式資料庫 Neon（PostgreSQL）、NoSQL 用 MongoDB Atlas。
+- 開發藍圖見 `docs/plan/roadmap.md`；11/11 決策紀錄在其 3.0 節。
+- 查詢類 SQL 由組員撰寫：agent 只留空並寫明要求，不得代寫。實作與檢查分由兩個 session 負責，檢查者只讀文件和程式碼。
+- 回覆使用繁體中文。
+
+## 文件索引
+
+| 檔案 | 內容 |
+|---|---|
+| `AGENTS.md` | 所有 AI agent 的固定流程、角色表、硬性規則、技術約定 |
+| `CONTRIBUTING.md` | 每位組員負責的查詢與工作 |
+| `docs/roles/*.md` | 各角色的職責與限制（協調者、實作者、檢查者、交叉審查者、學習助手） |
+| `docs/plan/status.md` | 目前階段、前置準備與各查詢的進度 |
+| `docs/plan/roadmap.md` | 開發藍圖：決策清單、規格缺口、SQL 分工、雙 session 流程、各階段 workflow（11/11 定案） |
+| `docs/spec/data_dictionary.md` | 17 張資料表的欄位、型態、鍵、限制、值域與 referential triggers（實作的主要依據） |
+| `docs/spec/business_rules.md` | 業務規則 BR-01～BR-45（含 11/3 修訂紀錄） |
+| `docs/figures/fig1～fig4_*.png` | ER Diagram 四張子圖（課程與開課、評價、使用者與互動、歷年成績） |
+| `docs/figures/fig5_relational_schema.png` | Relational schema diagram |
+| `docs/proposal/期末專案計畫書_課程評價網站.docx` / `.pdf` | 已繳交的計畫書（系統分析、ERD、schema、資料字典、正規化） |
+| `docs/course/DB115-1_project.pdf` | 課程的期末專案說明（評分標準與繳交要求） |
+
+## 課程對實作的硬性要求（摘自 `docs/course/DB115-1_project.pdf`）
+
+- 圖形介面（網站或 App），前後端分離、透過 API 溝通，client-server 架構。
+- Demo 時至少開兩個前端連同一個後端，展示資料同步與併行控制。
+- 至少一個關聯式資料庫（交易資料）與一個 NoSQL 資料庫（行為資料，例如搜尋或瀏覽紀錄，且至少被一項分析使用）。
+- 關聯式資料庫至少 10 張表、至少一張表上萬筆資料；盡量使用真實資料，取不到就生成合理資料。效能分析建議放入大量資料（幾百萬筆）。
+- 要建立索引、處理交易管理與併行控制；刪除以 status 欄位處理，不要無差別 CASCADE。
+- 系統只需涵蓋「一般使用者」與「業務經營者」；資料分析師與系統管理員不使用系統。
+- GitHub 需有程式碼、資料庫備份檔，以及 README.md（專案簡介、安裝說明、簡短示例）。助教照 README 裝不起來會扣分。
+- 報告要列出至少 10 個功能對應的 SQL／NoSQL 指令：至少 5 個使用者或業務經營者操作，至少 5 個分析功能，其中至少 1 個用到 NoSQL。
+- 截止：完整報告、系統、影片 12/14 23:59；現場展示 12/16。
+
+## 系統概要
+
+**角色**
+- 訪客（User）：查詢課程，閱讀公開評價、成績分布與 AI 摘要。不存在關聯式資料庫。
+- 註冊使用者（User_registrant）：另外可以發表站內評價（可匿名）、留言、收藏、按讚、投稿成績。
+- 業務經營者（Admin）：由後臺把註冊使用者設定為 Admin；審核與管理評價、管理站外文章、整併課程、審核與匯入成績、維護主檔。
+
+**核心資料**
+- 課程 `COURSE`（跨學期，課號與課程識別碼皆唯一）→ 開課班次 `COURSE_OFFERING`（某學期的一班，多位教師）。
+- 評價 `REMARK` 互斥特化為站內 `INTERNAL_REVIEW` 與站外 `EXTERNAL_REVIEW`；兩者都評論一個開課班次，共用四項分數（品質、涼度、甜度、扎實度，各 1–5）、標籤、狀態、收藏、按讚、留言。
+- 站外評價來自 `EXTERNAL_ARTICLE`（只存超連結與標題等，不存全文）；一篇文章可評論多個班次。
+- 成績 `GRADE_REPORT`：對應一個開課班次，存十個等第的比例（不可全空）與上課人數（可空）；每班次第一份直接公開，之後須審核。
+- AI 摘要是 `COURSE.ai_summary`，課程資訊更新時重新生成並覆寫。
+- 管理動作都寫入 `MODERATION_LOG`。
+
+## 已定案的設計決策（改動前請先討論）
+
+- 主檔用自然鍵（`dept_code`、`course_code`），交易檔與教師用自動遞增代理鍵。
+- `COURSE_OFFERING` 用代理鍵 `offering_id`；(`academic_year`, `term`, `serial_no`) 設為唯一。
+- `ADMIN` 在 ERD 是依附 `USER` 的弱實體，實作時給代理鍵 `admin_id`，並以唯一的 `user_id` 參照 `USER`。管理紀錄與成績審核參照 `ADMIN.admin_id`。
+- 特化採父類別與子類別各一張表，子類別以 `remark_id` 同時作為主鍵與外部鍵。
+- 平均分數 `avg_score` 是衍生屬性，不存欄位，查詢時計算。
+- 軟刪除：主檔與評價、留言用狀態欄位；只有離開所屬資料就沒有意義的列（`ADMIN`、`REMARK_TAG`、收藏、按讚、評價子類別）設 Cascade。
+- Schema 滿足 1NF～BCNF 與 4NF（計畫書 2.4 節）。
+
+## 待討論事項
+
+11/11 已全部定案，決策見 `docs/plan/roadmap.md` 3.0 節，規格缺口 G-01～G-18 照 3.2 節的建議處理。之後若有新的待討論事項，記在這裡。
