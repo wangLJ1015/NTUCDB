@@ -190,7 +190,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：訪
 - 請求：`referrer`（`search`、`remark`、`bookmark`、`direct`、`other`，預設 `direct`）、`search_event_id`（選填），只用於瀏覽事件
-- 回應：`200`：`course_code`、`course_identifier`、`course_name`、`credits`、`dept`（`{dept_code, dept_name, college_name}`）、`redirect_to`（課程已併入他課時為併入鏈最末端的課號，否則 `null`）、`merged_from`（併入本課的舊課程 `[{course_code, course_name}]`）、`avg`、`internal_count`、`external_count`、`ai_summary`、`ai_summary_updated_at`、`last_offered`、`is_recently_offered`（BR-51，定義見 1.1）
+- 回應：`200`：`course_code`、`course_identifier`、`course_name`、`credits`、`dept`（`{dept_code, dept_name, college_name}`）、`redirect_to`（課程已併入他課時為併入鏈最末端的課號，否則 `null`）、`merged_from`（併入本課的舊課程 `[{course_code, course_name}]`）、`avg`、`internal_count`、`external_count`、`ai_summary`、`ai_summary_updated_at`（`ai_summary` 為空時回 `null`：失效後資料庫中的時間是失效時間，不是摘要生成時間）、`last_offered`、`is_recently_offered`（BR-51，定義見 1.1）
 - 其他：`redirect_to` 不為空時前端導向該課程，這次不記瀏覽事件；否則寫一筆課程瀏覽事件到 MongoDB
 - 錯誤：404
 - 查詢：U02　BR：BR-07、BR-40、BR-41、BR-43、BR-50、BR-51、BR-52

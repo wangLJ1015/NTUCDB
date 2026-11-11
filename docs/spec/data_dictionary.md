@@ -112,7 +112,7 @@
 | `merged_into` | COURSE | Restrict | Cascade |
 
 > 註：
-> - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。從未生成過摘要時為空；課程已沒有任何公開資料時，批次把 `ai_summary` 清為空值，但這一欄仍記錄當次的時間。寫入交易讓摘要失效時，`ai_summary` 設為空值、這一欄設為 `clock_timestamp()`（`transactions.md` 第 5 節）。這一欄同時是摘要的樂觀鎖版本：批次寫回時要求它仍等於讀取當下的值，所以讀取之後發生的任何寫入或失效都會讓那次寫回被拒絕（BR-41、`transactions.md` T-07，11/12 裁決）。
+> - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。從未生成過摘要時為空；課程已沒有任何公開資料時，批次把 `ai_summary` 清為空值，但這一欄仍記錄當次的時間。寫入交易讓摘要失效時，`ai_summary` 設為空值、這一欄設為 `clock_timestamp()`（`transactions.md` 第 5 節）。這一欄同時是摘要的樂觀鎖版本：批次寫回時要求它仍等於讀取當下的值，所以只有讀取之後另一個摘要工作的寫回，或一次摘要失效，會讓那次寫回被拒絕；一般的資料寫入（例如新評價公開）不改變這一欄，由 S01 要求 3 的時間比對在下一輪偵測（BR-41、`transactions.md` T-07，11/12 裁決）。
 > - **Trigger：併入不可成環（11/11 新增，G-12）**。在 `COURSE` 新增或修改 `merged_into` 時，沿 `merged_into` 鏈往下走，若會回到這一列的 `course_code` 就拒絕（以自訂 SQLSTATE 回報，`transactions.md` 對應為 HTTP 409 `merge_cycle`）。併行的整併由 W-23 的交易層級 advisory lock 依序執行，避免兩個交易同時通過檢查。鏈可以多層；查詢端用遞迴跟隨到最末端（U02、U01）。
 
 ## COURSE_OFFERING

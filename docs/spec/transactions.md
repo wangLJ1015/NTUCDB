@@ -11,7 +11,7 @@
 | 交易範圍 | 一個寫入 API 請求就是一個交易；MongoDB 寫入、Gemini 呼叫、SSE 廣播都在交易之外 |
 | 隔離等級 | 一律 `READ COMMITTED`（PostgreSQL 預設）；本專案沒有需要 `SERIALIZABLE` 的情境 |
 | 連線 | API 走 Neon pooled 端點：不用 session 層級的 `SET`、advisory lock、`LISTEN/NOTIFY`；需要時用交易層級的 `SET LOCAL` 與 `pg_advisory_xact_lock` |
-| 時間 | 寫入的時間欄位一律取資料庫的 `now()`（同一交易內一致），不用應用程式時鐘。唯一例外是摘要失效時的 `ai_summary_updated_at`，取 `clock_timestamp()`（第 5 節） |
+| 時間 | 寫入的時間欄位一律取資料庫的 `now()`（同一交易內一致），不用應用程式時鐘。例外只有 `ai_summary_updated_at`：摘要失效時取 `clock_timestamp()`（第 5 節）；W-27 寫回時取 S01 讀取時的 `data_as_of`，由背景工作以參數傳入，不取寫回交易的 `now()`（T-07） |
 | 鎖定順序 | 同一交易要鎖多種列時，一律依此順序：`app_user` → `course`（依 `course_code` 遞增）→ `course_offering`（依 `offering_id` 遞增）→ `external_article` → `remark`（依 `remark_id` 遞增）→ `comment` → `grade_report` |
 | 重試 | 遇到死結（`40P01`）或序列化失敗（`40001`）時整筆交易重試，最多 3 次，仍失敗回 `409 concurrent_conflict` |
 | 廣播 | 交易提交成功後才廣播 SSE 事件（`api_spec.md` 第 8 節）；回滾時不廣播 |
