@@ -48,7 +48,7 @@
 |---|---|
 | H-01 | agent 不得撰寫、修改或補完 `backend/app/sql/queries/` 中 `-- BEGIN SQL` 與 `-- END SQL` 之間的內容，也不得在對話中給出可直接用於這些查詢的 SQL。 |
 | H-02 | 不得用 ORM 或 query builder 產生查詢；所有 SQL 都要寫在看得到的 `.sql` 檔或程式字串中。 |
-| H-03 | 程式中不得出現查詢檔以外的獨立 `SELECT` 或 MongoDB 讀取。例外只有寫入交易內的鎖定與狀態檢查，且要列在關卡腳本的允許清單上。 |
+| H-03 | `backend/app/` 中不得出現查詢檔以外的 `SELECT` 或 MongoDB 讀取。例外只有寫入交易內的鎖定與狀態檢查，以及健康檢查的連線測試，都要列在關卡腳本的允許清單上。ETL 與測試可以讀取資料庫，但不得重做 `docs/spec/query_catalog.md` 中任何查詢的功能。 |
 | H-04 | 未經 wangLJ1015 同意，不得修改 `AGENTS.md`、`CONTRIBUTING.md`、`docs/roles/`、`docs/spec/`、`docs/plan/roadmap.md`、`docs/plan/tasks.md`、`scripts/gate.py`。不得關閉或改動其他組員負責的 Issue；`human-gate` Issue 只能由指定的組員關閉。 |
 | H-05 | 不得提交機密：`.env`、資料庫連線字串、API key、密碼。只能提交 `.env.example`。 |
 | H-06 | 業務資料不得硬刪除，一律改 status 欄位；外鍵的 Cascade 只能用在 `docs/spec/data_dictionary.md` 已核准的表。 |
