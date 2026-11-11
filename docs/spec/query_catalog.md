@@ -1,6 +1,6 @@
 # 查詢目錄
 
-> 2026-11-11 新增，依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
 > **本檔只寫要求，不寫 SQL 或 MongoDB 查詢本身（AGENTS.md H-01）。** P3 依本檔建立 `backend/app/sql/queries/<ID>.sql` 的空白查詢檔，檔頭的 `params`、`returns`、`requirements` 由本檔抄錄；組員只在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫。
 > 回傳欄位名稱與 `api_spec.md` 的回應欄位一致，API 只做改名與組裝（例如把 `quality_score` 組成 `scores.quality`）。
 
@@ -19,7 +19,8 @@
 9. 字串比對中使用者輸入的 `%`、`_`、`\` 必須當成一般字元，不得變成萬用字元。
 10. 匿名規則（BR-24、BR-48）：回傳作者顯示名稱的查詢一律遵守——站內非匿名且作者帳號未刪除為 username；作者帳號已刪除為 `已刪除的使用者`；匿名一律為 `匿名`；站外為空值。匿名評價在任何欄位都不得出現作者的代號、名稱或信箱。
 11. 回傳 `instructor_ids`、`instructor_names` 的查詢，兩個陣列都列出該班次的全部教師，依 `instructor_id` 排序，位置一一對應（同 M03 要求 4）。
-12. 計數不得因多表連接而重複計算（例如同時連接按讚、標籤、留言時，讚數被標籤數放大）。每個含計數的查詢都有對應的測試。
+12. 評價的讚數一律取 `REMARK.like_count`（與 `REMARK_LIKE` 的列數一致，`transactions.md` T-01）；`REMARK_LIKE` 只用來判斷某位使用者是否按過讚（`liked_by_me`）。
+13. 計數不得因多表連接而重複計算（例如同時連接按讚、標籤、留言時，讚數被標籤數放大）。每個含計數的查詢都有對應的測試。
 
 ### 1.1 效能量測方式
 
@@ -234,19 +235,19 @@
 | 參數 | `course_code text`、`kind text NULL`、`offering_id bigint NULL`、`instructor_id bigint NULL`、`tag text NULL`、`sort text`、`viewer_id bigint NULL`、`limit int`、`offset int` |
 | 回傳欄位 | `remark_id bigint`、`kind text`、`course_code text`、`course_name text`、`offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`instructor_ids bigint[]`、`instructor_names text[]`、`quality_score smallint`、`coolness_score smallint`、`sweetness_score smallint`、`substance_score smallint`、`avg_score numeric`、`score_source text`、`tags text[]`、`like_count bigint`、`comment_count bigint`、`liked_by_me boolean`、`bookmarked_by_me boolean`、`is_mine boolean`、`published_at timestamptz`、`author_display text NULL`、`content text NULL`、`article_id bigint NULL`、`platform text NULL`、`article_title text NULL`、`article_url text NULL`、`article_posted_at timestamptz NULL`、`article_status text NULL` |
 | 排序與分頁 | 見要求 6；`limit`、`offset` |
-| 效能目標 | perf p95 < 300 ms（約 300 萬筆按讚） |
+| 效能目標 | perf 上前 10 頁（`offset < 10 × limit`）p95 < 300 ms（約 300 萬筆按讚）；更深的分頁不設目標，keyset 分頁留到 P11 比較（11/12 裁決，檢查 10） |
 
 要求：
 1. 只回傳該課程的已公開評價。
 2. `kind`（`internal` 或 `external`）、`offering_id`、`instructor_id`（班次由該教師授課）、`tag`（評價帶有該標籤）有值時同時套用。
 3. `author_display` 依通用要求 10。`is_mine` 只在 `viewer_id` 等於站內評價作者時為真，其餘為假。
-4. `like_count` 為讚數；`comment_count` 只算 Visible 的留言；`liked_by_me`、`bookmarked_by_me` 在 `viewer_id` 為空時為假。
+4. `like_count` 取 `REMARK.like_count`（通用要求 12）；`comment_count` 只算 Visible 的留言；`liked_by_me`、`bookmarked_by_me` 在 `viewer_id` 為空時為假。
 5. `tags` 依字串排序。站內評價的 `content` 為內文、文章欄位為空值；站外評價相反。`course_code`、`course_name` 為評價所屬班次目前的課程。
 6. `sort`：`newest` 依 `published_at` 由新到舊；`likes` 依 `like_count` 由多到少，再依 `published_at` 由新到舊；`avg_score` 依平均分數由高到低，再依 `published_at` 由新到舊。三種最後都依 `remark_id` 由大到小。
 
 邊界情況：課程沒有評價回傳 0 列；作者帳號已刪除；匿名評價的作者正在查看（`is_mine` 為真，`author_display` 仍為 `匿名`）；站外文章為 Broken 時照常回傳，`article_status` 讓前端標示。
 
-測試要點：匿名評價的任何欄位都沒有作者資訊；Pending、Hidden、Deleted 不出現；讚數與留言數不被標籤數或教師數放大；三種排序與同分時的順序；`viewer_id` 不同時布林欄位正確。
+測試要點：匿名評價的任何欄位都沒有作者資訊；Pending、Hidden、Deleted 不出現；`like_count` 與 `REMARK_LIKE` 列數一致；留言數不被標籤數或教師數放大；三種排序與同分時的順序；`viewer_id` 不同時布林欄位正確。
 
 ### U05 單篇評價與留言
 
@@ -262,7 +263,7 @@
 要求：
 1. 評價為 Published 時任何人都可讀取；不是 Published 時，只有 `viewer_id` 是站內作者本人，或 `viewer_is_admin` 為真時才回傳，否則回傳 0 列。
 2. `author_display`、`is_mine` 同 U04；Admin 讀取匿名評價時 `author_display` 仍為 `匿名`。
-3. `comments` 是 JSON 陣列，只含 Visible 的留言，依 `created_at`、`comment_id` 由舊到新；每個元素為 `{comment_id, user_display, content, created_at, updated_at, is_mine}`，`user_display` 為留言者 username，帳號已刪除時為 `已刪除的使用者`。沒有留言時為空陣列。
+3. `comments` 是 JSON 陣列，依 `created_at`、`comment_id` 由舊到新；`viewer_is_admin` 為假時只含 Visible 的留言，為真時另含 Hidden 的留言（供 Admin 恢復，BR-58），Deleted 一律不含。每個元素為 `{comment_id, user_display, content, status, created_at, updated_at, is_mine}`，`user_display` 為留言者 username，帳號已刪除時為 `已刪除的使用者`。沒有留言時為空陣列。
 4. `published_at` 在從未公開過時為空值。
 
 測試要點：三種身分對 Published、Pending、Hidden、Deleted 的可見性；匿名；Hidden 與 Deleted 的留言不出現；留言順序。
@@ -378,7 +379,7 @@
 2. `current_*`：同一班次中，排除這份本身之後，依 BR-39 定義的最新一份 Published 成績；沒有時全部為空值。
 3. `max_abs_diff`：十個等第中，這份與 `current` 比例差距絕對值的最大值，空白比例當作 0；沒有 `current` 時為空值。
 4. `published_count`：同一班次中，排除這份本身之後的 Published 成績數。
-5. `is_system_submitter`：投稿者是 `system`（BR-47）。`is_own`：投稿者是 `viewer_user_id`。
+5. `is_system_submitter`：投稿者是 `system`（BR-47）。`is_own`：投稿者是 `viewer_user_id`（只供顯示；Admin 的投稿直接公開，不會出現在 Pending 中，Q-04）。
 
 測試要點：沒有現有成績；有多份 Published 時取最新一份；空白比例當 0；查 Published 時排除自己。
 
@@ -389,7 +390,7 @@
 | 負責人／批次／難度 | wangLJ1015／T2／簡單 |
 | 相關 BR | BR-45 |
 | 參數 | `admin_id bigint NULL`、`action text NULL`、`remark_id bigint NULL`、`course_code text NULL`、`from_time timestamptz NULL`、`to_time timestamptz NULL`、`limit int`、`offset int` |
-| 回傳欄位 | `log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`kind text`、`course_code text`、`course_name text` |
+| 回傳欄位 | `log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`kind text`、`course_code text`、`course_name text`、`comment_id bigint NULL` |
 | 排序與分頁 | `action_at` 由新到舊、`log_id` 由大到小；`limit`、`offset` |
 | 效能目標 | MVP p95 < 200 ms |
 
@@ -413,7 +414,7 @@
 要求：
 1. 每列是來源課程目前的一個班次。`into_course_code` 只用來確認目標存在：目標不存在時回傳 0 列（API 另以 U02 判斷 404）。
 2. `internal_count`、`external_count`：該班次所有狀態的評價數，與整併時寫入的 `Move` 紀錄數一致（W-23）。`published_remark_count`：其中 Published 的數量。
-3. `grade_report_count`：所有狀態的成績資料數。`comment_count`：這些評價的 Visible 留言數。`like_count`：這些評價的讚數。
+3. `grade_report_count`：所有狀態的成績資料數。`comment_count`：這些評價的 Visible 留言數。`like_count`：這些評價的讚數加總（通用要求 12）。
 
 測試要點：各計數不互相放大；加總與實際整併後的 `Move` 紀錄數相同；來源沒有班次時回傳 0 列。
 
@@ -435,8 +436,8 @@
    - 從未生成過（`ai_summary_updated_at` 為空），且至少有一份已公開評價或 Published 成績。
    - 下列任一個時間晚於「`ai_summary_updated_at` 減 5 分鐘」：
      - 該課曾經公開過的評價（`published_at` 不為空，不論目前狀態）的 `published_at` 或 `updated_at`。這涵蓋新公開、作者修改已公開評價而回到待審（R3）、作者撤回（R9）、AI 標籤寫入（W-28），因為這些動作都會更新 `updated_at`（`data_dictionary.md` REMARK 註）。
-     - 該課評價的任何管理紀錄的 `action_at`，涵蓋核准、退回、隱藏、恢復、刪除、移動、改分數與標籤、文章下架、課程整併。
-     - 該課成績資料的 `reviewed_at`（涵蓋審核通過與下架 G4），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
+     - 該課評價的管理紀錄（`comment_id` 為空者；留言不進摘要）的 `action_at`，涵蓋核准、退回、隱藏、恢復、刪除、移動、改分數與標籤、文章下架、課程整併。
+     - 該課成績資料的 `reviewed_at`（涵蓋審核通過、下架 G4，以及 Admin 投稿直接公開時 `reviewed_at = submitted_at`），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
    - 減 5 分鐘的緩衝是為了涵蓋在 `data_as_of` 之前開始、之後才提交的寫入交易（它們的時間早於 `data_as_of`，但上一輪讀不到）；代價是緩衝內的變動最多讓下一輪多生成一次。
 4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。符合要求 3 但已沒有任何已公開評價與 Published 成績的課程照常回傳（計數為 0、陣列為空），由 W-27 清空摘要。
 5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊，元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
@@ -520,12 +521,12 @@
 要求：
 1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
 2. 站內評價（`item_type = remark`）：每份評價的第一筆 `Approve` 或 `Reject` 紀錄算一次審核，落在 `action_at` 所在的區間；時效 = 該紀錄的 `action_at` − 評價的 `created_at`。作者修改後的再次審核不計入（已知限制，報告中說明）。
-3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的第一份（沒有審核者）不計入；下架（G4）也有 `reviewed_at`，一併計入（已知限制）。
+3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及 `reviewed_at = submitted_at` 的 Admin 投稿（Q-04）。下架（G4）也有 `reviewed_at`，一併計入（已知限制）。
 4. `approved_count`：評價為 `Approve`、成績為審核後 Published。`approve_rate` = `approved_count ÷ decided_count`，四捨五入到小數第四位，沒有審核時為空值。
 5. `median_latency_hours`、`p90_latency_hours`：區間內時效的中位數與第 90 百分位（連續內插），以小時表示，四捨五入到小數第二位。
-6. `backlog_at_end`：區間結束時仍待審的數量。評價：`created_at` 早於區間結束，且第一筆審核紀錄晚於區間結束或不存在（不存在時排除目前為 Deleted 的）。成績：`submitted_at` 早於區間結束、不是直接公開的，且 `reviewed_at` 晚於區間結束或為空值。
+6. `backlog_at_end`：區間結束時仍待審的數量。評價：`created_at` 早於區間結束，且第一筆審核紀錄晚於區間結束或不存在（不存在時排除目前為 Deleted 的）。成績：`submitted_at` 早於區間結束、不是直接公開的（定義同要求 3），且 `reviewed_at` 晚於區間結束或為空值。
 
-測試要點：跨日界線的台北時間；沒有審核的區間；第一筆審核的判定；直接公開的成績不計入；積壓在區間邊界的計算。
+測試要點：跨日界線的台北時間；沒有審核的區間；第一筆審核的判定；直接公開的成績（第一份與 Admin 投稿）不計入；積壓在區間邊界的計算。
 
 ### X05 標籤共現與分數關聯
 

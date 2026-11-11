@@ -1,7 +1,8 @@
 # Data Dictionary
 
-> 來源：期末專案計畫書 2.3 節（17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
+> 來源：期末專案計畫書 2.3 節（17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決修訂。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
 > 11/11 的 schema 變更只有：`MODERATION_LOG.action` 值域（G-02、G-03）、`COURSE.ai_summary_updated_at`（G-13）、`USER` 表名改為 `app_user` 與型態約定（G-16）。G-01、G-10、G-12 以 trigger 實作，不新增欄位，寫在對應表下方。
+> 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`MODERATION_LOG.comment_id` 與值域 `RestoreComment`（Q-09）、`REMARK.like_count`（檢查 10）。
 
 ## Relational schema（底線＝主鍵，→ 為外部鍵參照）
 
@@ -12,7 +13,7 @@
 - **COURSE**(<u>course_code</u>, course_identifier, course_name, credits, dept_code → DEPARTMENT, merged_into → COURSE, ai_summary, ai_summary_updated_at)
 - **COURSE_OFFERING**(<u>offering_id</u>, course_code → COURSE, academic_year, term, serial_no, class_code, offering_course_name, schedule_text, location_text)
 - **OFFERING_INSTRUCTOR**(<u>offering_id</u> → COURSE_OFFERING, <u>instructor_id</u> → INSTRUCTOR)
-- **REMARK**(<u>remark_id</u>, offering_id → COURSE_OFFERING, quality_score, coolness_score, sweetness_score, substance_score, score_source, status, created_at, updated_at, published_at)
+- **REMARK**(<u>remark_id</u>, offering_id → COURSE_OFFERING, quality_score, coolness_score, sweetness_score, substance_score, score_source, status, like_count, created_at, updated_at, published_at)
 - **REMARK_TAG**(<u>remark_id</u> → REMARK, <u>tag</u>)
 - **INTERNAL_REVIEW**(<u>remark_id</u> → REMARK, author_id → USER, content, is_anonymous)
 - **EXTERNAL_ARTICLE**(<u>article_id</u>, platform, original_url, title, posted_at, crawled_at, is_multi_course, status)
@@ -20,7 +21,7 @@
 - **COMMENT**(<u>comment_id</u>, remark_id → REMARK, user_id → USER, content, status, created_at, updated_at)
 - **BOOKMARK**(<u>user_id</u> → USER, <u>remark_id</u> → REMARK, created_at)
 - **REMARK_LIKE**(<u>user_id</u> → USER, <u>remark_id</u> → REMARK, created_at)
-- **MODERATION_LOG**(<u>log_id</u>, remark_id → REMARK, admin_id → ADMIN, action, reason, action_at)
+- **MODERATION_LOG**(<u>log_id</u>, remark_id → REMARK, comment_id → COMMENT, admin_id → ADMIN, action, reason, action_at)
 - **GRADE_REPORT**(<u>report_id</u>, class_size, pct_a_plus, pct_a, pct_a_minus, pct_b_plus, pct_b, pct_b_minus, pct_c_plus, pct_c, pct_c_minus, pct_f, offering_id → COURSE_OFFERING, submitter_id → USER, reviewer_id → ADMIN, status, submitted_at, reviewed_at)
 
 ## 共通約定
@@ -30,6 +31,7 @@
 - **Cascade 核准名單**：`ADMIN.user_id`、`OFFERING_INSTRUCTOR.offering_id`、`REMARK_TAG.remark_id`、`INTERNAL_REVIEW.remark_id`、`EXTERNAL_REVIEW.remark_id`、`BOOKMARK` 與 `REMARK_LIKE` 的兩個外鍵。其餘外鍵的 On Delete 一律為 Restrict 或 Set Null（以各表下方為準）。On Update 一律 Cascade。
 - Referential triggers 寫在每張表下方，格式為 On Delete / On Update。
 - `Unique*` 表示與同表其他標 `*` 的欄位組合唯一。
+- **刻意的反正規化（11/12 新增，檢查 10）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。這是本 schema 唯一一處刻意的冗餘，報告的正規化分析需說明。
 
 ### 實作約定（11/11 新增，G-16）
 
@@ -158,6 +160,7 @@
 | `substance_score` | 扎實度分數 | smallint |  | Not Null | 1–5 |
 | `score_source` | 分數來源 | varchar(10) |  | Not Null | {User, AI, Admin} |
 | `status` | 評價狀態 | varchar(10) |  | Not Null | {Pending, Published, Rejected, Hidden, Deleted} |
+| `like_count` | 讚數 | int |  | Not Null | ≥ 0 |
 | `created_at` | 建立時間 | timestamptz |  | Not Null |  |
 | `updated_at` | 最後修改時間 | timestamptz |  | Not Null |  |
 | `published_at` | 公開時間 | timestamptz |  |  |  |
@@ -168,6 +171,7 @@
 
 > 註：
 > - `coolness_score` 越高表示負擔越輕（BR-15）。
+> - `like_count`（11/12 新增，檢查 10）：等於該評價在 `REMARK_LIKE` 的列數。建立評價時為 0；只由按讚與取消的交易增減（T-01），改變它不更新 `updated_at`。
 > - `updated_at`：內容（分數、內文、匿名設定、所屬班次、標籤，包括背景工作寫入 AI 抽取的標籤）最後一次變更的時間，以及作者撤回（`state_machines.md` R9）的時間；同時作為樂觀鎖的版本（`transactions.md` T-04）。Admin 只改狀態（核准、退回、隱藏、恢復、刪除）時不更新此欄，這些動作的時間記在 `MODERATION_LOG`。建立時等於 `created_at`。AI 摘要批次以此欄與 `MODERATION_LOG.action_at` 判斷課程資料是否有變動（`query_catalog.md` S01 要求 3）。
 > - `published_at`：最近一次因核准（站內）或建立（站外）而公開的時間；從未公開過為空。作者修改已公開的評價回到 `Pending` 時保留原值，重新核准時更新；從 `Hidden` 恢復時不更新。
 > - **Trigger：互斥且完全特化（11/11 新增，G-01）**。以 `DEFERRABLE INITIALLY DEFERRED` 的 constraint trigger 實作，在交易提交時檢查：每一列 `REMARK` 在 `INTERNAL_REVIEW` 與 `EXTERNAL_REVIEW` 中恰好有一列。觸發時機包括新增 `REMARK`、新增子類別列，以及子類別列的 `remark_id` 被修改或刪除。違反時整筆交易失敗。
@@ -283,20 +287,23 @@
 |---|---|---|---|---|---|
 | `log_id` | 紀錄代號 | bigint | PK | Not Null |  |
 | `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null |  |
+| `comment_id` | 留言代號 | bigint | FK: COMMENT |  |  |
 | `admin_id` | 業務經營者代號 | bigint | FK: ADMIN | Not Null |  |
-| `action` | 管理動作 | varchar(15) |  | Not Null | {Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move, HideComment} |
+| `action` | 管理動作 | varchar(15) |  | Not Null | {Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move, HideComment, RestoreComment} |
 | `reason` | 原因 | varchar(200) |  |  |  |
 | `action_at` | 執行時間 | timestamptz |  | Not Null |  |
 
 | FK | References | On Delete | On Update |
 |---|---|---|---|
 | `remark_id` | REMARK | Restrict | Cascade |
+| `comment_id` | COMMENT | Restrict | Cascade |
 | `admin_id` | ADMIN | Restrict | Cascade |
 
-> 註（11/11 改，G-02、G-03）：
-> - `EditTag`：Admin 修改站外評價的標籤（BR-29）。`Move`：Admin 移動評價，或課程整併時每份受影響的評價各一筆（BR-42、BR-43）。`HideComment`：Admin 隱藏留言，記在留言所屬的評價上，`reason` 開頭註明留言代號（BR-45）。
+> 註（11/11 改，G-02、G-03；11/12 改，Q-09）：
+> - `EditTag`：Admin 修改站外評價的標籤（BR-29）。`Move`：Admin 移動評價，或課程整併時每份受影響的評價各一筆（BR-42、BR-43）。
+> - `HideComment`、`RestoreComment`：Admin 隱藏或恢復留言（BR-45、BR-58）。`remark_id` 填留言所屬的評價，`comment_id` 填該留言。其他動作的 `comment_id` 為空值。這兩條規則由寫入交易保證（`transactions.md` W-19、W-29），不另加約束（見 `traceability.md` 第 5 節）。
 > - 文章下架時，每份被連帶隱藏的站外評價各記一筆 `Hide`，`reason` 註明文章代號（BR-57）。
-> - 成績審核不寫本表，以 `GRADE_REPORT.reviewer_id`、`reviewed_at` 記錄。
+> - 成績審核不寫本表，以 `GRADE_REPORT.reviewer_id`、`reviewed_at` 記錄。爬蟲自動建立的站外評價（Q-01）與帳號的停權、恢復、設為 Admin（Q-06）也不寫本表。
 > - 每個動作要求 `reason` 必填與否見 `api_spec.md`。
 
 ## GRADE_REPORT
@@ -305,16 +312,16 @@
 |---|---|---|---|---|---|
 | `report_id` | 成績資料代號 | bigint | PK | Not Null |  |
 | `class_size` | 上課人數 | int |  | > 0 |  |
-| `pct_a_plus` | A+ 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_a` | A 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_a_minus` | A- 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_b_plus` | B+ 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_b` | B 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_b_minus` | B- 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_c_plus` | C+ 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_c` | C 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_c_minus` | C- 比例（%） | decimal(5,2) |  | \* | 0–100 |
-| `pct_f` | F 比例（%） | decimal(5,2) |  | \* | 0–100 |
+| `pct_a_plus` | A+ 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_a` | A 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_a_minus` | A- 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_b_plus` | B+ 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_b` | B 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_b_minus` | B- 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_c_plus` | C+ 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_c` | C 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_c_minus` | C- 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
+| `pct_f` | F 比例（%） | decimal(5,2) |  | \*, \*\* | 0–100 |
 | `offering_id` | 開課班次（學期、課程與授課教師） | bigint | FK: COURSE_OFFERING | Not Null |  |
 | `submitter_id` | 投稿者代號 | bigint | FK: app_user | Not Null |  |
 | `reviewer_id` | 審核者代號 | bigint | FK: ADMIN |  |  |
@@ -329,8 +336,9 @@
 | `reviewer_id` | ADMIN | Restrict | Cascade |
 
 > 註 \*：`pct_a_plus` 到 `pct_f` 不可全部為空。
-> 註（11/11，G-09）：
-> - 有填的比例加總不得超過 102（BR-37）。此規則在 API 與匯入程式中驗證，不在已核准的 schema 變更內（是否另加 `CHECK` 見 `traceability.md` 待決定事項 Q-05）。
+> 註 \*\*（11/12 新增，Q-05）：有填的比例加總不得超過 102（BR-37），空白比例當作 0。以表層級的 `CHECK` 實作，API 與匯入程式也先驗證。
+> 註（11/11，G-09；11/12，Q-04）：
 > - 「第一份」指送出時該班次沒有 `status = Published` 的成績資料；這份直接存為 `Published`，`reviewer_id`、`reviewed_at` 為空。其餘存為 `Pending`，由 Admin 審核後填入 `reviewer_id`、`reviewed_at`（BR-38、`transactions.md` T-03）。
+> - Admin 投稿的成績不論是否為第一份都直接存為 `Published`，`reviewer_id` 填該 Admin 自己的 `admin_id`，`reviewed_at` 等於 `submitted_at`（Q-04）。因此 `reviewed_at = submitted_at` 表示「Admin 投稿直接公開」，X04 據此排除。
 > - Admin 把已公開的成績改為 `Rejected` 時，也填入 `reviewer_id`、`reviewed_at`（覆寫原值）。
 > - 「最新一份」指該班次 `Published` 的成績資料中 `submitted_at` 最晚者，相同時取 `report_id` 較大者（BR-39）。

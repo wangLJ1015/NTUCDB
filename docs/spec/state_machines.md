@@ -1,9 +1,9 @@
 # 狀態轉移
 
-> 2026-11-11 新增，依開發藍圖 3.0 節（G-03、G-07、G-08、G-09、G-11）與 `business_rules.md`。
+> 2026-11-11 新增，依開發藍圖 3.0 節（G-03、G-07、G-08、G-09、G-11）與 `business_rules.md`；2026-11-12 依 3.0.1 節的 P0 裁決（Q-01～Q-09）修訂。
 > 本檔列出的轉移以外，任何狀態變更都不允許；API 收到不允許的轉移時回 `409 state_conflict`（`api_spec.md`）。
 > 「記錄」欄是寫入 `MODERATION_LOG` 的 `action`；「—」表示不寫。狀態變更與管理紀錄必須在同一個交易完成（`transactions.md` T-06）。
-> 標「暫定」的列依 `traceability.md` 的待決定事項處理，wangLJ1015 決定後再修訂。
+> 按讚、取消按讚、收藏不是狀態轉移，不在本檔；按讚與 `REMARK.like_count` 的同步見 `transactions.md` T-01。
 
 ## 1 站內評價（`REMARK` ＋ `INTERNAL_REVIEW`）
 
@@ -23,7 +23,7 @@
 | R10 | Pending、Published、Rejected、Hidden | Deleted | Admin | `reason` 必填 | `Delete` | |
 | R11 | Deleted 以外 | 不變 | Admin | 目標班次存在；`reason` 必填 | `Move` | 改 `offering_id`，更新 `updated_at`（BR-42） |
 
-- **只有 Published 可以被隱藏（暫定，Q-02）**。因此隱藏前的狀態一定是 Published，R8 只需用 `MODERATION_LOG` 確認最近一筆狀態紀錄是 `Hide`。原因：作者修改（R2～R4）不寫管理紀錄，若允許隱藏 Pending 的評價，單憑 `MODERATION_LOG` 無法判斷隱藏前的狀態。不想公開的待審評價用退回或刪除處理。
+- **只有 Published 可以被隱藏（11/12 定案，Q-02）**。因此隱藏前的狀態一定是 Published，R8 只需用 `MODERATION_LOG` 確認最近一筆狀態紀錄是 `Hide`。原因：作者修改（R2～R4）不寫管理紀錄，若允許隱藏 Pending 的評價，單憑 `MODERATION_LOG` 無法判斷隱藏前的狀態。不想公開的待審評價用退回或刪除處理。
 - **Deleted 是終止狀態**：沒有任何轉移離開 Deleted；恢復（R8）只適用於 Hidden（G-08）。
 - 作者不能修改 Hidden 或 Deleted 的評價（回 409）。
 - Admin 可以隱藏、刪除、移動自己發表的評價，但不能核准或退回自己的評價（回 403）。
@@ -36,7 +36,7 @@
 
 | 編號 | 從 | 到 | 誰可觸發 | 條件 | 記錄 | 其他效果 |
 |---|---|---|---|---|---|---|
-| E1 | （新建） | Published | 爬蟲（P4 ETL） | 文章 `is_multi_course = false`，對得上唯一班次（BR-55） | —（暫定，Q-01） | `score_source = AI`，標註「此評價由 AI 生成」；`published_at = created_at` |
+| E1 | （新建） | Published | 爬蟲（P4 ETL） | 文章 `is_multi_course = false`，對得上唯一班次（BR-55） | —（Q-01：以 `score_source = AI` 辨識） | `score_source = AI`，標註「此評價由 AI 生成」；`published_at = created_at` |
 | E2 | （新建） | Published | Admin | 文章為 Active 或 Broken；同文章同班次沒有未刪除的站外評價（BR-54） | `Create` | `score_source = Admin`（BR-28） |
 | E3 | Published | Hidden | Admin | `reason` 必填 | `Hide` | |
 | E4 | Published | Hidden | Admin（下架文章時連帶） | 文章改為 Removed（見第 5 節 A4） | 每份各一筆 `Hide`，`reason` 註明文章代號 | |
@@ -56,24 +56,27 @@
 | C1 | （新建） | Visible | 註冊使用者、Admin | 評價為 Published | — | |
 | C2 | Visible | Visible | 留言者本人 | | — | 更新內容與 `updated_at` |
 | C3 | Visible、Hidden | Deleted | 留言者本人 | | — | |
-| C4 | Visible | Hidden | Admin | `reason` 必填 | `HideComment`，記在留言所屬的評價上（G-03） | |
+| C4 | Visible | Hidden | Admin | `reason` 必填 | `HideComment`：`remark_id` 為留言所屬的評價，`comment_id` 為該留言（G-03、Q-09） | |
+| C5 | Hidden | Visible | Admin | `reason` 選填 | `RestoreComment`：同 C4 | 恢復被隱藏的留言（BR-58，Q-09） |
 
-- Hidden 不能恢復為 Visible（暫定，Q-09）；Deleted 是終止狀態。
+- Deleted 是終止狀態：留言者本人刪除的留言（C3）不能恢復。
 - 評價不是 Published 時，底下的留言不對外顯示，但留言本身的狀態不變。
 
 ## 4 成績資料（`GRADE_REPORT`）
 
-轉移摘要：送出時依該班次是否已有 Published，直接成為 Published 或 Pending；Pending → Published（核准）或 Rejected（退回）；Published → Rejected（下架）。
+轉移摘要：Admin 投稿一律直接成為 Published；其他人送出時依該班次是否已有 Published，直接成為 Published 或 Pending；Pending → Published（核准）或 Rejected（退回）；Published → Rejected（下架）。
 
 | 編號 | 從 | 到 | 誰可觸發 | 條件 | 記錄 | 其他效果 |
 |---|---|---|---|---|---|---|
-| G1a | （新建） | Published | 註冊使用者、Admin、`system`（匯入） | 送出時該班次沒有 Published 的成績資料（BR-38，以 T-03 鎖定保證只有一份） | — | `reviewer_id`、`reviewed_at` 為空 |
+| G1a | （新建） | Published | 非 Admin 的註冊使用者、`system`（匯入） | 送出時該班次沒有 Published 的成績資料（BR-38，以 T-03 鎖定保證只有一份） | — | `reviewer_id`、`reviewed_at` 為空 |
 | G1b | （新建） | Pending | 同上 | 送出時該班次已有 Published | — | |
-| G2 | Pending | Published | Admin | 不是投稿者本人（暫定，Q-04） | —（成績不寫管理紀錄） | `reviewer_id`、`reviewed_at = now()` |
-| G3 | Pending | Rejected | Admin | 同 G2 | — | 同 G2 |
+| G1c | （新建） | Published | Admin | 不論該班次是否已有 Published（Q-04） | — | `reviewer_id` 為投稿的 Admin 自己，`reviewed_at = submitted_at` |
+| G2 | Pending | Published | Admin | | —（成績不寫管理紀錄） | `reviewer_id`、`reviewed_at = now()` |
+| G3 | Pending | Rejected | Admin | | — | 同 G2 |
 | G4 | Published | Rejected | Admin | 有誤的已公開資料（G-09） | — | 同 G2（覆寫） |
 
-- **投稿送出後不能修改或撤回（暫定，Q-03）**。BR-06 是限制（只能改自己的），不要求提供修改；`GRADE_REPORT` 也沒有可當版本的修改時間欄位，若允許修改，Admin 審核時無法偵測內容已被換掉。資料有誤時重新投稿，由 Admin 退回舊的一份。
+- **投稿送出後不能修改或撤回（11/12 定案，Q-03）**。BR-06 是限制（只能改自己的），不要求提供修改；`GRADE_REPORT` 也沒有可當版本的修改時間欄位，若允許修改，Admin 審核時無法偵測內容已被換掉。資料有誤時重新投稿，由 Admin 退回舊的一份。
+- Admin 的投稿不會進入 Pending，所以不會發生 Admin 審核自己投稿的情況（Q-04）；站內評價仍依 BR-22 由其他 Admin 審核。Admin 可以下架（G4）任何已公開的成績，包括自己投稿的。
 - Rejected 是終止狀態。
 - 一個班次的 Published 都被下架後，下一份送出的成績又會符合 G1a，直接公開；已在 Pending 的資料不會自動公開。
 - 成績的審核以 `reviewer_id`、`reviewed_at` 記錄，不寫 `MODERATION_LOG`（G-03）。
@@ -96,9 +99,9 @@
 | 編號 | 從 | 到 | 誰可觸發 | 條件 | 記錄 | 其他效果 |
 |---|---|---|---|---|---|---|
 | U1 | （新建） | Active | 訪客註冊 | username、email 未被佔用（含已刪除帳號，BR-48） | — | |
-| U2 | Active | Suspended | Admin | 對象不是自己、不是 `system` | —（暫定，Q-06） | 下一次請求起無法使用需登入的功能（BR-04）；若對象是 Admin，等同解除其管理權限（BR-46） |
-| U3 | Suspended | Active | Admin | 對象不是 `system` | —（暫定，Q-06） | |
+| U2 | Active | Suspended | Admin | 對象不是自己、不是 `system` | —（Q-06） | 下一次請求起無法使用需登入的功能（BR-04）；若對象是 Admin，等同解除其管理權限（BR-46） |
+| U3 | Suspended | Active | Admin | 對象不是 `system` | —（Q-06） | |
 | U4 | Active | Deleted | 本人 | 驗證目前密碼 | — | 清除登入 cookie；內容保留，作者顯示「已刪除的使用者」 |
 
 - Deleted 是終止狀態。
-- 授予 Admin（新增 `ADMIN` 列）：由 Admin 對 Active 的註冊使用者執行；已是 Admin 回 409。本期不提供解除（BR-46）。這個動作也沒有對應的評價，不寫 `MODERATION_LOG`（暫定，Q-06）。
+- 授予 Admin（新增 `ADMIN` 列）：由 Admin 對 Active 的註冊使用者執行；已是 Admin 回 409。本期不提供解除（BR-46）。這個動作也沒有對應的評價，不寫 `MODERATION_LOG`（Q-06）。

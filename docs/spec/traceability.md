@@ -1,6 +1,6 @@
 # 追溯表
 
-> 2026-11-11 新增，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
 > 簡寫：DD＝`data_dictionary.md`、API＝`api_spec.md`、QC＝`query_catalog.md`、SM＝`state_machines.md`、TX＝`transactions.md`、NS＝`nosql_spec.md`、PG＝`pages.md`。
 
 ## 1 業務規則
@@ -40,18 +40,18 @@
 | BR-31 互動需登入 | — | API-19～23 身分「註」 | — | PG 3 |
 | BR-32 留言單層 | `COMMENT` 沒有上層留言欄位 | API-23 | U05 `comments` | |
 | BR-33 收藏一次 | `BOOKMARK` PK | API-21、22 | U08 | TX T-01 |
-| BR-34 讚一次、可取消 | `REMARK_LIKE` PK | API-19、20 | U04 `like_count` | TX T-01 |
+| BR-34 讚一次、可取消、讚數另存 | `REMARK_LIKE` PK；`REMARK.like_count` ≥ 0 | API-19、20 | U04 `like_count`；QC 通用要求 12 | TX T-01、W-07 |
 | BR-35 成績對應班次 | `GRADE_REPORT.offering_id` Not Null | API-26 | M03、U06 | BR-47 |
 | BR-36 十等第比例、人數可空 | `pct_*`、`class_size` 可空 | API-26 | U06 | |
-| BR-37 不可全空、0–100、加總 ≤ 102 | `pct_*` CHECK、不可全空 | API-26 回 422 | — | Q-05 |
-| BR-38 第一份直接公開 | `status`、`reviewer_id` 可空 | API-26、44、45 | B03 | SM 4；TX T-03、W-12、W-22 |
+| BR-37 不可全空、0–100、加總 ≤ 102 | `pct_*` CHECK、不可全空、加總 CHECK | API-26 回 422 | — | Q-05 |
+| BR-38 第一份直接公開、Admin 投稿直接公開 | `status`、`reviewer_id` 可空 | API-26、44、45 | B03、X04 | SM 4（G1a～G1c）；TX T-03、W-12、W-22 |
 | BR-39 不累加、預設最新一份 | DD GRADE_REPORT 註 | API-14 | U06 `is_latest`、X01 要求 2、B03 | PG P-03 |
 | BR-40 AI 摘要 | `ai_summary` | API-11、59 | S01 | API 9 |
 | BR-41 只存最新、依版本時間覆寫 | `ai_summary_updated_at` | API-59 | S01 要求 1、3 | TX T-07、W-27 |
 | BR-42 Admin 管理評價 | `action` 含 `Move` | API-29～37、42 | B01 | SM 1、2 |
 | BR-43 課程整併與舊課名導向 | `merged_into` | API-11 `redirect_to`、API-47、48 | U01 要求 2、3；U02；B05 | TX T-05、W-23 |
 | BR-44 軟刪除、Cascade 限核准名單 | DD 共通約定 | 沒有硬刪除的端點 | — | AGENTS.md H-06 |
-| BR-45 管理紀錄 | `MODERATION_LOG`、`action` CHECK | 7.1～7.2 節的寫入端點 | B04、X04 | TX T-06 |
+| BR-45 管理紀錄 | `MODERATION_LOG`、`action` CHECK、`comment_id` | 7.1～7.2 節的寫入端點 | B04、X04 | TX T-06 |
 | BR-46 不解除 Admin | 不提供 `ADMIN` 刪除 | API-57 停權 | A02 | SM U2 |
 | BR-47 `system` 使用者 | DD USER 註、種子資料 | API-02 拒絕 | A01、B03 `is_system_submitter` | |
 | BR-48 刪除帳號 | `username`、`email` Unique 不釋出 | API-06；API-01 回 409 | QC 通用要求 10 | SM U4 |
@@ -64,6 +64,7 @@
 | BR-55 爬蟲建立單課評價 | `is_multi_course` | — | — | SM E1；藍圖 P4 |
 | BR-56 對不到班次進待處理 | 不建立 `REMARK` | API-39、42 | B02 `is_pending` | SM 5 |
 | BR-57 文章狀態與下架 | `EXTERNAL_ARTICLE.status` CHECK | API-41 | B02 | SM A4、E4；TX W-21 |
+| BR-58 留言隱藏與恢復 | `COMMENT.status`；`MODERATION_LOG.comment_id` | API-38、63 | U05 `comments` | SM C4、C5；TX W-19、W-29 |
 
 ## 2 課程要求
 
@@ -118,18 +119,26 @@
 | G-18 中文搜尋 | QC U01 要求 2（P1 實測後補上） |
 | BR-15、BR-23、BR-37 的推論 | 已確認，見 `business_rules.md` 備註 |
 
-## 4 待決定事項
+## 4 P0 待決定事項的裁決（11/12）
 
-以下是藍圖沒有決定、也無法從現有規格推得的問題。規格中先寫了「暫定」做法以便其他部分能完成，需要 wangLJ1015 確認或改決定；改決定時同步修訂標示的位置。
+P0 實作者列出的 Q-01～Q-09 與第一輪檢查的建議 5、10，已由 wangLJ1015 裁決，全文見 `docs/plan/roadmap.md` 3.0.1 節。全部已定案，規格已依裁決修訂。
 
-| 編號 | 問題 | 暫定做法 | 影響的位置 |
+| 編號 | 問題 | 裁決 | 落實位置 |
 |---|---|---|---|
-| Q-01 | 爬蟲自動建立的單課站外評價（G-07）沒有執行的 Admin，`MODERATION_LOG.admin_id` 是 Not Null。要不要記錄 `Create`？ | 不記錄：BR-45 只涵蓋 Admin 的動作，這類評價以 `score_source = AI` 辨識。若要記錄，需讓 `system` 使用者同時擔任 Admin | SM E1；BR-45、BR-55 |
-| Q-02 | G-08 要求「恢復回到隱藏前狀態，從 `MODERATION_LOG` 判斷」，但作者的修改不寫管理紀錄，若允許隱藏 Pending 的評價，單憑紀錄無法判斷隱藏前狀態 | 只有 Published 可以隱藏，恢復一律回到 Published；Deleted 為終止狀態，不能恢復 | SM R7、R8、E5；TX AL-08；API-32、33 |
-| Q-03 | BR-06 提到「投稿」，但規格沒有說成績投稿能否修改或撤回；`GRADE_REPORT` 沒有可當版本的修改時間 | 送出後不能修改或撤回，有誤時重新投稿再由 Admin 退回舊的一份 | SM 4；TX W-13（保留編號） |
-| Q-04 | Admin 能否審核自己投稿的成績？BR-22 只規定評價 | 比照 BR-22，不能審自己的投稿（回 403 `self_review`） | SM G2、G3；API-44、45；TX W-22 |
-| Q-05 | BR-37 的「比例加總 ≤ 102」（G-09）是否也加 schema 的 `CHECK`？它不在已核准的 schema 變更（G-02、G-03、G-13、G-16）內 | 只在 API 與匯入程式驗證，schema 不加 | DD GRADE_REPORT 註；API-26 |
-| Q-06 | 停權、恢復帳號與設為 Admin 也是管理動作，但沒有對應的評價，無法寫入 `MODERATION_LOG` | 本期不記錄這三種動作 | SM U2、U3 與第 6 節 |
-| Q-07 | 計畫書把「審核與匯入成績」列為 Admin 功能，但 BR-38 備註說校方與論壇資料在系統開放前匯入 | 匯入以 P4 腳本執行（投稿者為 `system`），後臺不提供匯入介面；Admin 仍可用一般投稿介面逐筆新增 | API 9；PG P-14 |
-| Q-08 | H-03 禁止查詢檔以外的 `SELECT`。P4 的 ETL（對應文章到班次、去重）與自動測試（驗證寫入後的資料庫狀態）都需要讀取資料庫，是否在 H-03 的適用範圍內？ | 未暫定。建議 P1 撰寫 `gate.py` 前決定：例如只掃描 `backend/app/`，ETL 與測試的讀取另列清單 | TX 4 末段；藍圖 P1、P4 |
-| Q-09 | G-03 只新增 `HideComment`，被隱藏的留言能否恢復？ | 本期不提供恢復留言 | SM C4 與第 3 節 |
+| Q-01 | 爬蟲自動建立的單課站外評價沒有執行的 Admin，要不要記錄 `Create`？ | 不寫 `MODERATION_LOG`，以 `score_source = AI` 辨識 | BR-45、BR-55；DD MODERATION_LOG 註；SM E1 |
+| Q-02 | 作者的修改不寫管理紀錄，單憑紀錄無法判斷隱藏前的狀態 | 只有 Published 可以隱藏，恢復一律回到 Published；Deleted 不能恢復 | BR-53；SM R7、R8、E5；TX AL-08；API-32、33 |
+| Q-03 | 成績投稿能否修改或撤回？ | 送出後不能修改或撤回，有誤時重新投稿 | BR-06 備註；SM 4；TX W-13（保留編號） |
+| Q-04 | Admin 能否審核自己投稿的成績？ | Admin 的投稿直接公開，`reviewer_id` 填自己、審核時間等於送出時間；站內評價維持 BR-22 | BR-38；DD GRADE_REPORT 註；SM G1c；TX W-12、W-22；API-26、44、45；QC B03、S01、X04 |
+| Q-05 | 比例加總 ≤ 102 是否加 schema 的 `CHECK`？ | schema 加 `CHECK`，API 也驗證（已核准的 schema 變更） | BR-37；DD GRADE_REPORT 註 \*\*；API-26 |
+| Q-06 | 停權、恢復帳號、設為 Admin 沒有對應的評價 | 本期不記錄 | BR-45；SM U2、U3 與第 6 節 |
+| Q-07 | 後臺是否提供成績匯入介面？ | 成績匯入以 P4 腳本執行，後臺不提供匯入介面 | BR-35 備註；API 9；PG P-14 |
+| Q-08 | H-03 是否涵蓋 ETL 與自動測試的讀取？ | H-03 只適用 `backend/app/`；ETL 與測試可以讀取資料庫，但不得重做查詢清單中任何查詢的功能 | TX 4.1；API 9 |
+| Q-09 | 被隱藏的留言能否恢復？ | 可以：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（已核准的 schema 變更） | BR-45、BR-58；DD MODERATION_LOG；SM C4、C5；TX W-19、W-29；API-15、38、46、63；QC U05、B04 |
+| 檢查 5 | 健康檢查的連線測試不在寫入交易內 | 列為 H-03 允許清單中唯一的非交易例外 | TX AL-17 |
+| 檢查 10 | U04 依讚數排序在 300 萬筆讚下的效能；藍圖範例用 cursor 分頁 | 保留 `REMARK_LIKE`，`REMARK` 新增 `like_count`，按讚與取消在同一交易更新兩者（刻意的反正規化，已核准的 schema 變更）；U04 用 limit／offset，效能目標只要求前 10 頁；keyset 分頁留到 P11 比較 | BR-34；DD 共通約定、REMARK；TX T-01、W-07；API-13；QC 通用要求 12、U04 |
+
+## 5 仍待決定的事項
+
+| 編號 | 問題 | 目前做法 | 影響的位置 |
+|---|---|---|---|
+| Q-10 | Q-09 只核准了 `comment_id` 欄位與 `RestoreComment` 值域，沒有說要不要加約束保證兩件事：(1) `comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；(2) `comment_id` 指向的留言確實屬於同一列的 `remark_id`。(1) 可用表層級的 `CHECK`；(2) 需要 `COMMENT` 上 (`comment_id`, `remark_id`) 的 Unique 加複合外鍵。兩者都是未核准的 schema 變更 | 不加約束，由寫入交易 W-19、W-29 保證，P5 以測試涵蓋 | DD MODERATION_LOG 註；TX W-19、W-29 |

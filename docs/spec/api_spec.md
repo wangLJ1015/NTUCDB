@@ -1,6 +1,6 @@
 # API 規格
 
-> 2026-11-11 新增，依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
 > 每個讀取端點對應一個主要查詢代號（`query_catalog.md`）；需要另一個查詢判斷 404 時，在該端點的「查詢」寫明。每個寫入端點對應一個寫入動作 W-xx（`transactions.md`）。程式中不得有這兩份文件以外的讀取（AGENTS.md H-03）。
 
 ## 1 共通約定
@@ -51,7 +51,7 @@
 | 401 | `invalid_credentials` | 登入失敗（帳號不存在、密碼錯誤、`system` 帳號，訊息一律相同） |
 | 403 | `account_suspended` | 帳號被停權 |
 | 403 | `forbidden` | 不是 Admin 卻呼叫管理端點；不是本人卻修改他人資料；`Origin` 不在清單內 |
-| 403 | `self_review` | Admin 審核自己的評價（BR-22）或自己投稿的成績（暫定，Q-04） |
+| 403 | `self_review` | Admin 核准或退回自己的站內評價（BR-22）。成績沒有這個錯誤：Admin 的投稿直接公開，不會進入待審（Q-04） |
 | 404 | `not_found` | 資源不存在，或該身分看不到（例如訪客讀取未公開的評價），不透露資源是否存在 |
 | 409 | `state_conflict` | 目前狀態不允許這個操作（`state_machines.md` 沒有這條轉移），包括兩位 Admin 同時審核時輸的一方（T-02） |
 | 409 | `stale_version` | 請求帶的 `expected_updated_at` 與目前值不同（T-04） |
@@ -206,6 +206,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：訪（登入時帶出 `liked_by_me` 等）
 - 請求：`kind`（`internal`、`external`，選填）、`offering_id`、`instructor_id`、`tag`（選填）、`sort`（`newest` 預設、`likes`、`avg_score`）、`limit`、`offset`
 - 回應：`200` 分頁，每筆為 RemarkItem
+- 分頁：limit／offset；效能目標只要求前 10 頁（`offset < 10 × limit`），keyset 分頁留到 P11 比較（11/12 裁決，檢查 10）。`likes` 排序使用 `REMARK.like_count`
 - 錯誤：404（課程不存在：API 先呼叫 U02，回傳 0 列時回 404；課程已併入他課時照常回傳，通常為空列表）
 - 查詢：U04（另以 U02 判斷 404）　BR：BR-13、BR-16、BR-18、BR-19、BR-24、BR-34、BR-48
 
@@ -220,7 +221,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 ### API-15 `GET /api/remarks/{remark_id}` 單篇評價與留言
 
 - 身分：訪
-- 回應：`200` RemarkItem，另加 `status`、`comments`（`[{comment_id, user_display, content, created_at, updated_at, is_mine}]`，只含 `Visible`，舊到新）
+- 回應：`200` RemarkItem，另加 `status`、`comments`（`[{comment_id, user_display, content, status, created_at, updated_at, is_mine}]`，舊到新；一般使用者只看到 `Visible`，Admin 另外看得到 `Hidden` 以便恢復，`Deleted` 一律不回傳）
 - 可見範圍：訪客與一般使用者只看得到 Published；作者本人看得到自己任何狀態的評價；Admin 看得到所有狀態（仍不顯示匿名作者）
 - 錯誤：404（不存在或不可見）
 - 查詢：U05　BR：BR-19、BR-24、BR-32
@@ -291,7 +292,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：註
 - 請求：`offering_id`、`class_size`（選填，> 0）、`pct`（十個等第，各為 0–100 的數值或 `null`，小數兩位）
-- 回應：`201` `{report_id, status}`，`status` 為 `Published`（該班次的第一份）或 `Pending`
+- 回應：`201` `{report_id, status}`，`status` 為 `Published`（該班次的第一份，或投稿者是 Admin，Q-04）或 `Pending`
 - 錯誤：422（班次不存在、全部為空、超出 0–100、加總超過 102）
 - 寫入：W-12（G1，T-03）　BR：BR-35～BR-38
 
@@ -395,7 +396,15 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 請求：`reason`（必填）
 - 回應：`200` `{comment_id, status: "Hidden"}`
 - 錯誤：404；409 `state_conflict`（不是 Visible）
-- 寫入：W-19（C4）　BR：BR-45
+- 寫入：W-19（C4）　BR：BR-45、BR-58
+
+#### API-63 `POST /api/admin/comments/{comment_id}/restore` 恢復留言
+
+- 身分：管
+- 請求：`reason`（選填）
+- 回應：`200` `{comment_id, status: "Visible"}`
+- 錯誤：404；409 `state_conflict`（不是 Hidden，包括留言者已刪除）
+- 寫入：W-29（C5）　BR：BR-45、BR-58
 
 ### 7.2 站外文章
 
@@ -446,7 +455,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：無（`reject` 可帶 `reason`，只用於前端提示，不寫入資料庫）
 - 回應：`200` `{report_id, status, reviewed_at}`
-- 錯誤：403 `self_review`（暫定，Q-04）；404；409 `state_conflict`（核准時不是 Pending；退回時不是 Pending 或 Published；另一位 Admin 已先處理）
+- 錯誤：404；409 `state_conflict`（核准時不是 Pending；退回時不是 Pending 或 Published；另一位 Admin 已先處理）
 - 寫入：W-22（G2～G4）　BR：BR-38、BR-45
 
 ### 7.4 管理紀錄
@@ -455,7 +464,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：管
 - 請求：`admin_id`、`action`、`remark_id`、`course_code`、`from`、`to`（皆選填）、`limit`、`offset`
-- 回應：`200` 分頁，每筆：`log_id`、`action`、`reason`、`action_at`、`admin`（`{admin_id, username}`）、`remark`（`{remark_id, kind, course_code, course_name}`）
+- 回應：`200` 分頁，每筆：`log_id`、`action`、`reason`、`action_at`、`admin`（`{admin_id, username}`）、`remark`（`{remark_id, kind, course_code, course_name}`）、`comment_id`（留言的動作才有值，否則 `null`）
 - 錯誤：僅共通錯誤
 - 查詢：B04　BR：BR-45
 
@@ -541,7 +550,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 |---|---|---|
 | `remark.changed` | `{remark_id, course_code}` | W-04～W-06、W-14～W-18、W-23 |
 | `remark.liked` | `{remark_id, course_code}` | W-07 |
-| `comment.changed` | `{remark_id, comment_id}` | W-09～W-11、W-19 |
+| `comment.changed` | `{remark_id, comment_id}` | W-09～W-11、W-19、W-29 |
 | `grade.changed` | `{course_code, offering_id}` | W-12、W-22 |
 | `article.changed` | `{article_id}` | W-20、W-21 |
 | `course.changed` | `{course_code}` | W-23、W-24、W-27 |
@@ -556,7 +565,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 |---|---|---|---|---|
 | 站內評價標籤抽取 | W-14 核准提交後排入 | U05（Admin 身分讀取內文） | W-28：覆寫 `REMARK_TAG` | 失敗不影響核准；記錄錯誤，下次批次重試 |
 | AI 摘要批次 | 每小時一次，或 API-59 | S01（只取需要更新的課程） | W-27（T-07） | 單門課失敗不影響其他課；Gemini 配額用盡時停止本輪 |
-| 爬蟲與匯入 | P4 腳本，手動執行 | 依 P4 規劃（見 `traceability.md` Q-08） | 文章、單課站外評價（E1）、成績匯入（`system`） | 可重跑且不產生重複（藍圖 P4） |
+| 爬蟲與匯入 | P4 腳本，手動執行 | 可直接讀取資料庫，但不得重做查詢清單的功能（Q-08，`transactions.md` 4.1） | 文章、單課站外評價（E1）、成績匯入（`system`） | 可重跑且不產生重複（藍圖 P4） |
 
 ## 10 健康檢查
 
