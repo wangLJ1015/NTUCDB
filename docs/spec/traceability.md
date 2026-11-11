@@ -51,7 +51,7 @@
 | BR-42 Admin 管理評價 | `action` 含 `Move` | API-29～37、42 | B01 | SM 1、2 |
 | BR-43 課程整併與舊課名導向 | `merged_into` | API-11 `redirect_to`、API-47、48 | U01 要求 2、3；U02；B05 | TX T-05、W-23 |
 | BR-44 軟刪除、Cascade 限核准名單 | DD 共通約定 | 沒有硬刪除的端點 | — | AGENTS.md H-06 |
-| BR-45 管理紀錄 | `MODERATION_LOG`、`action` CHECK、`comment_id` | 7.1～7.2 節的寫入端點 | B04、X04 | TX T-06 |
+| BR-45 管理紀錄 | `MODERATION_LOG`、`action` CHECK、留言動作 CHECK 與複合外鍵（Q-10） | 7.1～7.2 節的寫入端點 | B04、X04 | TX T-06 |
 | BR-46 不解除 Admin | 不提供 `ADMIN` 刪除 | API-57 停權 | A02 | SM U2 |
 | BR-47 `system` 使用者 | DD USER 註、種子資料 | API-02 拒絕 | A01、B03 `is_system_submitter` | |
 | BR-48 刪除帳號 | `username`、`email` Unique 不釋出 | API-06；API-01 回 409 | QC 通用要求 10 | SM U4 |
@@ -121,7 +121,7 @@
 
 ## 4 P0 待決定事項的裁決（11/12）
 
-P0 實作者列出的 Q-01～Q-09 與第一輪檢查的建議 5、10，已由 wangLJ1015 裁決，全文見 `docs/plan/roadmap.md` 3.0.1 節。全部已定案，規格已依裁決修訂。
+P0 實作者列出的 Q-01～Q-10 與第一輪檢查的建議 5、10，已由 wangLJ1015 裁決：Q-01～Q-09 與檢查 5、10 的全文見 `docs/plan/roadmap.md` 3.0.1 節；Q-10 於 11/12 另行裁決，結果記在下表。全部已定案，規格已依裁決修訂。
 
 | 編號 | 問題 | 裁決 | 落實位置 |
 |---|---|---|---|
@@ -135,10 +135,9 @@ P0 實作者列出的 Q-01～Q-09 與第一輪檢查的建議 5、10，已由 wa
 | Q-08 | H-03 是否涵蓋 ETL 與自動測試的讀取？ | H-03 只適用 `backend/app/`；ETL 與測試可以讀取資料庫，但不得重做查詢清單中任何查詢的功能 | TX 4.1；API 9 |
 | Q-09 | 被隱藏的留言能否恢復？ | 可以：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（已核准的 schema 變更） | BR-45、BR-58；DD MODERATION_LOG；SM C4、C5；TX W-19、W-29；API-15、38、46、63；QC U05、B04 |
 | 檢查 5 | 健康檢查的連線測試不在寫入交易內 | 列為 H-03 允許清單中唯一的非交易例外 | TX AL-17 |
+| Q-10 | Q-09 的 `comment_id` 是否加約束：(1) `comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；(2) 留言確實屬於同一列的 `remark_id` | 兩項都加（已核准的 schema 變更）：`MODERATION_LOG` 加 `CHECK`；`COMMENT` 加 (`comment_id`, `remark_id`) Unique，`MODERATION_LOG` 以複合外鍵參照。寫入交易只負責寫入正確的值 | DD COMMENT、MODERATION_LOG；TX 1.1、W-19、W-29；SM C4 |
 | 檢查 10 | U04 依讚數排序在 300 萬筆讚下的效能；藍圖範例用 cursor 分頁 | 保留 `REMARK_LIKE`，`REMARK` 新增 `like_count`，按讚與取消在同一交易更新兩者（刻意的反正規化，已核准的 schema 變更）；U04 用 limit／offset，效能目標只要求前 10 頁；keyset 分頁留到 P11 比較 | BR-34；DD 共通約定、REMARK；TX T-01、W-07；API-13；QC 通用要求 12、U04 |
 
 ## 5 仍待決定的事項
 
-| 編號 | 問題 | 目前做法 | 影響的位置 |
-|---|---|---|---|
-| Q-10 | Q-09 只核准了 `comment_id` 欄位與 `RestoreComment` 值域，沒有說要不要加約束保證兩件事：(1) `comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；(2) `comment_id` 指向的留言確實屬於同一列的 `remark_id`。(1) 可用表層級的 `CHECK`；(2) 需要 `COMMENT` 上 (`comment_id`, `remark_id`) 的 Unique 加複合外鍵。兩者都是未核准的 schema 變更 | 不加約束，由寫入交易 W-19、W-29 保證，P5 以測試涵蓋 | DD MODERATION_LOG 註；TX W-19、W-29 |
+目前沒有。新的待決定事項依序從 Q-11 編號。

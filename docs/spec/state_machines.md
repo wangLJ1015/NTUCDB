@@ -56,7 +56,7 @@
 | C1 | （新建） | Visible | 註冊使用者、Admin | 評價為 Published | — | |
 | C2 | Visible | Visible | 留言者本人 | | — | 更新內容與 `updated_at` |
 | C3 | Visible、Hidden | Deleted | 留言者本人 | | — | |
-| C4 | Visible | Hidden | Admin | `reason` 必填 | `HideComment`：`remark_id` 為留言所屬的評價，`comment_id` 為該留言（G-03、Q-09） | |
+| C4 | Visible | Hidden | Admin | `reason` 必填 | `HideComment`：`remark_id` 為留言所屬的評價，`comment_id` 為該留言（G-03、Q-09；一致性由 schema 約束保證，Q-10） | |
 | C5 | Hidden | Visible | Admin | `reason` 選填 | `RestoreComment`：同 C4 | 恢復被隱藏的留言（BR-58，Q-09） |
 
 - Deleted 是終止狀態：留言者本人刪除的留言（C3）不能恢復。

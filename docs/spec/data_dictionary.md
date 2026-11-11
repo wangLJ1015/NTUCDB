@@ -2,7 +2,7 @@
 
 > 來源：期末專案計畫書 2.3 節（17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決修訂。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
 > 11/11 的 schema 變更只有：`MODERATION_LOG.action` 值域（G-02、G-03）、`COURSE.ai_summary_updated_at`（G-13）、`USER` 表名改為 `app_user` 與型態約定（G-16）。G-01、G-10、G-12 以 trigger 實作，不新增欄位，寫在對應表下方。
-> 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`MODERATION_LOG.comment_id` 與值域 `RestoreComment`（Q-09）、`REMARK.like_count`（檢查 10）。
+> 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`MODERATION_LOG.comment_id` 與值域 `RestoreComment`（Q-09）、`REMARK.like_count`（檢查 10），以及 Q-10 的兩項約束：`MODERATION_LOG` 的留言動作 `CHECK`、`COMMENT` (`comment_id`, `remark_id`) Unique 與 `MODERATION_LOG` 對它的複合外鍵。
 
 ## Relational schema（底線＝主鍵，→ 為外部鍵參照）
 
@@ -21,7 +21,7 @@
 - **COMMENT**(<u>comment_id</u>, remark_id → REMARK, user_id → USER, content, status, created_at, updated_at)
 - **BOOKMARK**(<u>user_id</u> → USER, <u>remark_id</u> → REMARK, created_at)
 - **REMARK_LIKE**(<u>user_id</u> → USER, <u>remark_id</u> → REMARK, created_at)
-- **MODERATION_LOG**(<u>log_id</u>, remark_id → REMARK, comment_id → COMMENT, admin_id → ADMIN, action, reason, action_at)
+- **MODERATION_LOG**(<u>log_id</u>, remark_id → REMARK, (comment_id, remark_id) → COMMENT, admin_id → ADMIN, action, reason, action_at)
 - **GRADE_REPORT**(<u>report_id</u>, class_size, pct_a_plus, pct_a, pct_a_minus, pct_b_plus, pct_b, pct_b_minus, pct_c_plus, pct_c, pct_c_minus, pct_f, offering_id → COURSE_OFFERING, submitter_id → USER, reviewer_id → ADMIN, status, submitted_at, reviewed_at)
 
 ## 共通約定
@@ -242,8 +242,8 @@
 
 | Column | Meaning | Type | Key | Constraint | Domain |
 |---|---|---|---|---|---|
-| `comment_id` | 留言代號 | bigint | PK | Not Null |  |
-| `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null |  |
+| `comment_id` | 留言代號 | bigint | PK | Not Null, Unique* |  |
+| `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null, Unique* |  |
 | `user_id` | 留言者代號 | bigint | FK: app_user | Not Null |  |
 | `content` | 留言內容 | varchar(1000) |  | Not Null |  |
 | `status` | 留言狀態 | varchar(10) |  | Not Null | {Visible, Hidden, Deleted} |
@@ -254,6 +254,8 @@
 |---|---|---|---|
 | `remark_id` | REMARK | Restrict | Cascade |
 | `user_id` | app_user | Restrict | Cascade |
+
+> 註 \*（11/12 新增，Q-10）：(`comment_id`, `remark_id`) 組合唯一。`comment_id` 本身已是主鍵，這個 Unique 不增加限制，只作為 `MODERATION_LOG` 複合外鍵的參照目標，讓管理紀錄的留言一定屬於紀錄上的評價。
 
 ## BOOKMARK
 
@@ -287,7 +289,7 @@
 |---|---|---|---|---|---|
 | `log_id` | 紀錄代號 | bigint | PK | Not Null |  |
 | `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null |  |
-| `comment_id` | 留言代號 | bigint | FK: COMMENT |  |  |
+| `comment_id` | 留言代號 | bigint | FK: COMMENT（與 `remark_id` 複合） | \*\* |  |
 | `admin_id` | 業務經營者代號 | bigint | FK: ADMIN | Not Null |  |
 | `action` | 管理動作 | varchar(15) |  | Not Null | {Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move, HideComment, RestoreComment} |
 | `reason` | 原因 | varchar(200) |  |  |  |
@@ -296,12 +298,16 @@
 | FK | References | On Delete | On Update |
 |---|---|---|---|
 | `remark_id` | REMARK | Restrict | Cascade |
-| `comment_id` | COMMENT | Restrict | Cascade |
+| (`comment_id`, `remark_id`) | COMMENT (`comment_id`, `remark_id`) | Restrict | Cascade |
 | `admin_id` | ADMIN | Restrict | Cascade |
+
+> 註 \*\*（11/12 新增，Q-10）：兩項約束保證留言動作的紀錄正確，違反時代表寫入程式有錯：
+> 1. 具名 `CHECK`（`moderation_log_comment_action_chk`）：`comment_id` 有值，若且唯若 `action` 為 `HideComment` 或 `RestoreComment`。
+> 2. 複合外鍵（`moderation_log_comment_fk`）：(`comment_id`, `remark_id`) 參照 `COMMENT` (`comment_id`, `remark_id`)，使用預設的 `MATCH SIMPLE`，所以 `comment_id` 為空的紀錄不檢查；有值時，該留言必須屬於同一列的 `remark_id`。`remark_id` 另有自己的單欄外鍵參照 `REMARK`。
 
 > 註（11/11 改，G-02、G-03；11/12 改，Q-09）：
 > - `EditTag`：Admin 修改站外評價的標籤（BR-29）。`Move`：Admin 移動評價，或課程整併時每份受影響的評價各一筆（BR-42、BR-43）。
-> - `HideComment`、`RestoreComment`：Admin 隱藏或恢復留言（BR-45、BR-58）。`remark_id` 填留言所屬的評價，`comment_id` 填該留言。其他動作的 `comment_id` 為空值。這兩條規則由寫入交易保證（`transactions.md` W-19、W-29），不另加約束（見 `traceability.md` 第 5 節）。
+> - `HideComment`、`RestoreComment`：Admin 隱藏或恢復留言（BR-45、BR-58）。`remark_id` 填留言所屬的評價，`comment_id` 填該留言。其他動作的 `comment_id` 為空值。
 > - 文章下架時，每份被連帶隱藏的站外評價各記一筆 `Hide`，`reason` 註明文章代號（BR-57）。
 > - 成績審核不寫本表，以 `GRADE_REPORT.reviewer_id`、`reviewed_at` 記錄。爬蟲自動建立的站外評價（Q-01）與帳號的停權、恢復、設為 Admin（Q-06）也不寫本表。
 > - 每個動作要求 `reason` 必填與否見 `api_spec.md`。

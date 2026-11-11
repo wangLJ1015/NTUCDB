@@ -25,6 +25,7 @@
 | CHECK、Not Null | `23514`、`23502` | 422 `validation_error`（API 應先驗證，走到這裡表示驗證有遺漏） |
 | 併入成環（G-12 trigger） | 自訂 `NT012` | 409 `merge_cycle` |
 | 特化不完整（G-01 trigger，提交時） | 自訂 `NT001` | 500 `internal_error`（程式錯誤，測試必須抓到） |
+| `MODERATION_LOG` 的留言約束（`moderation_log_comment_action_chk`、`moderation_log_comment_fk`，依約束名稱辨識） | `23514`、`23503` | 500 `internal_error`（寫入程式錯誤，不是使用者輸入的問題；測試必須抓到） |
 | 死結、序列化失敗 | `40P01`、`40001` | 重試後 409 `concurrent_conflict` |
 
 自訂 SQLSTATE 由 P2 的 trigger 使用，P5 依上表對應。
@@ -67,7 +68,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-16 | 移動評價（API-35） | 鎖目標班次（AL-10）→ 站外評價先鎖文章（AL-09，`FOR UPDATE`）→ 鎖評價檢查 → 更新 `offering_id`、`updated_at` → 新增 `Move` 紀錄；站外評價由 G-10 trigger 檢查 BR-54 | AL-10、AL-09（站外）、AL-02 | 404、409 `duplicate`、409 `state_conflict`、422 |
 | W-17 | 修改站外評價分數、標籤（API-36、37） | 鎖列檢查 → 分數：更新四項分數、`score_source = Admin`、`updated_at`；標籤：刪除該評價全部 `REMARK_TAG` 後新增、更新 `updated_at` → 新增 `EditScore`／`EditTag` 紀錄 | AL-02；站外、不是 Deleted | 404、409、422 |
 | W-18 | 建立站外評價（API-42） | 鎖文章檢查不是 Removed → 新增 `REMARK`（Published、Admin、`published_at = now()`）、`EXTERNAL_REVIEW`、`REMARK_TAG` → 新增 `Create` 紀錄；G-10 trigger 檢查 BR-54 | AL-09（`FOR UPDATE`） | 404、409、422 |
-| W-19 | 隱藏留言（API-38） | 鎖列檢查 → `status` 改為 Hidden → 新增 `HideComment` 紀錄，`remark_id` 為留言所屬的評價、`comment_id` 為該留言（T-06） | AL-04；Visible | 404、409 |
+| W-19 | 隱藏留言（API-38） | 鎖列檢查 → `status` 改為 Hidden → 新增 `HideComment` 紀錄，`remark_id` 為留言所屬的評價（取自 AL-04）、`comment_id` 為該留言（T-06）。兩欄的一致性由 schema 約束保證（Q-10），交易只負責寫入正確的值 | AL-04；Visible | 404、409 |
 | W-20 | 手動收錄文章（API-40） | 標準化網址 → 新增 `EXTERNAL_ARTICLE`（Active、`crawled_at = now()`） | 無；依 Unique 判斷重複 | 409 `duplicate`、422 |
 | W-21 | 變更文章狀態（API-41） | 鎖文章檢查轉移 → 更新 `status` → 改為 Removed 時：鎖住該文章所有 Published 的站外評價（AL-11），改為 Hidden，每份新增一筆 `Hide` 紀錄 | AL-09（`FOR UPDATE`）、AL-11 | 404、409 |
 | W-22 | 核准、退回、下架成績（API-44、45） | 鎖該成績所屬的班次（AL-05）→ 鎖成績列檢查（AL-07）→ 條件式更新 `status`、`reviewer_id`、`reviewed_at` | AL-05、AL-07；轉移合法（T-02）。Admin 的投稿不會是 Pending，因此不需檢查是否審核自己（Q-04） | 404、409 |
@@ -77,7 +78,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-26 | 設為 Admin（API-58） | 鎖對象帳號檢查 → 新增 `ADMIN` | AL-16；Active、不是 `system`；已是 Admin 由 Unique 判斷 | 404、409、422 |
 | W-27 | 寫入 AI 摘要（背景工作、API-59） | 交易外：S01 取得資料與 `data_as_of` → 課程已沒有公開評價與成績時不呼叫 Gemini，摘要為空值；否則呼叫 Gemini。交易內：條件式更新 `ai_summary`、`ai_summary_updated_at = data_as_of`（T-07） | 無 | 0 列時丟棄結果 |
 | W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文 → 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與讀取時相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
-| W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 新增 `RestoreComment` 紀錄，`remark_id`、`comment_id` 同 W-19（T-06） | AL-04；Hidden | 404、409 |
+| W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 新增 `RestoreComment` 紀錄，`remark_id`、`comment_id` 與一致性保證同 W-19（T-06） | AL-04；Hidden | 404、409 |
 
 - 主檔沒有版本欄位，兩位 Admin 同時修改同一列主檔時以後寫入者為準；這是已知取捨，主檔修改頻率很低。
 - W-06、W-28 會更新 `updated_at`，讓 AI 摘要批次偵測到變動（S01 要求 3）。代價是作者若在標籤寫入前開啟編輯頁，送出時會得到 409 `stale_version`，重新整理即可；標籤通常在核准後數秒內寫入。
