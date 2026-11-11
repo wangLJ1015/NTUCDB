@@ -221,7 +221,7 @@
 ### P1 基礎建設與關卡工具
 
 - 前置準備：Neon 專案、Atlas 叢集、Gemini API key、GitHub 遠端已於 11/11 完成。機密只放本機 `.env`，agent 不代辦帳號。
-- 工作：建立 monorepo（`backend/`、`frontend/`、`scripts/`、`data/`）與 `.gitignore`、`.env.example`；前後端骨架；Neon `main`、`test` 及每位組員的 branch；`scripts/gate.py`；CI。`phase-checker` 定義與權限設定已在 P0 前建立（P0 也要經檢查者審查），P1 只需確認仍符合 5.2 節。
+- 工作：建立 monorepo（`backend/`、`frontend/`、`scripts/`、`data/`）與 `.gitignore`、`.env.example`；前後端骨架；Neon `main`、`test` 及每位組員的 branch；`scripts/gate.py`；在既有 CI（11/11 建立：機密掃描、文件連結、PR 規則）加上後端測試、前端建置與關卡腳本。`phase-checker` 定義與權限設定已在 P0 前建立（P0 也要經檢查者審查），P1 只需確認仍符合 5.2 節。
 - 實測：寫入 100 萬筆估算容量、台灣到 Neon 的延遲、`pg_trgm` 對中文的效果（G-18）。
 - 關卡：前後端可啟動；健康檢查能連到兩個資料庫；`gate.py` 對故意違規的樣本能報錯；實測結果寫入 `docs/reviews/P1-spike.md`。
 - 查核：隔離設定符合 5.2 節；沒有機密進版控。

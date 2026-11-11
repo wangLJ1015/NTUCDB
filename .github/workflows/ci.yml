@@ -1,0 +1,61 @@
+# 基本 CI：目前 repo 只有文件，先檢查機密、文件連結與 PR 規則。
+# P1（J03）會在這裡加上後端測試、前端建置與關卡腳本。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: 機密掃描（H-05）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks 掃描完整 git 歷史
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.18.4 \
+            detect --source /repo --redact --verbose
+
+  links:
+    name: 文件連結
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 檢查 Markdown 中的相對連結
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --no-progress './**/*.md'
+          fail: true
+
+  pr-rules:
+    name: PR 對應 Issue（H-10）
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: PR 說明需包含 Closes 或 Refs
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if [[ ",$LABELS," == *",no-issue,"* ]]; then
+            echo "PR 標有 no-issue，略過檢查。"
+            exit 0
+          fi
+          if printf '%s' "$BODY" | grep -Eiq '(closes|fixes|refs) #[0-9]+'; then
+            echo "PR 說明已對應 Issue。"
+          else
+            echo "::error::PR 說明需包含 Closes #<編號> 或 Refs #<編號>（AGENTS.md H-10）。與任務無關的維護 PR 請加上 no-issue label。"
+            exit 1
+          fi
