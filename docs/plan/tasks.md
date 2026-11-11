@@ -70,6 +70,7 @@
 - **查詢任務**（label `sql`）：Issue 內有查詢清單。一個查詢一個 PR，PR 說明寫 `Refs #<issue 編號>`；合併後在 Issue 勾選該查詢。最後一個查詢的 PR 改寫 `Closes #<issue 編號>`。
 - **其他任務：** 完成的 PR 寫 `Closes #<issue 編號>`；沒有 PR 的任務（例如簽核、確認）由負責人在 Issue 留言後關閉。
 - **人工關卡**（label `human-gate`）：一定要由指定的組員留言確認，agent 不得代為關閉。
+- **CI：** 每個 PR 都會跑機密掃描、文件連結檢查，以及「PR 說明是否寫了 `Closes #` 或 `Refs #`」；與任務無關的維護 PR 標 `no-issue`。
 - **bug：** 發現問題開 `bug` Issue，指派給該任務的負責人；agent 任務的 bug 指派給 wangLJ1015。
 
 ## 任務細節與完成條件
