@@ -192,16 +192,16 @@
 
 ## 6. 階段與 workflow
 
-目標日期可隨進度調整。組員 SQL 是平行軌道，只在 P9 擋住流程。
+目標日期於 11/11 依實際進度壓縮前幾個階段，可再隨進度調整。組員 SQL 是平行軌道，只在 P9 擋住流程。
 
 | 階段 | 內容 | 目標日期 | 人工關卡 |
 |---|---|---|---|
-| P0 | 規格定案 | 11/5–11/8 | 你簽核 |
-| P1 | 基礎建設與關卡工具 | 11/9–11/10 | |
-| P2 | Schema 與約束 | 11/11–11/12 | |
-| P3 | Query 合約 | 11/13–11/14 | |
-| P4 | 資料建置 | 11/15–11/20 | |
-| P5 | 後端 API 與交易 | 11/21–11/24 | |
+| P0 | 規格定案 | 11/11–11/12 | 你簽核 |
+| P1 | 基礎建設與關卡工具 | 11/13 | |
+| P2 | Schema 與約束 | 11/14 | |
+| P3 | Query 合約 | 11/15–11/16 | |
+| P4 | 資料建置 | 11/17–11/21 | |
+| P5 | 後端 API 與交易 | 11/22–11/24 | |
 | P6 | NoSQL 行為資料 | 11/25 | |
 | P7 | 前端風格選擇 | 11/26 | 你選風格 |
 | P8 | 前端實作 | 11/27–11/30 | |
@@ -220,8 +220,8 @@
 
 ### P1 基礎建設與關卡工具
 
-- 需要你先做：建立 Neon 專案（建議新加坡區）、Atlas 叢集、Gemini API key、GitHub 遠端。agent 不代辦帳號，機密放本機 `.env`。
-- 工作：建立 monorepo（`backend/`、`frontend/`、`scripts/`、`data/`）與 `.gitignore`、`.env.example`；前後端骨架；Neon `main`、`test` 及每位組員的 branch；`scripts/gate.py`；`phase-checker` 定義與權限設定；CI。
+- 前置準備：Neon 專案、Atlas 叢集、Gemini API key、GitHub 遠端已於 11/11 完成。機密只放本機 `.env`，agent 不代辦帳號。
+- 工作：建立 monorepo（`backend/`、`frontend/`、`scripts/`、`data/`）與 `.gitignore`、`.env.example`；前後端骨架；Neon `main`、`test` 及每位組員的 branch；`scripts/gate.py`；CI。`phase-checker` 定義與權限設定已在 P0 前建立（P0 也要經檢查者審查），P1 只需確認仍符合 5.2 節。
 - 實測：寫入 100 萬筆估算容量、台灣到 Neon 的延遲、`pg_trgm` 對中文的效果（G-18）。
 - 關卡：前後端可啟動；健康檢查能連到兩個資料庫；`gate.py` 對故意違規的樣本能報錯；實測結果寫入 `docs/reviews/P1-spike.md`。
 - 查核：隔離設定符合 5.2 節；沒有機密進版控。
