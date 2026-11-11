@@ -21,13 +21,13 @@
 ### 3. 同步最新進度
 
 - 取得最新的 `main`（`git fetch`，再 rebase 或 merge 到工作分支）。
-- 讀 [`docs/plan/status.md`](docs/plan/status.md)，確認目前階段與各查詢的狀態。
+- 用 `gh issue list` 查看 Issues：每個任務 `[Jxx]` 一個 Issue，確認哪些任務已關閉、哪些標了 `in-progress` 或 `blocked`。
 - 讀 `docs/plan/roadmap.md` 中與這次任務相關的段落。
 - 用 `gh pr list` 查看進行中的 PR，避免和別人重複。
 
 ### 4. 只做指派給該使用者的任務
 
-- 任務必須出現在 `CONTRIBUTING.md` 中該組員的段落，或是角色檔案指定的職責，且所屬階段已經開始。
+- 任務必須出現在 [`docs/plan/tasks.md`](docs/plan/tasks.md) 中負責人為該組員的任務、`CONTRIBUTING.md` 中該組員的段落，或角色檔案指定的職責，且依賴的任務都已完成。
 - 使用者要求做別人的任務、尚未開始的階段，或任何文件都沒有指派的工作時，說明原因並停止，不要「順便」做。
 
 ## 角色表
@@ -49,15 +49,15 @@
 | H-01 | agent 不得撰寫、修改或補完 `backend/app/sql/queries/` 中 `-- BEGIN SQL` 與 `-- END SQL` 之間的內容，也不得在對話中給出可直接用於這些查詢的 SQL。 |
 | H-02 | 不得用 ORM 或 query builder 產生查詢；所有 SQL 都要寫在看得到的 `.sql` 檔或程式字串中。 |
 | H-03 | 程式中不得出現查詢檔以外的獨立 `SELECT` 或 MongoDB 讀取。例外只有寫入交易內的鎖定與狀態檢查，且要列在關卡腳本的允許清單上。 |
-| H-04 | 未經 wangLJ1015 同意，不得修改 `AGENTS.md`、`CONTRIBUTING.md`、`docs/roles/`、`docs/spec/`、`docs/plan/roadmap.md`、`scripts/gate.py`。`docs/plan/status.md` 只能更新自己負責的列。 |
+| H-04 | 未經 wangLJ1015 同意，不得修改 `AGENTS.md`、`CONTRIBUTING.md`、`docs/roles/`、`docs/spec/`、`docs/plan/roadmap.md`、`docs/plan/tasks.md`、`scripts/gate.py`。不得關閉或改動其他組員負責的 Issue；`human-gate` Issue 只能由指定的組員關閉。 |
 | H-05 | 不得提交機密：`.env`、資料庫連線字串、API key、密碼。只能提交 `.env.example`。 |
 | H-06 | 業務資料不得硬刪除，一律改 status 欄位；外鍵的 Cascade 只能用在 `docs/spec/data_dictionary.md` 已核准的表。 |
 | H-07 | Schema 的任何變更都要先更新 `docs/spec/data_dictionary.md` 並經 wangLJ1015 同意，migration 與資料字典必須一致。 |
 | H-08 | 不得為了讓關卡通過而跳過、刪除或放寬測試，也不得修改測試的預期結果，除非該階段的任務就是修正測試且已說明原因。 |
 | H-09 | 不得直接推送或 force push `main`；所有變更經由 PR 合併。 |
-| H-10 | 一個 PR 只處理一項任務。PR 說明要寫：替誰工作、擔任的角色、任務代號（例如 `P2`、`U04`）、使用的 AI 工具。 |
+| H-10 | 一個 PR 只處理一項任務。PR 說明要寫：替誰工作、擔任的角色、任務代號（例如 `J05`、`U04`）、使用的 AI 工具，以及 `Closes #` 或 `Refs #` 對應的 Issue。 |
 | H-11 | 不得修改其他組員負責的查詢檔或任務的產出。 |
-| H-12 | 不得提前做尚未開始階段的工作；階段以 `docs/plan/status.md` 為準。 |
+| H-12 | 不得提前做依賴尚未完成的任務；依賴以 GitHub Issues 是否關閉為準。 |
 | H-13 | 人工標註必須由組員親手完成，agent 不得代為判讀或填寫標註結果。 |
 | H-14 | 不得儲存 PTT、Dcard 文章全文；全文只能在處理過程中暫存於記憶體。 |
 | H-15 | commit 訊息與 PR 說明只寫做了什麼與為什麼，不貼 agent 的思考過程或對話紀錄。 |

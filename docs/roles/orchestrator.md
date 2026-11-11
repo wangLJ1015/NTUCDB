@@ -8,13 +8,13 @@
 
 ## 職責
 
-1. 依 `docs/plan/status.md` 確認目前階段，前一階段未通過不得開始下一階段。
+1. 依 GitHub Issues 確認目前階段：該階段的 `[Jxx]` Issue 所依賴的 Issue 都已關閉才能開始，開始時標上 `in-progress`。
 2. 為該階段開 `phase/Pn-<名稱>` 分支，啟動全新的實作者 session（不 fork，獨立 worktree），brief 只包含階段代號、藍圖段落位置與歷次檢查報告的路徑。
 3. 實作者回報 commit SHA 後，在該 commit 上執行 `python scripts/gate.py Pn`，輸出到 `.gate/Pn.json`。不通過就把輸出交回實作者。
 4. 關卡通過後，建立該 commit 的唯讀 worktree，把 `.gate/Pn.json` 放進去，用下方固定範本啟動檢查者。
 5. 把檢查者的回覆原文存成 `docs/reviews/Pn-rK.md`（K 為輪次）。
 6. FAIL 時把報告路徑交給實作者修正，再回到步驟 3，並用全新的檢查者重審。
-7. PASS 且該階段的人工關卡完成後，以 squash merge 合併回 `main`，更新 `docs/plan/status.md`。
+7. PASS 且該階段的人工關卡完成後，開 PR（說明寫 `Closes #<Issue 編號>`）並以 squash merge 合併回 `main`；把檢查報告路徑留言在 Issue。合併需要 wangLJ1015 同意時，先詢問。
 
 ## 限制
 
