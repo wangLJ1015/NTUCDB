@@ -95,6 +95,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 | `like_count`、`comment_count` | 讚數；`Visible` 留言數 |
 | `liked_by_me`、`bookmarked_by_me` | 訪客一律 `false` |
 | `published_at` | |
+| `updated_at` | 評價的版本（`data_dictionary.md` REMARK 註）；作者修改時當作 API-17 的 `expected_updated_at` |
 | `author_display` | 站內非匿名：作者 username；作者帳號已刪除：`已刪除的使用者`；匿名：`匿名`；站外：`null`（BR-24、BR-48） |
 | `is_mine` | 目前使用者是作者時為 `true`；其他人（含 Admin）一律 `false` |
 | `content` | 站內評價內文；站外為 `null` |
@@ -322,7 +323,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：管
 - 請求：`status`（預設 `Pending`；可為五種狀態之一）、`kind`、`course_code`、`limit`、`offset`
-- 回應：`200` 分頁，每筆為 RemarkItem 另加 `status`、`created_at`、`updated_at`、`is_own`（是否為目前 Admin 自己發表，用來停用核准按鈕）、`author_display`（匿名時仍為 `匿名`）、`last_log`（最近一筆管理紀錄 `{action, action_at, reason}` 或 `null`）
+- 回應：`200` 分頁，每筆為 RemarkItem 另加 `status`、`created_at`、`is_own`（是否為目前 Admin 自己發表，用來停用核准按鈕）、`author_display`（匿名時仍為 `匿名`）、`last_log`（最近一筆管理紀錄 `{action, action_at, reason}` 或 `null`）
 - 錯誤：僅共通錯誤
 - 查詢：B01　BR：BR-19、BR-22、BR-24
 
@@ -475,8 +476,8 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：`into`（目標課號，必填）
 - 回應：`200` `{"from": course_code, "into": ..., "offerings": [{...OfferingBrief, internal_count, external_count, published_remark_count, grade_report_count, comment_count, like_count}], "totals": {...同上各欄加總}}`
-- 錯誤：404（任一課程不存在）；422（兩者相同）
-- 查詢：B05　BR：BR-43
+- 錯誤：404（任一課程不存在：API 先以 U02 分別確認來源與目標課程，任一回傳 0 列時回 404）；422（兩者相同）
+- 查詢：B05（另以 U02 判斷 404）　BR：BR-43
 
 #### API-48 `POST /api/admin/courses/{course_code}/merge` 執行整併
 
@@ -502,6 +503,8 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 | API-56 | `PATCH /api/admin/offerings/{offering_id}` | 上列除 `course_code` 外的欄位；`instructor_ids` 有給時整批取代（至少一個） | `200` `{offering_id}` | 404；409 `duplicate`；422 | W-24 | BR-10、BR-49 |
 
 以上端點的身分皆為「管」，另適用共通錯誤。
+
+修改課程（API-54）或班次（API-56）時，W-24 在同一交易讓該課程的 AI 摘要失效（`transactions.md` 第 5 節），由下一輪批次重新生成。修改系所名稱（API-50）不會讓其下課程的摘要失效：系所名稱只是摘要輸入的一小部分，需要時由 Admin 以 API-59 逐課重新生成。修改教師（API-52）不影響摘要，S01 不使用教師姓名。
 
 ### 7.7 帳號管理
 
@@ -548,13 +551,13 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 | `event` | `data` | 觸發的寫入 |
 |---|---|---|
-| `remark.changed` | `{remark_id, course_code}` | W-04～W-06、W-14～W-18、W-23 |
+| `remark.changed` | `{remark_id, course_code}` | W-04～W-06、W-14～W-18、W-23、W-28 |
 | `remark.liked` | `{remark_id, course_code}` | W-07 |
 | `comment.changed` | `{remark_id, comment_id}` | W-09～W-11、W-19、W-29 |
 | `grade.changed` | `{course_code, offering_id}` | W-12、W-22 |
 | `article.changed` | `{article_id}` | W-20、W-21 |
-| `course.changed` | `{course_code}` | W-23、W-24、W-27 |
-| `queue.changed` | `{queue: "remarks" \| "grades"}` | 會改變後臺佇列內容的寫入：W-04～W-06、W-14～W-16、W-18、W-21（`remarks`）；W-12、W-22（`grades`） |
+| `course.changed` | `{course_code}` | W-16（跨課移動時的來源課程）、W-23、W-24、W-27 |
+| `queue.changed` | `{queue: "remarks" \| "grades"}` | 會改變後臺佇列內容的寫入：W-04～W-06、W-14～W-18、W-21、W-23、W-28（`remarks`）；W-12、W-22（`grades`） |
 
 - 錯誤：僅共通錯誤
 - 實作約束：Neon pooled 連線不能 `LISTEN/NOTIFY`，廣播在後端行程內完成；展示時只有一個後端行程。

@@ -21,7 +21,7 @@
 | R8 | Hidden | Published | Admin | 該評價最近一筆 `Hide` 之後沒有其他改變狀態的紀錄（確認隱藏前為 Published） | `Restore` | `published_at` 不變 |
 | R9 | Pending、Published、Rejected、Hidden | Deleted | 作者本人 | | — | 撤回（G-08）；更新 `updated_at`，讓摘要批次偵測到（S01 要求 3） |
 | R10 | Pending、Published、Rejected、Hidden | Deleted | Admin | `reason` 必填 | `Delete` | |
-| R11 | Deleted 以外 | 不變 | Admin | 目標班次存在；`reason` 必填 | `Move` | 改 `offering_id`，更新 `updated_at`（BR-42） |
+| R11 | Deleted 以外 | 不變 | Admin | 目標班次存在；`reason` 必填 | `Move` | 改 `offering_id`，更新 `updated_at`（BR-42）；移到另一門課的班次時，原課程的 AI 摘要失效（`transactions.md` 第 5 節） |
 
 - **只有 Published 可以被隱藏（11/12 定案，Q-02）**。因此隱藏前的狀態一定是 Published，R8 只需用 `MODERATION_LOG` 確認最近一筆狀態紀錄是 `Hide`。原因：作者修改（R2～R4）不寫管理紀錄，若允許隱藏 Pending 的評價，單憑 `MODERATION_LOG` 無法判斷隱藏前的狀態。不想公開的待審評價用退回或刪除處理。
 - **Deleted 是終止狀態**：沒有任何轉移離開 Deleted；恢復（R8）只適用於 Hidden（G-08）。

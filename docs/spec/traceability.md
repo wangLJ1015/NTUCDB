@@ -47,7 +47,7 @@
 | BR-38 第一份直接公開、Admin 投稿直接公開 | `status`、`reviewer_id` 可空 | API-26、44、45 | B03、X04 | SM 4（G1a～G1c）；TX T-03、W-12、W-22 |
 | BR-39 不累加、預設最新一份 | DD GRADE_REPORT 註 | API-14 | U06 `is_latest`、X01 要求 2、B03 | PG P-03 |
 | BR-40 AI 摘要 | `ai_summary` | API-11、59 | S01 | API 9 |
-| BR-41 只存最新、依版本時間覆寫 | `ai_summary_updated_at` | API-59 | S01 要求 1、3 | TX T-07、W-27 |
+| BR-41 只存最新、依版本時間覆寫、失效後重新生成 | `ai_summary_updated_at` | API-59 | S01 要求 1、3 | TX T-07、W-27、第 5 節（摘要失效） |
 | BR-42 Admin 管理評價 | `action` 含 `Move` | API-29～37、42 | B01 | SM 1、2 |
 | BR-43 課程整併與舊課名導向 | `merged_into` | API-11 `redirect_to`、API-47、48 | U01 要求 2、3；U02；B05 | TX T-05、W-23 |
 | BR-44 軟刪除、Cascade 限核准名單 | DD 共通約定 | 沒有硬刪除的端點 | — | AGENTS.md H-06 |

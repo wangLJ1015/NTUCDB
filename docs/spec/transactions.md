@@ -40,7 +40,7 @@
 | T-04 | 作者修改時 Admin 正在審核 | W-05、W-14 | READ COMMITTED | 樂觀鎖：請求帶 `expected_updated_at`，鎖列後比對，`UPDATE` 條件也包含 `updated_at = expected_updated_at` | 不相同回 409 `stale_version`；前端提示重新整理 |
 | T-05 | 課程整併時有新評價寫入 | W-23 | READ COMMITTED | 單一交易：先取交易層級 advisory lock（所有整併共用一把），依序鎖兩門課（AL-12）、來源課程的所有班次（AL-13，`FOR UPDATE`）。新評價的外鍵檢查需要班次列的 `KEY SHARE` 鎖，會等整併提交後才寫入，因此每份在整併時已存在的評價都會被記到 `Move` | 來源已併入他課回 409 `state_conflict`；成環回 409 `merge_cycle`；新評價只是延後寫入，不回錯誤 |
 | T-06 | 狀態變更與管理紀錄 | W-14～W-19、W-21、W-23、W-29 | READ COMMITTED | 狀態更新與 `MODERATION_LOG` 新增在同一交易；任一步失敗整筆回滾 | 回對應錯誤；不得出現有狀態變更卻沒有紀錄，或有紀錄卻沒有變更 |
-| T-07 | 舊的 AI 摘要工作蓋掉新的 | W-27 | READ COMMITTED | 不鎖；條件式 `UPDATE`：只有當 `ai_summary_updated_at` 為空或早於這次的 `data_as_of` 時才寫入 | 0 列被更新表示已有較新的摘要，丟棄這次結果並記錄，不視為錯誤 |
+| T-07 | 舊的 AI 摘要工作蓋掉新的 | W-27 | READ COMMITTED | 不鎖；條件式 `UPDATE`：只有當 `ai_summary_updated_at` 為空或早於這次的 `data_as_of` 時才寫入。摘要失效（第 5 節）把 `ai_summary_updated_at` 設為失效當下的時間，所以失效前讀取資料的工作也寫不進去 | 0 列被更新表示已有較新的摘要，丟棄這次結果並記錄，不視為錯誤 |
 
 P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（藍圖 P5）。P10 把 T-01～T-05 做成可在畫面上重現的展示腳本。
 
@@ -65,19 +65,19 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-13 | （保留編號：成績投稿修改，Q-03 裁決不提供） | | | |
 | W-14 | 核准、退回評價（API-30、31） | 鎖列檢查 → 條件式更新 `status`（核准時另設 `published_at = now()`）→ 新增 `Approve`／`Reject` 紀錄 → 提交後排入標籤抽取（核准時） | AL-02；不是作者本人、Pending、版本相同（T-02、T-04、T-06） | 403 `self_review`、404、409 |
 | W-15 | 隱藏、恢復、刪除評價（API-32～34） | 恢復站外評價時先鎖文章（AL-09，`FOR SHARE`）→ 鎖評價檢查 → 恢復時另確認最近一筆狀態紀錄是 `Hide` → 更新 `status` → 新增 `Hide`／`Restore`／`Delete` 紀錄 | AL-09（只在恢復站外評價時）、AL-02、AL-08（只在恢復時） | 404、409 |
-| W-16 | 移動評價（API-35） | 鎖目標班次（AL-10）→ 站外評價先鎖文章（AL-09，`FOR UPDATE`）→ 鎖評價檢查 → 更新 `offering_id`、`updated_at` → 新增 `Move` 紀錄；站外評價由 G-10 trigger 檢查 BR-54 | AL-10、AL-09（站外）、AL-02 | 404、409 `duplicate`、409 `state_conflict`、422 |
+| W-16 | 移動評價（API-35） | 鎖目標班次（AL-10）→ 站外評價先鎖文章（AL-09，`FOR UPDATE`）→ 鎖評價檢查 → 更新 `offering_id`、`updated_at` → 新增 `Move` 紀錄 → 目標班次屬於另一門課時，讓原課程的 AI 摘要失效（第 5 節）；站外評價由 G-10 trigger 檢查 BR-54 | AL-10、AL-09（站外）、AL-02 | 404、409 `duplicate`、409 `state_conflict`、422 |
 | W-17 | 修改站外評價分數、標籤（API-36、37） | 鎖列檢查 → 分數：更新四項分數、`score_source = Admin`、`updated_at`；標籤：刪除該評價全部 `REMARK_TAG` 後新增、更新 `updated_at` → 新增 `EditScore`／`EditTag` 紀錄 | AL-02；站外、不是 Deleted | 404、409、422 |
 | W-18 | 建立站外評價（API-42） | 鎖文章檢查不是 Removed → 新增 `REMARK`（Published、Admin、`published_at = now()`）、`EXTERNAL_REVIEW`、`REMARK_TAG` → 新增 `Create` 紀錄；G-10 trigger 檢查 BR-54 | AL-09（`FOR UPDATE`） | 404、409、422 |
 | W-19 | 隱藏留言（API-38） | 鎖列檢查 → `status` 改為 Hidden → 新增 `HideComment` 紀錄，`remark_id` 為留言所屬的評價（取自 AL-04）、`comment_id` 為該留言（T-06）。兩欄的一致性由 schema 約束保證（Q-10），交易只負責寫入正確的值 | AL-04；Visible | 404、409 |
 | W-20 | 手動收錄文章（API-40） | 標準化網址 → 新增 `EXTERNAL_ARTICLE`（Active、`crawled_at = now()`） | 無；依 Unique 判斷重複 | 409 `duplicate`、422 |
 | W-21 | 變更文章狀態（API-41） | 鎖文章檢查轉移 → 更新 `status` → 改為 Removed 時：鎖住該文章所有 Published 的站外評價（AL-11），改為 Hidden，每份新增一筆 `Hide` 紀錄 | AL-09（`FOR UPDATE`）、AL-11 | 404、409 |
 | W-22 | 核准、退回、下架成績（API-44、45） | 鎖該成績所屬的班次（AL-05）→ 鎖成績列檢查（AL-07）→ 條件式更新 `status`、`reviewer_id`、`reviewed_at` | AL-05、AL-07；轉移合法（T-02）。Admin 的投稿不會是 Pending，因此不需檢查是否審核自己（Q-04） | 404、409 |
-| W-23 | 課程整併（API-48） | 取 advisory lock → 鎖兩門課並檢查（AL-12）→ 鎖來源課程所有班次（AL-13）→ 為這些班次上的每份評價新增 `Move` 紀錄（AL-14）→ 班次的 `course_code` 改為目標課程 → 來源課程的 `merged_into` 設為目標（G-12 trigger 檢查成環）（T-05、T-06） | AL-12、AL-13、AL-14 | 404、409 `state_conflict`、409 `merge_cycle`、422 |
-| W-24 | 主檔新增與修改（API-49～56） | 新增或更新單一主檔列。新增班次時，同一交易新增至少一列 `OFFERING_INSTRUCTOR`；修改授課教師時，鎖班次列（AL-15）後刪除該班次全部 `OFFERING_INSTRUCTOR` 再新增 | AL-15（只在修改授課教師時） | 404、409、422 |
+| W-23 | 課程整併（API-48） | 取 advisory lock → 鎖兩門課並檢查（AL-12）→ 鎖來源課程所有班次（AL-13）→ 為這些班次上的每份評價新增 `Move` 紀錄（AL-14）→ 班次的 `course_code` 改為目標課程 → 來源課程的 `merged_into` 設為目標（G-12 trigger 檢查成環）→ 讓目標課程的 AI 摘要失效（第 5 節，涵蓋只移入成績的情況）（T-05、T-06） | AL-12、AL-13、AL-14 | 404、409 `state_conflict`、409 `merge_cycle`、422 |
+| W-24 | 主檔新增與修改（API-49～56） | 新增或更新單一主檔列。新增班次時，同一交易新增至少一列 `OFFERING_INSTRUCTOR`；修改授課教師時，鎖班次列（AL-15）後刪除該班次全部 `OFFERING_INSTRUCTOR` 再新增。修改課程（API-54）或班次（API-56）時，同一交易讓該課程的 AI 摘要失效（第 5 節） | AL-15（只在修改授課教師時） | 404、409、422 |
 | W-25 | 停權與恢復帳號（API-57） | 鎖對象帳號檢查 → 更新 `account_status` | AL-16；不是自己、不是 `system`、不是 Deleted | 404、409、422 |
 | W-26 | 設為 Admin（API-58） | 鎖對象帳號檢查 → 新增 `ADMIN` | AL-16；Active、不是 `system`；已是 Admin 由 Unique 判斷 | 404、409、422 |
 | W-27 | 寫入 AI 摘要（背景工作、API-59） | 交易外：S01 取得資料與 `data_as_of` → 課程已沒有公開評價與成績時不呼叫 Gemini，摘要為空值；否則呼叫 Gemini。交易內：條件式更新 `ai_summary`、`ai_summary_updated_at = data_as_of`（T-07） | 無 | 0 列時丟棄結果 |
-| W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文 → 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與讀取時相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
+| W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文與 `updated_at`（讀取當下的版本）→ 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與 U05 讀到的相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
 | W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 新增 `RestoreComment` 紀錄，`remark_id`、`comment_id` 與一致性保證同 W-19（T-06） | AL-04；Hidden | 404、409 |
 
 - 主檔沒有版本欄位，兩位 Admin 同時修改同一列主檔時以後寫入者為準；這是已知取捨，主檔修改頻率很低。
@@ -99,7 +99,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | AL-07 | W-22 | 一份成績資料：`status`、`offering_id` | `FOR UPDATE` |
 | AL-08 | W-15（恢復） | 該評價最近一筆 `action` 屬於狀態變更（`Create`、`Approve`、`Reject`、`Hide`、`Restore`、`Delete`）的管理紀錄的 `action` | 不鎖；評價列已由 AL-02 鎖住 |
 | AL-09 | W-15（恢復站外）、W-16（站外）、W-18、W-21 | 一篇文章的 `status`；W-15、W-16 由評價代號找到其文章 | W-15 用 `FOR SHARE`；W-16、W-18、W-21 用 `FOR UPDATE` |
-| AL-10 | W-16 | 目標班次列，確認存在 | `FOR KEY SHARE` |
+| AL-10 | W-16 | 目標班次列：確認存在、所屬 `course_code`（判斷是否跨課移動） | `FOR KEY SHARE` |
 | AL-11 | W-21（下架） | 該文章所有 `status = Published` 的站外評價的 `remark_id` | `FOR UPDATE`，依 `remark_id` 遞增 |
 | AL-12 | W-23 | 來源與目標兩門課：是否存在、`merged_into` | `FOR UPDATE`，依 `course_code` 遞增 |
 | AL-13 | W-23 | 來源課程所有班次的 `offering_id` | `FOR UPDATE`，依 `offering_id` 遞增 |
@@ -113,3 +113,21 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 - H-03 與本允許清單只適用 `backend/app/`。`scripts/gate.py` 只掃描這個目錄。
 - `backend/migrations/`（G-01、G-10、G-12 的 trigger 函式本體）、ETL 腳本（`scripts/`、`backend/` 下的 ETL 模組，P4 決定位置但不得放在 `backend/app/`）與自動測試可以讀取資料庫，但**不得重做 `query_catalog.md` 中任何查詢的功能**。例如 ETL 可以讀取班次做文章對應與去重，測試可以讀取寫入後的資料驗證狀態；但測試的預期結果必須由 Python 從測試資料獨立算出（藍圖第 4 節），不得用另一段 SQL 算出查詢的答案再比對。
 - 這條界線無法完全由工具檢查，P4、P5 的檢查者需逐一確認 ETL 與測試中的讀取沒有重做查詢清單的功能。
+
+## 5 AI 摘要失效
+
+有些寫入會改變課程摘要的輸入，卻沒有留下 S01 可以比對的時間：評價跨課移動後，`Move` 紀錄與 `updated_at` 都跟著評價到了新課程；整併時若來源課程只有成績，成績的時間都是舊的；主檔沒有時間欄位。這些寫入在同一交易內讓相關課程的摘要「失效」：
+
+- 做法：把該課程的 `ai_summary` 設為空值、`ai_summary_updated_at` 設為 `now()`。
+- 效果：S01 要求 3 把「摘要為空、時間不為空、且課程仍有公開資料」判定為需要重新生成；T-07 的條件式更新也會擋下失效前讀取資料的舊工作。在下一輪批次（或 API-59）完成前，課程頁顯示「尚未產生摘要」，這是刻意的取捨：寧可暫時沒有摘要，也不顯示含有已移走評價的舊摘要。
+- 使用的寫入：
+
+| 寫入 | 失效的課程 |
+|---|---|
+| W-16 移動評價 | 目標班次屬於另一門課時，評價原本所屬的課程（移入的課程由 `Move` 紀錄偵測） |
+| W-23 課程整併 | 目標課程 |
+| W-24 主檔修改 | API-54 修改的課程；API-56 修改的班次所屬的課程 |
+
+- 鎖定：W-23、W-24 的課程列本來就在交易中（AL-12，或直接更新該課程列）。W-16 在鎖住班次與評價之後才更新課程列，與第 1 節的鎖定順序相反；和 W-23 同時處理同一門課時可能死結，依第 1 節重試。
+- 不失效的情況：修改系所名稱（API-50）與教師（API-52），理由見 `api_spec.md` 7.6 節。
+
