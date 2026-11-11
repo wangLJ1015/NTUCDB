@@ -121,7 +121,7 @@
 
 ## 4 P0 待決定事項的裁決（11/12）
 
-P0 實作者列出的 Q-01～Q-10 與第一輪檢查的建議 5、10，已由 wangLJ1015 裁決，全文見 `docs/plan/roadmap.md` 3.0.1 節。全部已定案，規格已依裁決修訂。
+P0 實作者列出的 Q-01～Q-10、第一輪檢查的建議 5、10 與第三輪檢查的問題 1～3，已由 wangLJ1015 裁決，全文見 `docs/plan/roadmap.md` 3.0.1 節。全部已定案，規格已依裁決修訂。
 
 | 編號 | 問題 | 裁決 | 落實位置 |
 |---|---|---|---|
@@ -136,6 +136,9 @@ P0 實作者列出的 Q-01～Q-10 與第一輪檢查的建議 5、10，已由 wa
 | Q-09 | 被隱藏的留言能否恢復？ | 可以：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（已核准的 schema 變更） | BR-45、BR-58；DD MODERATION_LOG；SM C4、C5；TX W-19、W-29；API-15、38、46、63；QC U05、B04 |
 | 檢查 5 | 健康檢查的連線測試不在寫入交易內 | 列為 H-03 允許清單中唯一的非交易例外 | TX AL-17 |
 | Q-10 | Q-09 的 `comment_id` 是否加約束：(1) `comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；(2) 留言確實屬於同一列的 `remark_id` | 兩項都加（已核准的 schema 變更）：`MODERATION_LOG` 加 `CHECK`；`COMMENT` 加 (`comment_id`, `remark_id`) Unique，`MODERATION_LOG` 以複合外鍵參照。寫入交易只負責寫入正確的值 | DD COMMENT、MODERATION_LOG；TX 1.1、W-19、W-29；SM C4 |
+| P0-r3 問題 1 | 摘要失效以交易開始時間記錄，晚開始的摘要工作仍可能用失效前的資料蓋掉失效 | 改用樂觀鎖：S01 回傳讀取當下的 `ai_summary_updated_at`，W-27 只在該值未變時寫入；失效時以 `clock_timestamp()` 更新該欄位。讀取後發生過任何失效，寫回一律被拒絕。不改 schema | TX 1、T-07、W-27、第 5 節；QC S01；DD COURSE 註 |
+| P0-r3 問題 2 | 修改班次（API-56）先鎖班次再更新課程，與全域鎖定順序相反 | 改為先鎖課程、後鎖班次 | TX W-24、AL-15、第 5 節 |
+| P0-r3 問題 3 | 修改系所名稱與修改班次時摘要失效的範圍 | 修改系所名稱不讓摘要失效（已知限制）；修改班次只有 S01 用到的欄位改變才讓摘要失效 | BR-41；TX W-24、第 5 節；API 7.6 節 |
 | 檢查 10 | U04 依讚數排序在 300 萬筆讚下的效能；藍圖範例用 cursor 分頁 | 保留 `REMARK_LIKE`，`REMARK` 新增 `like_count`，按讚與取消在同一交易更新兩者（刻意的反正規化，已核准的 schema 變更）；U04 用 limit／offset，效能目標只要求前 10 頁；keyset 分頁留到 P11 比較 | BR-34；DD 共通約定、REMARK；TX T-01、W-07；API-13；QC 通用要求 12、U04 |
 
 ## 5 仍待決定的事項
