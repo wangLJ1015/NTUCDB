@@ -1,5 +1,7 @@
-# 基本 CI：目前 repo 只有文件，先檢查機密、文件連結與 PR 規則。
-# P1（J03）會在這裡加上後端測試、前端建置與關卡腳本。
+# CI：機密掃描、文件連結、PR 規則（11/11 建立），以及 P1（J03）加上的
+# 後端測試、前端建置與關卡腳本。
+# 測試用的 PostgreSQL 與 MongoDB 是 CI 內的 service container，不連 Neon 或 Atlas，
+# 所以這裡不需要任何 repository secret。
 name: CI
 
 on:
@@ -59,3 +61,107 @@ jobs:
             echo "::error::PR 說明需包含 Closes #<編號> 或 Refs #<編號>（AGENTS.md H-10）。與任務無關的維護 PR 請加上 no-issue label。"
             exit 1
           fi
+
+  backend:
+    name: 後端測試
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ntucdb_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      mongodb:
+        image: mongo:8
+        ports: ["27017:27017"]
+    env: &test-env
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ntucdb_test
+      TEST_DATABASE_URL_DIRECT: postgresql://postgres:postgres@localhost:5432/ntucdb_test
+      MONGODB_URI: mongodb://localhost:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: 安裝後端套件
+        run: uv sync --project backend --locked
+      - name: Lint
+        run: |
+          uv run --project backend ruff check .
+          uv run --project backend ruff format --check .
+      - name: pytest
+        run: uv run --project backend python -m pytest backend/tests scripts/tests -q
+
+  frontend:
+    name: 前端建置
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  gate:
+    name: 關卡腳本
+    # 實作分支（phase/Pn-…）跑該階段的關卡；組員的查詢分支（sql/…）以 P7 的規則執行
+    # （允許查詢測試待完成、不跑端對端測試），檢查查詢邊界、規格鎖定與機密。
+    if: >-
+      github.event_name == 'pull_request' &&
+      (startsWith(github.head_ref, 'phase/') || startsWith(github.head_ref, 'sql/'))
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ntucdb_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      mongodb:
+        image: mongo:8
+        ports: ["27017:27017"]
+    env: *test-env
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 安裝套件
+        run: |
+          uv sync --project backend --locked
+          npm ci --prefix frontend
+      - name: 決定階段
+        id: phase
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD_REF" =~ ^phase/(P[0-9]+)- ]]; then
+            echo "phase=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "phase=P7" >> "$GITHUB_OUTPUT"
+          fi
+      - name: scripts/gate.py
+        run: python scripts/gate.py "${{ steps.phase.outputs.phase }}"
+      - name: 上傳關卡輸出
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate
+          path: .gate/
+          include-hidden-files: true

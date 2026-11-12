@@ -1,0 +1,26 @@
+[project]
+name = "ntucdb-backend"
+version = "0.1.0"
+description = "NTUCDB 課程評價網站後端（FastAPI + psycopg 3，純 SQL）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.32,<1",
+    "psycopg[binary,pool]>=3.2,<4",
+    "pymongo>=4.10,<5",
+    "pydantic-settings>=2.6,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9",
+    "httpx>=0.27,<1",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
