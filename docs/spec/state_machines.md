@@ -1,9 +1,9 @@
 # 狀態轉移
 
-> 2026-11-11 新增，依開發藍圖 3.0 節（G-03、G-07、G-08、G-09、G-11）與 `business_rules.md`；2026-11-12 依 3.0.1 節的 P0 裁決（Q-01～Q-09）修訂。
+> 2026-11-11 新增，依開發藍圖 3.0 節（G-03、G-07、G-08、G-09、G-11）與 `business_rules.md`；2026-11-12 依 3.0.1 節的 P0 裁決（Q-01～Q-09）與 3.0.2 節的補充修訂（R-01）修訂。
 > 本檔列出的轉移以外，任何狀態變更都不允許；API 收到不允許的轉移時回 `409 state_conflict`（`api_spec.md`）。
 > 「記錄」欄是寫入 `MODERATION_LOG` 的 `action`；「—」表示不寫。狀態變更與管理紀錄必須在同一個交易完成（`transactions.md` T-06）。
-> 按讚、取消按讚、收藏不是狀態轉移，不在本檔；按讚與 `REMARK.like_count` 的同步見 `transactions.md` T-01。
+> 按讚、取消按讚、收藏不是狀態轉移，不在本檔；按讚與 `REMARK.like_count` 的同步見 `transactions.md` T-01，這些動作的歷史記在 MongoDB（`nosql_spec.md` 2.3）。
 
 ## 1 站內評價（`REMARK` ＋ `INTERNAL_REVIEW`）
 
@@ -105,3 +105,25 @@
 
 - Deleted 是終止狀態。
 - 授予 Admin（新增 `ADMIN` 列）：由 Admin 對 Active 的註冊使用者執行；已是 Admin 回 409。本期不提供解除（BR-46）。這個動作也沒有對應的評價，不寫 `MODERATION_LOG`（Q-06）。
+
+## 7 主檔（`DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING`）
+
+11/12 補充修訂新增（R-01、BR-49、BR-59）。主檔不做硬刪除，以狀態欄位表示刪除或停開。
+
+| 編號 | 表 | 從 | 到 | 誰可觸發 | 條件 | 記錄 | 其他效果 |
+|---|---|---|---|---|---|---|---|
+| M1 | 四張主檔 | （新建） | Active | Admin；P4 匯入 | 參照的主檔都是 Active：教師的系所（可空）、課程的系所、班次的課程與授課教師（BR-59） | — | |
+| M2 | `DEPARTMENT` | Active | Deleted | Admin | 沒有 Active 的課程屬於這個系所 | — | 不出現在 M01；教師的 `dept_code` 不變 |
+| M3 | `DEPARTMENT` | Deleted | Active | Admin | | — | |
+| M4 | `INSTRUCTOR` | Active | Deleted | Admin | 沒有參與任何班次（`OFFERING_INSTRUCTOR` 沒有這位教師的列，不論班次狀態） | — | 不出現在 M02 |
+| M5 | `INSTRUCTOR` | Deleted | Active | Admin | 所屬系所為空或 Active | — | |
+| M6 | `COURSE` | Active | Deleted | Admin | 沒有任何班次（不論狀態）、`merged_into` 為空、沒有其他課程併入本課 | — | 課程頁對訪客與一般使用者回 404，不出現在搜尋 |
+| M7 | `COURSE` | Deleted | Active | Admin | 開設系所為 Active | — | |
+| M8 | `COURSE_OFFERING` | Active | Cancelled | Admin | | — | 歷年班次標示「已停開」；不能再發表評價、建立站外評價、投稿成績或移入評價（BR-59）；不計入「有開課」的判斷（`query_catalog.md` 通用要求 14） |
+| M9 | `COURSE_OFFERING` | Cancelled | Active | Admin | 所屬課程為 Active | — | |
+
+- 主檔的狀態變更沒有對應的評價，不寫 `MODERATION_LOG`（比照 Q-06 的帳號管理）。
+- 非 Active 的主檔不能修改其他欄位，要先恢復（回 409 `state_conflict`）。
+- 已併入他課的舊課程（`merged_into` 不為空）維持 Active，供舊課名導向使用（BR-43），所以不能刪除；整併的來源與目標都必須是 Active。
+- 刪除前提只檢查目前的資料；前提之所以限制在「沒有參與任何班次」「沒有任何班次」，是因為班次、評價與成績不會被刪除，被刪除的主檔若仍被引用，歷史資料就會指向一筆不顯示的資料。
+

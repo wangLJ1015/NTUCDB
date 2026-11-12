@@ -1,6 +1,6 @@
 # API 規格
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08）修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
 > 每個讀取端點對應一個主要查詢代號（`query_catalog.md`）；需要另一個查詢判斷 404 時，在該端點的「查詢」寫明。每個寫入端點對應一個寫入動作 W-xx（`transactions.md`）。程式中不得有這兩份文件以外的讀取（AGENTS.md H-03）。
 
 ## 1 共通約定
@@ -16,6 +16,8 @@
 | 學期 | `academic_year`（整數，如 115）與 `term`（1 上、2 下、3 暑）分開傳 |
 | 近期開課 | `is_recently_offered`（BR-51）：課程在設定檔指定的目前學期（`CURRENT_ACADEMIC_YEAR`、`CURRENT_TERM`，即 P4 完整匯入的最新一學期）有班次時為 `true`，否則為 `false`，前端顯示「近期未開課」。只用目前學期判斷，是因為依 D-06 只有最新一學期完整匯入，較早的學期只回填被引用的班次，無法判斷當時是否有開課 |
 | 分頁 | 列表端點用 `limit`（預設 20，範圍 1–100）與 `offset`（預設 0）。回應為 `{"items": [...], "limit": n, "offset": n, "has_more": bool}`；API 以 `limit + 1` 呼叫查詢來判斷 `has_more` |
+| 讀取交易 | 一個讀取端點依序呼叫多個查詢時（例如 API-12～14 先以 U02 判斷 404 再呼叫主要查詢），這些查詢在同一個 `REPEATABLE READ READ ONLY` 交易中執行，讓一次回應看到同一個快照；只呼叫一個查詢的端點用預設的 `READ COMMITTED`。A02 的身分檢查在資料查詢之前單獨執行，不在這個交易內。清單與理由見 `transactions.md` 第 6 節（R-05） |
+| 主檔狀態 | 已刪除的系所、教師、課程與已停開的班次如何顯示見 BR-59。公開端點不回傳已刪除的主檔：課程已刪除時，API-11～14 對訪客與一般使用者回 404，Admin 仍可讀取（回應的 `status` 為 `Deleted`）以便恢復。參照到非 Active 主檔的寫入（例如在已停開的班次發表評價）回 422，`details.field` 指出該欄位（R-01） |
 | 寫入回應 | 寫入端點只回傳寫入結果（新的代號、狀態、`updated_at` 等），由 SQL 的 `RETURNING` 取得，不另外查詢；前端需要完整資料時重新呼叫讀取端點 |
 
 ### 1.2 身分與登入（D-10）
@@ -34,7 +36,7 @@
   - 公開端點（身分為「訪」）遇到上述情況時，改以訪客身分處理，不回錯誤。
   - A02 尚未完成時：需登入的端點回 `501`（`query_id: A02`）；公開端點以訪客身分處理。
 - 寫入請求（`POST`、`PUT`、`PATCH`、`DELETE`）檢查 `Origin` 標頭必須在設定的前端來源清單中（展示時的兩個前端都要列入），否則回 `403 forbidden`。
-- 密碼以 argon2id 或 bcrypt 雜湊（P5 選定並寫進 README）；`password_hash` 長度 255 足夠。
+- 密碼以 bcrypt 雜湊（11/12 補充修訂，R-08；DB2-05 p35–39），cost 定為 12，由後端以 Python 的 bcrypt 套件產生與驗證：A01 只取回 `password_hash`，比對在應用程式中完成，明文密碼不送進資料庫。bcrypt 只使用前 72 bytes，所以密碼長度上限以 UTF-8 的 72 bytes 計。`password_hash`（60 字元）存進長度 255 的欄位，日後提高 cost 或更換演算法仍放得下。
 - 訪客識別碼 cookie `ntucdb_vid` 只用於行為紀錄，規格見 `nosql_spec.md` 第 3 節。
 
 ### 1.3 錯誤格式與錯誤碼
@@ -108,7 +110,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 ### API-01 `POST /api/auth/register` 註冊
 
 - 身分：訪
-- 請求：`username`（3–30 字元，英數字與底線）、`email`（≤ 100 字元，存為小寫）、`password`（8–72 字元）
+- 請求：`username`（3–30 字元，英數字與底線）、`email`（≤ 100 字元，存為小寫）、`password`（8 字元以上，UTF-8 編碼後不超過 72 bytes）
 - 回應：`201` `{user_id, username}`，同時設定登入 cookie
 - 錯誤：409 `duplicate`（username 或 email 已被使用，含已刪除的帳號，BR-48）
 - 寫入：W-01　BR：BR-02、BR-04、BR-48
@@ -137,7 +139,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 ### API-05 `PUT /api/me/password` 修改密碼
 
 - 身分：註
-- 請求：`current_password`、`new_password`（8–72 字元）
+- 請求：`current_password`、`new_password`（同 API-01 的密碼規則）
 - 回應：`204`
 - 錯誤：422（目前密碼錯誤，`details.field = current_password`）
 - 寫入：W-02　BR：BR-04、BR-48（沒有忘記密碼）
@@ -155,23 +157,24 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 ### API-07 `GET /api/departments` 系所列表
 
 - 身分：訪
-- 回應：`200` `{"items": [{dept_code, dept_name, college_name, course_count}]}`（不分頁）
+- 請求：`include_deleted`（預設 `false`；只有 Admin 傳 `true` 才有效，其他人一律視為 `false`）
+- 回應：`200` `{"items": [{dept_code, dept_name, college_name, status, course_count}]}`（不分頁）
 - 錯誤：僅共通錯誤
-- 查詢：M01　BR：BR-07
+- 查詢：M01　BR：BR-07、BR-59
 
 ### API-08 `GET /api/instructors` 教師搜尋
 
 - 身分：訪
-- 請求：`q`（必填，1–50 字元）、`dept_code`（選填）、`limit`
-- 回應：`200` `{"items": [{instructor_id, instructor_name, dept_code, dept_name, offering_count}]}`
+- 請求：`q`（必填，1–50 字元）、`dept_code`（選填）、`include_deleted`（同 API-07）、`limit`
+- 回應：`200` `{"items": [{instructor_id, instructor_name, dept_code, dept_name, status, offering_count}]}`
 - 錯誤：僅共通錯誤
-- 查詢：M02　BR：BR-11
+- 查詢：M02　BR：BR-11、BR-59
 
 ### API-09 `GET /api/offerings` 學期、課程、教師對應到班次
 
 - 身分：訪（發表評價、投稿成績、建立站外評價的表單使用）
 - 請求：`academic_year`、`term`（必填）；`course_code`、`instructor_id`、`q`（課名關鍵字）至少一個；`limit`（預設 20，範圍 1–100，不分頁）
-- 回應：`200` `{"items": [{course_code, course_name, ...OfferingBrief}]}`
+- 回應：`200` `{"items": [{course_code, course_name, ...OfferingBrief}]}`，只含 Active 課程的 Active 班次（BR-59）
 - 錯誤：422（三個條件都沒給）
 - 查詢：M03　BR：BR-08、BR-12、BR-35
 
@@ -179,7 +182,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：訪
 - 請求：`q`、`dept_code`、`instructor_id`、`academic_year`、`term`、`tags`（可重複，需全部符合）、`min_quality`、`min_coolness`、`min_sweetness`、`min_substance`、`min_avg`（1–5）、`sort`（`avg_score` 預設、`quality`、`coolness`、`sweetness`、`substance`、`remark_count`、`course_code`）、`order`（`desc` 預設、`asc`）、`limit`、`offset`
-- 回應：`200` 分頁，每筆：`course_code`、`course_identifier`、`course_name`、`credits`、`dept_code`、`dept_name`、`avg`（Scores 的五個平均值）、`internal_count`、`external_count`、`top_tags`（最多 5 個）、`matched_old_name`（因舊課名命中時為該舊課名，否則 `null`）、`last_offered`（`{academic_year, term}` 或 `null`）、`is_recently_offered`；回應另含 `search_event_id`（`offset = 0` 時由後端產生的事件代號，否則為 `null`）
+- 回應：`200` 分頁，只含 Active 的最終課程（BR-59），每筆：`course_code`、`course_identifier`、`course_name`、`credits`、`dept_code`、`dept_name`、`avg`（Scores 的五個平均值）、`internal_count`、`external_count`、`top_tags`（最多 5 個）、`matched_old_name`（因舊課名命中時為該舊課名，否則 `null`）、`last_offered`（`{academic_year, term}` 或 `null`）、`is_recently_offered`；回應另含 `search_event_id`（`offset = 0` 時由後端產生的事件代號，否則為 `null`）
 - 其他：`offset = 0` 時寫一筆搜尋事件到 MongoDB（`nosql_spec.md`）；中文搜尋的比對方式依 P1 實測結果寫進 U01（G-18）
 - 錯誤：僅共通錯誤
 - 查詢：U01　BR：BR-43、BR-50、BR-52
@@ -190,16 +193,16 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：訪
 - 請求：`referrer`（`search`、`remark`、`bookmark`、`direct`、`other`，預設 `direct`）、`search_event_id`（選填），只用於瀏覽事件
-- 回應：`200`：`course_code`、`course_identifier`、`course_name`、`credits`、`dept`（`{dept_code, dept_name, college_name}`）、`redirect_to`（課程已併入他課時為併入鏈最末端的課號，否則 `null`）、`merged_from`（併入本課的舊課程 `[{course_code, course_name}]`）、`avg`、`internal_count`、`external_count`、`ai_summary`、`ai_summary_updated_at`（`ai_summary` 為空時回 `null`：失效後資料庫中的時間是失效時間，不是摘要生成時間）、`last_offered`、`is_recently_offered`（BR-51，定義見 1.1）
+- 回應：`200`：`course_code`、`course_identifier`、`course_name`、`credits`、`status`、`dept`（`{dept_code, dept_name, college_name}`）、`redirect_to`（課程已併入他課時為併入鏈最末端的課號，否則 `null`）、`merged_from`（併入本課的舊課程 `[{course_code, course_name}]`）、`avg`、`internal_count`、`external_count`、`ai_summary`、`ai_summary_updated_at`（`ai_summary` 為空時回 `null`：失效後資料庫中的時間是失效時間，不是摘要生成時間）、`last_offered`、`is_recently_offered`（BR-51，定義見 1.1）
 - 其他：`redirect_to` 不為空時前端導向該課程，這次不記瀏覽事件；否則寫一筆課程瀏覽事件到 MongoDB
-- 錯誤：404
+- 錯誤：404（課程不存在；或課程已刪除且呼叫者不是 Admin）
 - 查詢：U02　BR：BR-07、BR-40、BR-41、BR-43、BR-50、BR-51、BR-52
 
 ### API-12 `GET /api/courses/{course_code}/offerings` 歷年開課班次
 
 - 身分：訪
-- 回應：`200` `{"items": [{...OfferingBrief, schedule_text, location_text, remark_count, avg_score, has_grade_report}]}`（不分頁）
-- 錯誤：404（課程不存在：API 先呼叫 U02，回傳 0 列時回 404；課程已併入他課時照常回傳，通常為空列表）
+- 回應：`200` `{"items": [{...OfferingBrief, status, schedule_text, location_text, remark_count, avg_score, has_grade_report}]}`（不分頁；包含 `Cancelled` 的班次，前端標示「已停開」）
+- 錯誤：404（課程不存在：API 先呼叫 U02，回傳 0 列時回 404；課程已刪除且呼叫者不是 Admin 也回 404；課程已併入他課時照常回傳，通常為空列表）
 - 查詢：U03（另以 U02 判斷 404）　BR：BR-08、BR-09、BR-10、BR-12
 
 ### API-13 `GET /api/courses/{course_code}/remarks` 評價列表
@@ -208,7 +211,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 請求：`kind`（`internal`、`external`，選填）、`offering_id`、`instructor_id`、`tag`（選填）、`sort`（`newest` 預設、`likes`、`avg_score`）、`limit`、`offset`
 - 回應：`200` 分頁，每筆為 RemarkItem
 - 分頁：limit／offset；效能目標只要求前 10 頁（`offset < 10 × limit`），keyset 分頁留到 P11 比較（11/12 裁決，檢查 10）。`likes` 排序使用 `REMARK.like_count`
-- 錯誤：404（課程不存在：API 先呼叫 U02，回傳 0 列時回 404；課程已併入他課時照常回傳，通常為空列表）
+- 錯誤：404（同 API-12）
 - 查詢：U04（另以 U02 判斷 404）　BR：BR-13、BR-16、BR-18、BR-19、BR-24、BR-34、BR-48
 
 ### API-14 `GET /api/courses/{course_code}/grades` 成績分布
@@ -216,7 +219,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：訪
 - 請求：`offering_id`（選填）
 - 回應：`200` `{"items": [{offering: OfferingBrief, reports: [{report_id, class_size, pct: {a_plus, a, a_minus, b_plus, b, b_minus, c_plus, c, c_minus, f}, submitted_at, is_latest}]}]}`；每個班次的 `reports` 依新到舊排序，第一份為預設顯示（BR-39）
-- 錯誤：404（課程不存在：API 先呼叫 U02，回傳 0 列時回 404；課程已併入他課時照常回傳，通常為空列表）
+- 錯誤：404（同 API-12）
 - 查詢：U06（另以 U02 判斷 404）　BR：BR-35～BR-39
 
 ### API-15 `GET /api/remarks/{remark_id}` 單篇評價與留言
@@ -234,7 +237,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：註
 - 請求：`offering_id`、`quality`、`coolness`、`sweetness`、`substance`（1–5）、`content`（1–5000 字元，不可全為空白）、`is_anonymous`
 - 回應：`201` `{remark_id, status: "Pending", updated_at}`
-- 錯誤：422（班次不存在）
+- 錯誤：422（班次不存在或已停開，BR-59）
 - 寫入：W-04（R1）　BR：BR-02、BR-14、BR-20、BR-22、BR-24
 
 ### API-17 `PATCH /api/remarks/{remark_id}` 作者修改評價
@@ -256,6 +259,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：註
 - 回應：`200` `{remark_id, liked}`；重複按讚或重複取消都回成功（冪等，T-01）
+- 其他：交易提交後，只有真的新增或刪除了一列時，才寫一筆 `like` 或 `unlike` 事件到 MongoDB（`nosql_spec.md` 2.3，R-03）；事件寫入失敗不影響回應
 - 錯誤：404（按讚時評價不存在或不是 Published；取消時不檢查狀態）
 - 寫入：W-07　BR：BR-31、BR-34
 
@@ -263,6 +267,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 - 身分：註
 - 回應：`200` `{remark_id, bookmarked}`；冪等（T-01）
+- 其他：同 API-19，寫 `bookmark` 或 `unbookmark` 事件（R-03）
 - 錯誤：404（收藏時評價不存在或不是 Published）
 - 寫入：W-08　BR：BR-31、BR-33
 
@@ -294,7 +299,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：註
 - 請求：`offering_id`、`class_size`（選填，> 0）、`pct`（十個等第，各為 0–100 的數值或 `null`，小數兩位）
 - 回應：`201` `{report_id, status}`，`status` 為 `Published`（該班次的第一份，或投稿者是 Admin，Q-04）或 `Pending`
-- 錯誤：422（班次不存在、全部為空、超出 0–100、加總超過 102）
+- 錯誤：422（班次不存在或已停開、全部為空、超出 0–100、加總超過 102）
 - 寫入：W-12（G1，T-03）　BR：BR-35～BR-38
 
 ## 6 我的頁面（註冊使用者）
@@ -372,7 +377,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：`target_offering_id`、`reason`（必填）
 - 回應：`200` `{remark_id, offering_id, updated_at}`
-- 錯誤：404；409 `state_conflict`（Deleted）；409 `duplicate`（站外評價違反 BR-54）；422（目標班次不存在或與原班次相同）
+- 錯誤：404；409 `state_conflict`（Deleted）；409 `duplicate`（站外評價違反 BR-54）；422（目標班次不存在、已停開或與原班次相同）
 - 寫入：W-16（R11、E9）　BR：BR-42、BR-45、BR-54
 
 #### API-36 `PUT /api/admin/remarks/{remark_id}/scores` 修改站外評價分數
@@ -438,7 +443,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：`offering_id`、四項分數、`tags`（同 API-37）、`reason`（選填）
 - 回應：`201` `{remark_id, status: "Published"}`
-- 錯誤：404（文章不存在）；409 `state_conflict`（文章為 Removed）；409 `duplicate`（BR-54）；422（班次不存在）
+- 錯誤：404（文章不存在）；409 `state_conflict`（文章為 Removed）；409 `duplicate`（BR-54）；422（班次不存在或已停開）
 - 寫入：W-18（E2）　BR：BR-26、BR-28、BR-42、BR-45、BR-54、BR-56
 
 ### 7.3 成績審核
@@ -484,12 +489,12 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：`into`、`reason`（必填）
 - 回應：`200` `{from, into, moved_offering_count, logged_remark_count}`
-- 錯誤：404；409 `state_conflict`（來源課程已併入他課）；409 `merge_cycle`；422（兩者相同）
+- 錯誤：404；409 `state_conflict`（來源課程已併入他課，或任一課程已刪除）；409 `merge_cycle`；422（兩者相同）
 - 寫入：W-23（T-05、T-06）　BR：BR-43、BR-45、BR-50
 
 ### 7.6 主檔維護
 
-主檔只開放新增與修改（BR-49）。修改端點的請求只帶要改的欄位；主鍵（`dept_code`、`course_code`）不可修改。編輯畫面需要的現有值由 M01、M02、U02、U03 取得。
+主檔由 Admin 新增、修改與變更狀態，不做硬刪除（BR-49）。修改端點的請求只帶要改的欄位；主鍵（`dept_code`、`course_code`）不可修改；非 Active 的主檔要先恢復才能修改（409 `state_conflict`）。新增或修改時參照到非 Active 的系所、課程或教師回 422（BR-59）。編輯畫面需要的現有值由 M01、M02（`include_deleted = true`）、U02、U03 取得。
 
 | 編號 | 方法與路徑 | 請求 | 回應 | 特有錯誤 | 寫入 | BR |
 |---|---|---|---|---|---|---|
@@ -501,6 +506,10 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 | API-54 | `PATCH /api/admin/courses/{course_code}` | `course_name`、`credits`、`dept_code`（不含 `merged_into`，整併走 API-48） | `200` `{course_code}` | 404；422 | W-24 | BR-07、BR-43、BR-49 |
 | API-55 | `POST /api/admin/offerings` | `course_code`、`academic_year`、`term`、`serial_no`、`class_code`、`offering_course_name`、`schedule_text`、`location_text`、`instructor_ids`（至少一個） | `201` `{offering_id}` | 409 `duplicate`（學期＋流水號）；422（沒有教師、課程或教師不存在） | W-24 | BR-08～BR-10、BR-12、BR-49 |
 | API-56 | `PATCH /api/admin/offerings/{offering_id}` | 上列除 `course_code` 外的欄位；`instructor_ids` 有給時整批取代（至少一個） | `200` `{offering_id}` | 404；409 `duplicate`；422 | W-24 | BR-10、BR-49 |
+| API-64 | `PUT /api/admin/departments/{dept_code}/status` | `status`（`Active` 或 `Deleted`） | `200` `{dept_code, status}` | 404；409 `state_conflict`（已是該狀態，或不符合刪除前提：仍有 Active 的課程） | W-30（M2、M3） | BR-49、BR-59 |
+| API-65 | `PUT /api/admin/instructors/{instructor_id}/status` | `status`（`Active` 或 `Deleted`） | `200` `{instructor_id, status}` | 404；409 `state_conflict`（已是該狀態；刪除時仍參與班次；恢復時系所已刪除） | W-30（M4、M5） | BR-49、BR-59 |
+| API-66 | `PUT /api/admin/courses/{course_code}/status` | `status`（`Active` 或 `Deleted`） | `200` `{course_code, status}` | 404；409 `state_conflict`（已是該狀態；刪除時仍有班次、已併入他課或有課程併入；恢復時系所已刪除） | W-30（M6、M7） | BR-43、BR-49、BR-59 |
+| API-67 | `PUT /api/admin/offerings/{offering_id}/status` | `status`（`Active` 或 `Cancelled`） | `200` `{offering_id, status}` | 404；409 `state_conflict`（已是該狀態；恢復時課程已刪除） | W-30（M8、M9） | BR-49、BR-59 |
 
 以上端點的身分皆為「管」，另適用共通錯誤。
 
@@ -556,7 +565,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 | `comment.changed` | `{remark_id, comment_id}` | W-09～W-11、W-19、W-29 |
 | `grade.changed` | `{course_code, offering_id}` | W-12、W-22 |
 | `article.changed` | `{article_id}` | W-20、W-21 |
-| `course.changed` | `{course_code}` | W-16（跨課移動時的來源課程）、W-23、W-24、W-27 |
+| `course.changed` | `{course_code}` | W-16（跨課移動時的來源課程）、W-23、W-24、W-27、W-30 |
 | `queue.changed` | `{queue: "remarks" \| "grades"}` | 會改變後臺佇列內容的寫入：W-04～W-06、W-14～W-18、W-21、W-23、W-28（`remarks`）；W-12、W-22（`grades`） |
 
 - 錯誤：僅共通錯誤

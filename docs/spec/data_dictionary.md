@@ -1,17 +1,19 @@
 # Data Dictionary
 
-> 來源：期末專案計畫書 2.3 節（17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決修訂。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
+> 來源：期末專案計畫書 2.3 節（17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決與 3.0.2 節的 P0 補充修訂（R-01～R-09）修訂。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
 > 11/11 的 schema 變更只有：`MODERATION_LOG.action` 值域（G-02、G-03）、`COURSE.ai_summary_updated_at`（G-13）、`USER` 表名改為 `app_user` 與型態約定（G-16）。G-01、G-10、G-12 以 trigger 實作，不新增欄位，寫在對應表下方。
 > 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`MODERATION_LOG.comment_id` 與值域 `RestoreComment`（Q-09）、`REMARK.like_count`（檢查 10），以及 Q-10 的兩項約束：`MODERATION_LOG` 的留言動作 `CHECK`、`COMMENT` (`comment_id`, `remark_id`) Unique 與 `MODERATION_LOG` 對它的複合外鍵。
+> 11/12 補充修訂的 schema 變更只有：`DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING` 新增 `status`（R-01）。
+> 鍵的選擇、正規式分析、刻意反正規化與每個可為空欄位的理由，見 [`design_rationale.md`](design_rationale.md)。
 
 ## Relational schema（底線＝主鍵，→ 為外部鍵參照）
 
 - **USER**（表名 `app_user`）(<u>user_id</u>, username, email, password_hash, account_status, created_at)
 - **ADMIN**(<u>admin_id</u>, user_id → USER)
-- **DEPARTMENT**(<u>dept_code</u>, dept_name, college_name)
-- **INSTRUCTOR**(<u>instructor_id</u>, instructor_name, dept_code → DEPARTMENT)
-- **COURSE**(<u>course_code</u>, course_identifier, course_name, credits, dept_code → DEPARTMENT, merged_into → COURSE, ai_summary, ai_summary_updated_at)
-- **COURSE_OFFERING**(<u>offering_id</u>, course_code → COURSE, academic_year, term, serial_no, class_code, offering_course_name, schedule_text, location_text)
+- **DEPARTMENT**(<u>dept_code</u>, dept_name, college_name, status)
+- **INSTRUCTOR**(<u>instructor_id</u>, instructor_name, dept_code → DEPARTMENT, status)
+- **COURSE**(<u>course_code</u>, course_identifier, course_name, credits, dept_code → DEPARTMENT, merged_into → COURSE, ai_summary, ai_summary_updated_at, status)
+- **COURSE_OFFERING**(<u>offering_id</u>, course_code → COURSE, academic_year, term, serial_no, class_code, offering_course_name, schedule_text, location_text, status)
 - **OFFERING_INSTRUCTOR**(<u>offering_id</u> → COURSE_OFFERING, <u>instructor_id</u> → INSTRUCTOR)
 - **REMARK**(<u>remark_id</u>, offering_id → COURSE_OFFERING, quality_score, coolness_score, sweetness_score, substance_score, score_source, status, like_count, created_at, updated_at, published_at)
 - **REMARK_TAG**(<u>remark_id</u> → REMARK, <u>tag</u>)
@@ -26,12 +28,12 @@
 
 ## 共通約定
 
-- **軟刪除（11/11 改，G-04）**：評價（`REMARK.status`）、留言（`COMMENT.status`）、站外文章（`EXTERNAL_ARTICLE.status`）、成績資料（`GRADE_REPORT.status`）與帳號（`app_user.account_status`）以狀態欄位處理刪除，不執行 `DELETE`。主檔（`DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING`）沒有狀態欄位，只開放新增與修改、不提供刪除（BR-49）。`MODERATION_LOG` 只新增、不修改也不刪除。
-- **允許 `DELETE` 的表**：只有取消收藏（`BOOKMARK`）、取消按讚（`REMARK_LIKE`）、覆寫標籤（`REMARK_TAG`）與修改授課教師（`OFFERING_INSTRUCTOR`）會刪列；這些列離開所屬的資料就沒有意義。
+- **軟刪除（11/11 改，G-04；11/12 補充修訂，R-01）**：主檔以狀態欄位軟刪除：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}，`COURSE_OFFERING` 的 `status` 為 {Active, Cancelled}（停開）。評價（`REMARK.status`）、留言（`COMMENT.status`）、站外文章（`EXTERNAL_ARTICLE.status`）、成績資料（`GRADE_REPORT.status`）與帳號（`app_user.account_status`）也以狀態欄位處理刪除。這些表都不執行 `DELETE`（BR-44、BR-49）。`MODERATION_LOG` 只新增、不修改也不刪除。政策與理由見 `design_rationale.md` 第 3 節。
+- **允許 `DELETE` 的表**：只有取消收藏（`BOOKMARK`）、取消按讚（`REMARK_LIKE`）、覆寫標籤（`REMARK_TAG`）與修改授課教師（`OFFERING_INSTRUCTOR`）會刪列；這些列只表示目前的關係，離開所屬的資料就沒有意義。按讚與收藏的歷史另寫入 MongoDB 的行為紀錄（R-03，`nosql_spec.md` 2.3）。
 - **Cascade 核准名單**：`ADMIN.user_id`、`OFFERING_INSTRUCTOR.offering_id`、`REMARK_TAG.remark_id`、`INTERNAL_REVIEW.remark_id`、`EXTERNAL_REVIEW.remark_id`、`BOOKMARK` 與 `REMARK_LIKE` 的兩個外鍵。其餘外鍵的 On Delete 一律為 Restrict 或 Set Null（以各表下方為準）。On Update 一律 Cascade。
 - Referential triggers 寫在每張表下方，格式為 On Delete / On Update。
 - `Unique*` 表示與同表其他標 `*` 的欄位組合唯一。
-- **刻意的反正規化（11/12 新增，檢查 10）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。這是本 schema 唯一一處刻意的冗餘，報告的正規化分析需說明。
+- **刻意的反正規化（11/12 新增，檢查 10）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。這是兩處刻意反正規化之一；另一處是 `MODERATION_LOG` 的 `comment_id → remark_id`（R-02）。兩處的分析與 `ai_summary` 這類衍生資料見 `design_rationale.md` 第 5、6 節，報告的正規化分析需說明。
 
 ### 實作約定（11/11 新增，G-16）
 
@@ -80,6 +82,9 @@
 | `dept_code` | 系所代碼 | varchar(10) | PK | Not Null |  |
 | `dept_name` | 系所名稱 | varchar(50) |  | Not Null, Unique |  |
 | `college_name` | 所屬學院 | varchar(50) |  | Not Null |  |
+| `status` | 系所狀態 | varchar(10) |  | Not Null | {Active, Deleted} |
+
+> 註（11/12 新增，R-01）：`Deleted` 表示誤建或已不使用的系所，不出現在公開頁面。刪除與恢復的條件見 `state_machines.md` 第 7 節。
 
 ## INSTRUCTOR
 
@@ -88,10 +93,13 @@
 | `instructor_id` | 教師代號 | bigint | PK | Not Null |  |
 | `instructor_name` | 教師姓名 | varchar(50) |  | Not Null |  |
 | `dept_code` | 所屬系所 | varchar(10) | FK: DEPARTMENT |  |  |
+| `status` | 教師狀態 | varchar(10) |  | Not Null | {Active, Deleted} |
 
 | FK | References | On Delete | On Update |
 |---|---|---|---|
 | `dept_code` | DEPARTMENT | Set Null | Cascade |
+
+> 註（11/12 新增，R-01）：`Deleted` 表示誤建或重複建立的教師；只有沒有參與任何班次的教師可以刪除（`state_machines.md` 第 7 節）。
 
 ## COURSE
 
@@ -105,6 +113,7 @@
 | `merged_into` | 併入的新課程 | varchar(10) | FK: COURSE | ≠ course_code |  |
 | `ai_summary` | AI 摘要內容 | text |  |  |  |
 | `ai_summary_updated_at` | 摘要依據的資料時間 | timestamptz |  |  |  |
+| `status` | 課程狀態 | varchar(10) |  | Not Null | {Active, Deleted} |
 
 | FK | References | On Delete | On Update |
 |---|---|---|---|
@@ -113,6 +122,7 @@
 
 > 註：
 > - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。從未生成過摘要時為空；課程已沒有任何公開資料時，批次把 `ai_summary` 清為空值，但這一欄仍記錄當次的時間。寫入交易讓摘要失效時，`ai_summary` 設為空值、這一欄設為 `clock_timestamp()`（`transactions.md` 第 5 節）。這一欄同時是摘要的樂觀鎖版本：批次寫回時要求它仍等於讀取當下的值，所以只有讀取之後另一個摘要工作的寫回，或一次摘要失效，會讓那次寫回被拒絕；一般的資料寫入（例如新評價公開）不改變這一欄，由 S01 要求 3 的時間比對在下一輪偵測（BR-41、`transactions.md` T-07，11/12 裁決）。
+> - `status`（11/12 新增，R-01）：`Deleted` 表示誤建的課程，只有沒有任何班次、沒有併入他課、也沒有其他課程併入的課程可以刪除（`state_machines.md` 第 7 節）。停開的課程不是 `Deleted`：曾經開過的課程一直保留課程頁（BR-51）。
 > - **Trigger：併入不可成環（11/11 新增，G-12）**。在 `COURSE` 新增或修改 `merged_into` 時，沿 `merged_into` 鏈往下走，若會回到這一列的 `course_code` 就拒絕（以自訂 SQLSTATE 回報，`transactions.md` 對應為 HTTP 409 `merge_cycle`）。併行的整併由 W-23 的交易層級 advisory lock 依序執行，避免兩個交易同時通過檢查。鏈可以多層；查詢端用遞迴跟隨到最末端（U02、U01）。
 
 ## COURSE_OFFERING
@@ -128,6 +138,7 @@
 | `offering_course_name` | 當期課名 | varchar(100) |  | Not Null |  |
 | `schedule_text` | 上課時間 | varchar(50) |  |  |  |
 | `location_text` | 上課地點 | varchar(50) |  |  |  |
+| `status` | 班次狀態 | varchar(10) |  | Not Null | {Active, Cancelled} |
 
 | FK | References | On Delete | On Update |
 |---|---|---|---|
@@ -135,6 +146,7 @@
 
 > 註 \*：(`academic_year`, `term`, `serial_no`) 組合唯一；term 的 1、2、3 分別為上、下學期與暑期。
 > 「至少一位授課教師」（BR-10，G-04）在建立與修改班次的交易中檢查，不以 schema 約束實作。
+> 註（11/12 新增，R-01）：`Cancelled` 表示停開的班次。它仍出現在歷年班次並標示「已停開」，原有的評價與成績照常顯示；但不能再在這個班次上發表評價、建立站外評價、投稿成績或移入評價（BR-59）。
 
 ## OFFERING_INSTRUCTOR
 
@@ -301,7 +313,7 @@
 | (`comment_id`, `remark_id`) | COMMENT (`comment_id`, `remark_id`) | Restrict | Cascade |
 | `admin_id` | ADMIN | Restrict | Cascade |
 
-> 註 \*\*（11/12 新增，Q-10）：兩項約束保證留言動作的紀錄正確，違反時代表寫入程式有錯：
+> 註 \*\*（11/12 新增，Q-10）：留言動作的 `remark_id` 可由 `comment_id` 推得，是刻意的反正規化（R-02，`design_rationale.md` 第 5、6 節）。兩項約束保證留言動作的紀錄正確，違反時代表寫入程式有錯：
 > 1. 具名 `CHECK`（`moderation_log_comment_action_chk`）：`comment_id` 有值，若且唯若 `action` 為 `HideComment` 或 `RestoreComment`。
 > 2. 複合外鍵（`moderation_log_comment_fk`）：(`comment_id`, `remark_id`) 參照 `COMMENT` (`comment_id`, `remark_id`)，使用預設的 `MATCH SIMPLE`，所以 `comment_id` 為空的紀錄不檢查；有值時，該留言必須屬於同一列的 `remark_id`。`remark_id` 另有自己的單欄外鍵參照 `REMARK`。
 
@@ -345,6 +357,6 @@
 > 註 \*\*（11/12 新增，Q-05）：有填的比例加總不得超過 102（BR-37），空白比例當作 0。以表層級的 `CHECK` 實作，API 與匯入程式也先驗證。
 > 註（11/11，G-09；11/12，Q-04）：
 > - 「第一份」指送出時該班次沒有 `status = Published` 的成績資料；這份直接存為 `Published`，`reviewer_id`、`reviewed_at` 為空。其餘存為 `Pending`，由 Admin 審核後填入 `reviewer_id`、`reviewed_at`（BR-38、`transactions.md` T-03）。
-> - Admin 投稿的成績不論是否為第一份都直接存為 `Published`，`reviewer_id` 填該 Admin 自己的 `admin_id`，`reviewed_at` 等於 `submitted_at`（Q-04）。因此 `reviewed_at = submitted_at` 表示「Admin 投稿直接公開」，X04 據此排除。
+> - Admin 投稿的成績不論是否為第一份都直接存為 `Published`，`reviewer_id` 填該 Admin 自己的 `admin_id`，`reviewed_at` 等於 `submitted_at`（Q-04）。辨識「Admin 投稿直接公開」的條件是：`reviewer_id` 對應的 `ADMIN.user_id` 等於 `submitter_id`（11/12 補充修訂，R-07），不以 `reviewed_at = submitted_at` 判斷。X04 據此排除。
 > - Admin 把已公開的成績改為 `Rejected` 時，也填入 `reviewer_id`、`reviewed_at`（覆寫原值）。
 > - 「最新一份」指該班次 `Published` 的成績資料中 `submitted_at` 最晚者，相同時取 `report_id` 較大者（BR-39）。
