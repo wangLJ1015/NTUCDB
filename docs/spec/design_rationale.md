@@ -1,6 +1,6 @@
 # 設計說明
 
-> 2026-11-12 新增，依開發藍圖 3.0.2 節（R-02、R-04、R-06、R-09）。說明 `data_dictionary.md` 的設計理由，概念與定義以課程簡報為準：DB2-02（資料模型）、DB2-03（正規化）、DB2-04（交易與併行控制）、DB2-05（實作）。本檔只標出簡報的檔名與頁碼，不轉載內容。
+> 2026-11-12 新增，依開發藍圖 3.0.2 節（R-04、R-06、R-09、R-10；R-02 已由 R-10 取代）。說明 `data_dictionary.md` 的設計理由，概念與定義以課程簡報為準：DB2-02（資料模型）、DB2-03（正規化）、DB2-04（交易與併行控制）、DB2-05（實作）。本檔只標出簡報的檔名與頁碼，不轉載內容。
 > 欄位、型態與約束以 `data_dictionary.md` 為準；本檔與資料字典不一致時，以資料字典為準並回報。
 
 ## 1 鍵的選擇
@@ -15,7 +15,7 @@
 | `COURSE_OFFERING` | `offering_id` | 代理鍵（自動遞增） | 有自然鍵 (`academic_year`, `term`, `serial_no`)，但它被 `REMARK`、`GRADE_REPORT`、`OFFERING_INSTRUCTOR` 參照，三欄的外鍵會讓這些表變寬、連接變慢（DB2-02 p33 自然鍵「欄位太多」的缺點）。自然鍵保留為 Unique |
 | `app_user` | `user_id` | 代理鍵（自動遞增） | `username`、`email` 都是候選鍵，但被大量交易檔參照，用短整數比較有效率，也保留日後讓使用者改名稱或信箱的彈性 |
 | `ADMIN` | `admin_id` | 代理鍵（自動遞增） | ERD 中是依附 `USER` 的弱實體；給自己的代號，讓管理紀錄與成績審核參照「業務經營者」而不是任何使用者（CLAUDE.md 已定案的決策） |
-| `REMARK`、`COMMENT`、`MODERATION_LOG`、`GRADE_REPORT`、`EXTERNAL_ARTICLE` | 各自的 `*_id` | 代理鍵（自動遞增） | 交易檔，沒有自然鍵（DB2-02 p35）；`EXTERNAL_ARTICLE` 的網址是候選鍵，但長度可達 500 字元，不適合當外鍵 |
+| `REMARK`、`COMMENT`、`MODERATION_LOG`、`COMMENT_MODERATION_LOG`、`GRADE_REPORT`、`EXTERNAL_ARTICLE` | 各自的 `*_id` | 代理鍵（自動遞增） | 交易檔，沒有自然鍵（DB2-02 p35）；`EXTERNAL_ARTICLE` 的網址是候選鍵，但長度可達 500 字元，不適合當外鍵 |
 | `INTERNAL_REVIEW`、`EXTERNAL_REVIEW` | `remark_id` | 父類別的鍵 | 特化採父類別與子類別各一張表，子類別以父類別的鍵同時作為主鍵與外鍵 |
 | `OFFERING_INSTRUCTOR`、`REMARK_TAG`、`BOOKMARK`、`REMARK_LIKE` | 兩個欄位的組合 | 複合自然鍵 | 表示多對多關係或多值屬性，組合本身就唯一，不需要另加代理鍵 |
 
@@ -30,7 +30,7 @@
 | 主檔 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING` | 對應真實的系所、教師、課程與班次；偶爾新增與修改，很少刪除 |
 | 主檔（帳號） | `app_user`、`ADMIN` | 對應使用者與業務經營者身分 |
 | 主檔（外部來源） | `EXTERNAL_ARTICLE` | 對應站外的一篇文章；收錄後只改連結狀態 |
-| 交易檔 | `REMARK`（含兩個子類別與 `REMARK_TAG`）、`COMMENT`、`GRADE_REPORT`、`MODERATION_LOG` | 使用者與 Admin 的營運紀錄，新增頻繁 |
+| 交易檔 | `REMARK`（含兩個子類別與 `REMARK_TAG`）、`COMMENT`、`GRADE_REPORT`、`MODERATION_LOG`、`COMMENT_MODERATION_LOG` | 使用者與 Admin 的營運紀錄，新增頻繁 |
 | 關係（目前狀態） | `OFFERING_INSTRUCTOR`、`BOOKMARK`、`REMARK_LIKE` | 表示兩個實體之間「目前」是否有關係（第 3 節） |
 
 評價、留言、成績與簡報描述的交易檔有一點不同：它們有審核流程，狀態會改變（`state_machines.md`），所以會被更新，但從不刪除。
@@ -44,7 +44,7 @@
 | 主檔 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}；`COURSE_OFFERING` 為 {Active, Cancelled}（R-01） | 依簡報為主檔加狀態欄位；班次的狀態不只是刪除，而是業務上的「停開」（簡報提到狀態可以不只「已刪除」）。刪除有前提，避免歷史資料指向不顯示的主檔（`state_machines.md` 第 7 節） |
 | 帳號 | `account_status` 為 {Active, Suspended, Deleted} | 使用者刪除帳號後，評價與留言仍要保留（課程說明的註腳正是這個例子） |
 | 評價、留言、成績、站外文章 | 各自的 `status` | 這些狀態是業務流程（待審、公開、隱藏、退回、下架），刪除只是其中一個狀態 |
-| 管理紀錄 | 只新增，不修改也不刪除 | 稽核紀錄；恢復也是新增一筆 `Restore`，符合簡報「以新紀錄沖銷」的做法 |
+| 管理紀錄（`MODERATION_LOG`、`COMMENT_MODERATION_LOG`） | 只新增，不修改也不刪除 | 稽核紀錄；恢復也是新增一筆 `Restore`，符合簡報「以新紀錄沖銷」的做法 |
 | 收藏、按讚 | 取消時刪除該列（R-03） | 見下方說明 |
 | 標籤、班次授課教師 | 覆寫時刪列 | 是評價與班次的多值屬性，只描述目前的內容；歷史不具業務意義 |
 
@@ -68,10 +68,11 @@
 | `INTERNAL_REVIEW` | {`remark_id`} | 無 | |
 | `EXTERNAL_ARTICLE` | {`article_id`}、{`original_url`} | 無 | 標準化後的網址唯一（BR-25） |
 | `EXTERNAL_REVIEW` | {`remark_id`} | 無 | 「同文章同班次最多一份」跨 `EXTERNAL_REVIEW` 與 `REMARK` 兩張表，不是表內的函數相依，以 trigger 保證（G-10） |
-| `COMMENT` | {`comment_id`} | 無 | (`comment_id`, `remark_id`) 的 Unique 是超鍵而非候選鍵（不是最小的），只作為複合外鍵的參照目標（Q-10） |
+| `COMMENT` | {`comment_id`} | 無 | 一則留言屬於一份評價，`remark_id` 由 `comment_id` 決定 |
 | `BOOKMARK` | {`user_id`, `remark_id`} | 無 | `created_at` 完全相依於整個鍵 |
 | `REMARK_LIKE` | {`user_id`, `remark_id`} | 無 | 同上 |
-| `MODERATION_LOG` | {`log_id`} | {`comment_id`} → {`remark_id`}（`comment_id` 有值時） | 一則留言屬於一份評價；同一則留言可以有多筆紀錄（隱藏、恢復），所以 `comment_id` 不是超鍵（R-02） |
+| `MODERATION_LOG` | {`log_id`} | 無 | 只記評價的動作（R-10）。同一份評價可以有多筆紀錄，`remark_id` 不是超鍵，也不決定其他屬性 |
+| `COMMENT_MODERATION_LOG` | {`log_id`} | 無 | 只記留言的動作（R-10）。只存 `comment_id`，不重複存放留言所屬的評價，所以沒有 R-02 那種經由 `comment_id` 的遞移相依 |
 | `GRADE_REPORT` | {`report_id`} | 無 | 同一班次可有多份成績（BR-38），`offering_id` 不決定比例 |
 
 ## 5 正規式分析
@@ -80,25 +81,30 @@
 
 | 表 | 最高正規式 | 判斷 |
 |---|---|---|
-| `MODERATION_LOG` | 2NF | 唯一的候選鍵只有一個欄位，不會有局部相依，所以是 2NF。{`comment_id`} → {`remark_id`} 的左邊不是超鍵、右邊 `remark_id` 不是主要屬性，違反 3NF；`log_id` → `remark_id` 經由 `comment_id` 成為遞移相依（DB2-03 p40）。保留這個設計的理由見第 6 節 |
 | `COURSE_OFFERING` | BCNF（待驗證） | 目前已知的函數相依左邊都是候選鍵，達 BCNF；沒有多值相依，也達 4NF。若第 11 節的函數相依成立，左邊 {`course_code`, `academic_year`, `term`} 不是超鍵、右邊不是主要屬性，會違反 3NF |
-| 其餘 15 張表 | 4NF | 所有非平凡函數相依的左邊都是超鍵（BCNF）。多值屬性已各自拆成表（`REMARK_TAG`、`OFFERING_INSTRUCTOR`），沒有一張表同時放兩組互相獨立的多值資料，所以沒有非平凡的多值相依（4NF；對照 DB2-03 p54–56 的反例） |
+| 其餘 17 張表 | 4NF | 所有非平凡函數相依的左邊都是超鍵（BCNF）。多值屬性已各自拆成表（`REMARK_TAG`、`OFFERING_INSTRUCTOR`），沒有一張表同時放兩組互相獨立的多值資料，所以沒有非平凡的多值相依（4NF；對照 DB2-03 p54–56 的反例） |
 
-結論：17 張表中有 16 張達 4NF（其中 `COURSE_OFFERING` 待 P4 驗證），`MODERATION_LOG` 只達 2NF，因此整個 schema 是 2NF。這和計畫書 2.4 節「滿足 1NF～BCNF 與 4NF」的說法不同，差別來自 11/12 新增的 `comment_id`（Q-09、R-02）；期末報告的正規化分析要依本節更新。
+結論：18 張表都達到 BCNF 與 4NF，其中 `COURSE_OFFERING` 待 P4 驗證第 11 節的函數相依，因此整個 schema 是 BCNF 與 4NF（R-06 待驗證）。
+
+**R-10 的分解。** Q-09 曾讓 `MODERATION_LOG` 加入可為空的 `comment_id`，R-02 再把它列為刻意的反正規化：留言的紀錄同時存 `comment_id` 與 `remark_id`，而 {`comment_id`} → {`remark_id`} 的左邊不是超鍵、右邊不是主要屬性，違反 3NF，`MODERATION_LOG` 只達 2NF，整個 schema 也因此只有 2NF。R-10 依 DB2-03 p40–42 的做法分解：把留言的紀錄拆成 `COMMENT_MODERATION_LOG`，只存 `comment_id`，留言所屬的評價由 `COMMENT` 取得；`MODERATION_LOG` 只記評價的動作。分解後兩張表都只有由候選鍵出發的函數相依，也不再需要 Q-10 的 `CHECK` 與複合外鍵。代價是 B04 要合併兩張表查詢（`query_catalog.md` B04）。
 
 1NF：所有欄位都是單一值。`tags` 與授課教師這兩個多值屬性已拆成 `REMARK_TAG`、`OFFERING_INSTRUCTOR`；十個等第比例是十個不同意義的單值欄位，不是重複群組。JSON 型態只出現在查詢的回傳欄位，不存在資料表中。
 
-## 6 刻意反正規化與衍生資料
+## 6 跨表的衍生資料冗餘
 
-簡報以「員工目前所在門市」說明冗餘欄位的取捨：冗餘會浪費空間並可能不一致，但能讓查詢更簡單快速，一致性可以靠交易管理維持（DB2-02 p20–21）；正規化過度也會讓查詢需要太多連接，必要時可以反正規化（DB2-03 p60）。本專案有兩處刻意的反正規化與一處衍生資料：
+簡報以「員工目前所在門市」說明冗餘欄位的取捨：冗餘會浪費空間並可能不一致，但能讓查詢更簡單快速，一致性可以靠交易管理維持（DB2-02 p20–21）；正規化過度也會讓查詢需要太多連接，必要時可以反正規化（DB2-03 p60）。
+
+本專案有兩處這類冗餘，都是**跨表的衍生資料**：欄位的值可以由其他表的資料算出來。函數相依與正規式是在單一關聯內定義的（DB2-03 p26），在所屬的表中，這兩個欄位都只由該表的候選鍵決定，所以不違反單表的正規式（第 5 節）；它們的問題是跨表的冗餘與可能的不一致，由下表的方式處理：
+
 
 | 項目 | 冗餘的內容 | 為何保留 | 如何維持一致 |
 |---|---|---|---|
 | `REMARK.like_count`（檢查 10） | `REMARK_LIKE` 中該評價的列數 | U04 依讚數排序並分頁，若每次即時計數，P11 約 300 萬筆讚時無法達到 p95 < 300 ms | 按讚、取消與 `like_count` 在同一交易更新（`transactions.md` T-01）；批次匯入後重算；P2、P5 的測試比對兩者一致 |
-| `MODERATION_LOG.remark_id`（留言動作，R-02） | 留言所屬的評價，可由 `comment_id` 經 `COMMENT` 推得 | 管理紀錄大多以評價查詢（B04 依評價篩選、AL-08 找評價最近一筆紀錄、S01 判斷課程是否有變動），若留言動作的 `remark_id` 為空，這些查詢都要另外連接 `COMMENT`；`remark_id` 維持 Not Null 也讓每一筆紀錄都能對到評價（G-03） | 複合外鍵 (`comment_id`, `remark_id`) 參照 `COMMENT` (`comment_id`, `remark_id`)，資料庫保證兩者一致；`CHECK` 保證只有留言動作有 `comment_id`（Q-10） |
-| `COURSE.ai_summary`、`ai_summary_updated_at`（衍生資料） | 由評價、站外文章標題、成績生成的摘要 | 生成要呼叫 Gemini，不能在查詢時即時計算；只存最新一份（BR-41） | 以時間比對與摘要失效偵測過期，批次重新生成，樂觀鎖避免舊結果覆蓋（`transactions.md` T-07、第 5 節）。它允許暫時過期，這是與上兩項不同之處 |
+| `COURSE.ai_summary`、`ai_summary_updated_at`（衍生資料） | 由評價、站外文章標題、成績生成的摘要 | 生成要呼叫 Gemini，不能在查詢時即時計算；只存最新一份（BR-41） | 以時間比對與摘要失效偵測過期，批次重新生成，樂觀鎖避免舊結果覆蓋（`transactions.md` T-07、第 5 節）。它允許暫時過期，這是與 `like_count` 不同之處 |
 
-另外，`avg_score` 是衍生屬性，依 BR-16 不存欄位，查詢時計算。
+取捨：兩者都是為了讀取效率或外部服務的成本而保留。`like_count` 用交易保證一致；`ai_summary` 接受暫時過期，換取不在每次寫入時呼叫 AI。另外，`avg_score` 也是衍生屬性，但計算便宜，依 BR-16 不存欄位，查詢時計算。
+
+R-02 曾把 `MODERATION_LOG` 的 `comment_id → remark_id` 列為第二處刻意反正規化，這是單表內的遞移相依，已由 R-10 分解取消（第 5 節）。
 
 ## 7 可為空的欄位
 
@@ -114,8 +120,7 @@
 | `COURSE_OFFERING.schedule_text`、`location_text` | 未知或不適用：時間地點未定、不定時，或回填的歷史班次查不到 | 學校資料與 P4 回填的歷史班次可能缺這兩項；它們只用於顯示，不參與計算 |
 | `REMARK.published_at` | 不適用：從未公開過 | 待審與被退回的評價沒有公開時間；用 NULL 而不是預設值，才能區分「從未公開」 |
 | `EXTERNAL_ARTICLE.posted_at` | 未知：爬蟲無法解析發文時間，或手動收錄時沒有提供 | 只有少數文章缺；不影響收錄與對應 |
-| `MODERATION_LOG.comment_id` | 不適用：不是留言的動作 | 只有 `HideComment`、`RestoreComment` 有值，大多數紀錄為空。另建一張「留言管理紀錄」表可以避免空值，但會把同一份稽核紀錄拆成兩處，B04 與 X04 都要合併查詢；`CHECK` 保證空值只出現在非留言動作（Q-10） |
-| `MODERATION_LOG.reason` | 已知但缺：Admin 選擇不填原因 | 核准、恢復、改分數等動作的原因是選填（`api_spec.md`）；退回、隱藏、刪除等動作由 API 要求必填 |
+| `MODERATION_LOG.reason`、`COMMENT_MODERATION_LOG.reason` | 已知但缺：Admin 選擇不填原因 | 核准、恢復、改分數等動作的原因是選填（`api_spec.md`）；退回、隱藏、刪除等動作由 API 要求必填 |
 | `GRADE_REPORT.class_size` | 未知：投稿者或來源沒有提供上課人數 | BR-36 規定人數可以不填 |
 | `GRADE_REPORT.pct_a_plus`～`pct_f` | 已知但缺：來源沒有提供這個等第的比例（與明確的 0% 不同） | 論壇整理的成績常只列部分等第；BR-37 要求至少一個有值。計算加總與高分比例時空值當作 0（`data_dictionary.md` 註 \*\*、`query_catalog.md` X01） |
 | `GRADE_REPORT.reviewer_id`、`reviewed_at` | 不適用：直接公開的第一份不需審核；未知：待審中尚未審核 | 成績在 APPROVES 中是部分參與（計畫書圖 4） |

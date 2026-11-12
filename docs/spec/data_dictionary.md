@@ -1,10 +1,10 @@
 # Data Dictionary
 
-> 來源：期末專案計畫書 2.3 節（17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決與 3.0.2 節的 P0 補充修訂（R-01～R-09）修訂。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
+> 來源：期末專案計畫書 2.3 節（原 17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決與 3.0.2 節的 P0 補充修訂（R-01～R-10）修訂。目前共 18 張表（R-10 新增 `COMMENT_MODERATION_LOG`）。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
 > 11/11 的 schema 變更只有：`MODERATION_LOG.action` 值域（G-02、G-03）、`COURSE.ai_summary_updated_at`（G-13）、`USER` 表名改為 `app_user` 與型態約定（G-16）。G-01、G-10、G-12 以 trigger 實作，不新增欄位，寫在對應表下方。
-> 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`MODERATION_LOG.comment_id` 與值域 `RestoreComment`（Q-09）、`REMARK.like_count`（檢查 10），以及 Q-10 的兩項約束：`MODERATION_LOG` 的留言動作 `CHECK`、`COMMENT` (`comment_id`, `remark_id`) Unique 與 `MODERATION_LOG` 對它的複合外鍵。
-> 11/12 補充修訂的 schema 變更只有：`DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING` 新增 `status`（R-01）。
-> 鍵的選擇、正規式分析、刻意反正規化與每個可為空欄位的理由，見 [`design_rationale.md`](design_rationale.md)。
+> 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`REMARK.like_count`（檢查 10）。Q-09 的 `MODERATION_LOG.comment_id` 與 Q-10 的兩項約束已由 R-10 撤銷並取代（見下一行）。
+> 11/12 補充修訂的 schema 變更只有：`DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING` 新增 `status`（R-01）；新增 `COMMENT_MODERATION_LOG`，`MODERATION_LOG` 拿掉 `comment_id` 與值域 `HideComment`、`RestoreComment`，撤銷 Q-10 的留言動作 `CHECK`、複合外鍵與 `COMMENT` 的 (`comment_id`, `remark_id`) Unique（R-10，取代 R-02 與 Q-10）。
+> 鍵的選擇、正規式分析、跨表的衍生資料與每個可為空欄位的理由，見 [`design_rationale.md`](design_rationale.md)。
 
 ## Relational schema（底線＝主鍵，→ 為外部鍵參照）
 
@@ -23,17 +23,18 @@
 - **COMMENT**(<u>comment_id</u>, remark_id → REMARK, user_id → USER, content, status, created_at, updated_at)
 - **BOOKMARK**(<u>user_id</u> → USER, <u>remark_id</u> → REMARK, created_at)
 - **REMARK_LIKE**(<u>user_id</u> → USER, <u>remark_id</u> → REMARK, created_at)
-- **MODERATION_LOG**(<u>log_id</u>, remark_id → REMARK, (comment_id, remark_id) → COMMENT, admin_id → ADMIN, action, reason, action_at)
+- **MODERATION_LOG**(<u>log_id</u>, remark_id → REMARK, admin_id → ADMIN, action, reason, action_at)
+- **COMMENT_MODERATION_LOG**(<u>log_id</u>, comment_id → COMMENT, admin_id → ADMIN, action, reason, action_at)
 - **GRADE_REPORT**(<u>report_id</u>, class_size, pct_a_plus, pct_a, pct_a_minus, pct_b_plus, pct_b, pct_b_minus, pct_c_plus, pct_c, pct_c_minus, pct_f, offering_id → COURSE_OFFERING, submitter_id → USER, reviewer_id → ADMIN, status, submitted_at, reviewed_at)
 
 ## 共通約定
 
-- **軟刪除（11/11 改，G-04；11/12 補充修訂，R-01）**：主檔以狀態欄位軟刪除：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}，`COURSE_OFFERING` 的 `status` 為 {Active, Cancelled}（停開）。評價（`REMARK.status`）、留言（`COMMENT.status`）、站外文章（`EXTERNAL_ARTICLE.status`）、成績資料（`GRADE_REPORT.status`）與帳號（`app_user.account_status`）也以狀態欄位處理刪除。這些表都不執行 `DELETE`（BR-44、BR-49）。`MODERATION_LOG` 只新增、不修改也不刪除。政策與理由見 `design_rationale.md` 第 3 節。
+- **軟刪除（11/11 改，G-04；11/12 補充修訂，R-01）**：主檔以狀態欄位軟刪除：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}，`COURSE_OFFERING` 的 `status` 為 {Active, Cancelled}（停開）。評價（`REMARK.status`）、留言（`COMMENT.status`）、站外文章（`EXTERNAL_ARTICLE.status`）、成績資料（`GRADE_REPORT.status`）與帳號（`app_user.account_status`）也以狀態欄位處理刪除。這些表都不執行 `DELETE`（BR-44、BR-49）。`MODERATION_LOG`、`COMMENT_MODERATION_LOG` 只新增、不修改也不刪除。政策與理由見 `design_rationale.md` 第 3 節。
 - **允許 `DELETE` 的表**：只有取消收藏（`BOOKMARK`）、取消按讚（`REMARK_LIKE`）、覆寫標籤（`REMARK_TAG`）與修改授課教師（`OFFERING_INSTRUCTOR`）會刪列；這些列只表示目前的關係，離開所屬的資料就沒有意義。按讚與收藏的歷史另寫入 MongoDB 的行為紀錄（R-03，`nosql_spec.md` 2.3）。
 - **Cascade 核准名單**：`ADMIN.user_id`、`OFFERING_INSTRUCTOR.offering_id`、`REMARK_TAG.remark_id`、`INTERNAL_REVIEW.remark_id`、`EXTERNAL_REVIEW.remark_id`、`BOOKMARK` 與 `REMARK_LIKE` 的兩個外鍵。其餘外鍵的 On Delete 一律為 Restrict 或 Set Null（以各表下方為準）。On Update 一律 Cascade。
 - Referential triggers 寫在每張表下方，格式為 On Delete / On Update。
 - `Unique*` 表示與同表其他標 `*` 的欄位組合唯一。
-- **刻意的反正規化（11/12 新增，檢查 10）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。這是兩處刻意反正規化之一；另一處是 `MODERATION_LOG` 的 `comment_id → remark_id`（R-02）。兩處的分析與 `ai_summary` 這類衍生資料見 `design_rationale.md` 第 5、6 節，報告的正規化分析需說明。
+- **跨表的衍生資料冗餘（11/12 新增，檢查 10；R-10 改寫）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。`COURSE.ai_summary` 也是由其他表衍生的資料。兩者都是跨表的冗餘，不違反單表的正規式；每張表都達到 BCNF 與 4NF（R-06 待 P4 驗證），分析與取捨見 `design_rationale.md` 第 5、6 節，報告的正規化分析需說明。
 
 ### 實作約定（11/11 新增，G-16）
 
@@ -42,7 +43,7 @@
 | 表名與欄位名 | snake_case 小寫。表名即本檔標題的小寫，例如 `course_offering`、`remark_like`；唯一例外是 `USER` 改為 `app_user`（PostgreSQL 保留字）。`COMMENT` 不是保留字，表名維持 `comment`。 |
 | 時間 | 本檔所有時間欄位一律 `timestamptz`（原計畫書的 `datetime`）。 |
 | 值域 | Domain 欄的列舉與範圍一律以具名 `CHECK` 約束實作，不用 PostgreSQL `ENUM` 型態。 |
-| 代理鍵 | `user_id`、`admin_id`、`instructor_id`、`offering_id`、`remark_id`（只在 `REMARK`）、`article_id`、`comment_id`、`log_id`、`report_id` 使用 `bigint GENERATED BY DEFAULT AS IDENTITY`。子類別的 `remark_id` 不自動產生，取自父類別。 |
+| 代理鍵 | `user_id`、`admin_id`、`instructor_id`、`offering_id`、`remark_id`（只在 `REMARK`）、`article_id`、`comment_id`、`log_id`（`MODERATION_LOG` 與 `COMMENT_MODERATION_LOG` 各自獨立編號）、`report_id` 使用 `bigint GENERATED BY DEFAULT AS IDENTITY`。子類別的 `remark_id` 不自動產生，取自父類別。 |
 | decimal | 本檔的 `decimal(p,s)` 即 PostgreSQL 的 `numeric(p,s)`。 |
 | 索引 | 主鍵、`Unique` 與 P2 的外鍵基本索引由 migration 建立；效能用的索引在 P11 依量測另外加，記在 `docs/report/performance.md`。 |
 | 種子資料 | P2 的種子至少包含 `system` 使用者（BR-47，見 USER 下方）與兩位 Admin（Admin 不能審自己的評價）。 |
@@ -73,7 +74,7 @@
 |---|---|---|---|
 | `user_id` | app_user | Cascade | Cascade |
 
-> 註：本期不提供解除 Admin（BR-46，G-05）。`MODERATION_LOG` 與 `GRADE_REPORT` 以 Restrict 參照本表，因此有紀錄的 Admin 列本來就刪不掉；`app_user` 也不做硬刪除，所以這裡的 Cascade 實際上不會被觸發。
+> 註：本期不提供解除 Admin（BR-46，G-05）。`MODERATION_LOG`、`COMMENT_MODERATION_LOG` 與 `GRADE_REPORT` 以 Restrict 參照本表，因此有紀錄的 Admin 列本來就刪不掉；`app_user` 也不做硬刪除，所以這裡的 Cascade 實際上不會被觸發。
 
 ## DEPARTMENT
 
@@ -254,8 +255,8 @@
 
 | Column | Meaning | Type | Key | Constraint | Domain |
 |---|---|---|---|---|---|
-| `comment_id` | 留言代號 | bigint | PK | Not Null, Unique* |  |
-| `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null, Unique* |  |
+| `comment_id` | 留言代號 | bigint | PK | Not Null |  |
+| `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null |  |
 | `user_id` | 留言者代號 | bigint | FK: app_user | Not Null |  |
 | `content` | 留言內容 | varchar(1000) |  | Not Null |  |
 | `status` | 留言狀態 | varchar(10) |  | Not Null | {Visible, Hidden, Deleted} |
@@ -267,7 +268,7 @@
 | `remark_id` | REMARK | Restrict | Cascade |
 | `user_id` | app_user | Restrict | Cascade |
 
-> 註 \*（11/12 新增，Q-10）：(`comment_id`, `remark_id`) 組合唯一。`comment_id` 本身已是主鍵，這個 Unique 不增加限制，只作為 `MODERATION_LOG` 複合外鍵的參照目標，讓管理紀錄的留言一定屬於紀錄上的評價。
+> 註：Q-10 曾在本表加 (`comment_id`, `remark_id`) Unique 作為複合外鍵的參照目標，已由 R-10 撤銷。留言的管理紀錄見 `COMMENT_MODERATION_LOG`。
 
 ## BOOKMARK
 
@@ -301,28 +302,44 @@
 |---|---|---|---|---|---|
 | `log_id` | 紀錄代號 | bigint | PK | Not Null |  |
 | `remark_id` | 評價代號 | bigint | FK: REMARK | Not Null |  |
-| `comment_id` | 留言代號 | bigint | FK: COMMENT（與 `remark_id` 複合） | \*\* |  |
 | `admin_id` | 業務經營者代號 | bigint | FK: ADMIN | Not Null |  |
-| `action` | 管理動作 | varchar(15) |  | Not Null | {Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move, HideComment, RestoreComment} |
+| `action` | 管理動作 | varchar(15) |  | Not Null | {Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move} |
 | `reason` | 原因 | varchar(200) |  |  |  |
 | `action_at` | 執行時間 | timestamptz |  | Not Null |  |
 
 | FK | References | On Delete | On Update |
 |---|---|---|---|
 | `remark_id` | REMARK | Restrict | Cascade |
-| (`comment_id`, `remark_id`) | COMMENT (`comment_id`, `remark_id`) | Restrict | Cascade |
 | `admin_id` | ADMIN | Restrict | Cascade |
 
-> 註 \*\*（11/12 新增，Q-10）：留言動作的 `remark_id` 可由 `comment_id` 推得，是刻意的反正規化（R-02，`design_rationale.md` 第 5、6 節）。兩項約束保證留言動作的紀錄正確，違反時代表寫入程式有錯：
-> 1. 具名 `CHECK`（`moderation_log_comment_action_chk`）：`comment_id` 有值，若且唯若 `action` 為 `HideComment` 或 `RestoreComment`。
-> 2. 複合外鍵（`moderation_log_comment_fk`）：(`comment_id`, `remark_id`) 參照 `COMMENT` (`comment_id`, `remark_id`)，使用預設的 `MATCH SIMPLE`，所以 `comment_id` 為空的紀錄不檢查；有值時，該留言必須屬於同一列的 `remark_id`。`remark_id` 另有自己的單欄外鍵參照 `REMARK`。
-
-> 註（11/11 改，G-02、G-03；11/12 改，Q-09）：
+> 註（11/11 改，G-02、G-03；11/12 改，R-10）：
+> - 本表只記對評價的管理動作。留言的隱藏與恢復記在 `COMMENT_MODERATION_LOG`（R-10，取代 Q-09、Q-10 的 `comment_id` 欄位、`HideComment`、`RestoreComment` 與兩項約束）。
 > - `EditTag`：Admin 修改站外評價的標籤（BR-29）。`Move`：Admin 移動評價，或課程整併時每份受影響的評價各一筆（BR-42、BR-43）。
-> - `HideComment`、`RestoreComment`：Admin 隱藏或恢復留言（BR-45、BR-58）。`remark_id` 填留言所屬的評價，`comment_id` 填該留言。其他動作的 `comment_id` 為空值。
 > - 文章下架時，每份被連帶隱藏的站外評價各記一筆 `Hide`，`reason` 註明文章代號（BR-57）。
 > - 成績審核不寫本表，以 `GRADE_REPORT.reviewer_id`、`reviewed_at` 記錄。爬蟲自動建立的站外評價（Q-01）與帳號的停權、恢復、設為 Admin（Q-06）也不寫本表。
 > - 每個動作要求 `reason` 必填與否見 `api_spec.md`。
+
+## COMMENT_MODERATION_LOG
+
+11/12 新增（R-10）。Admin 對留言的管理動作，只新增、不修改也不刪除。
+
+| Column | Meaning | Type | Key | Constraint | Domain |
+|---|---|---|---|---|---|
+| `log_id` | 紀錄代號 | bigint | PK | Not Null |  |
+| `comment_id` | 留言代號 | bigint | FK: COMMENT | Not Null |  |
+| `admin_id` | 業務經營者代號 | bigint | FK: ADMIN | Not Null |  |
+| `action` | 管理動作 | varchar(10) |  | Not Null | {Hide, Restore} |
+| `reason` | 原因 | varchar(200) |  |  |  |
+| `action_at` | 執行時間 | timestamptz |  | Not Null |  |
+
+| FK | References | On Delete | On Update |
+|---|---|---|---|
+| `comment_id` | COMMENT | Restrict | Cascade |
+| `admin_id` | ADMIN | Restrict | Cascade |
+
+> 註：
+> - `Hide`：Admin 隱藏留言（`state_machines.md` C4）；`Restore`：Admin 恢復被隱藏的留言（C5，BR-58）。`reason` 必填與否見 `api_spec.md`（API-38 必填、API-63 選填）。
+> - 留言所屬的評價由 `comment_id` 經 `COMMENT.remark_id` 取得，不在本表重複存放，所以本表沒有遞移相依（`design_rationale.md` 第 5 節）。
 
 ## GRADE_REPORT
 

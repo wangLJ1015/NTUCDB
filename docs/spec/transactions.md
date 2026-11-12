@@ -1,6 +1,6 @@
 # 交易與併行控制
 
-> 2026-11-11 新增，依開發藍圖 P5 的 T-01～T-07、D-02、`AGENTS.md` 的資料庫約定、`state_machines.md`；2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05）修訂。
+> 2026-11-11 新增，依開發藍圖 P5 的 T-01～T-07、D-02、`AGENTS.md` 的資料庫約定、`state_machines.md`；2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-10）修訂。
 > 第 2 節是併行情境與它們防止的併行異常；第 3 節是每個寫入動作 W-xx 的步驟與防止的異常；第 4 節是寫入交易內由 agent 撰寫的鎖定與狀態檢查，也就是關卡腳本的允許清單（D-02、H-03）；第 5 節是 AI 摘要失效；第 6 節是讀取端點的交易。
 > 併行異常的名稱與定義依課程簡報 DB2-04 p21–26（dirty read、unrepeatable read、lost update、phantom，含 incorrect summary），隔離等級與異常的對應依 DB2-04 p53–55，鎖的用法依 DB2-04 p64、p67–68、p74。
 > 本檔描述做法，不寫出 SQL。寫入 SQL 由 agent 在 P5 撰寫；本檔以外的讀取一律屬於組員的查詢（`query_catalog.md`）。
@@ -26,7 +26,6 @@
 | CHECK、Not Null | `23514`、`23502` | 422 `validation_error`（API 應先驗證，走到這裡表示驗證有遺漏） |
 | 併入成環（G-12 trigger） | 自訂 `NT012` | 409 `merge_cycle` |
 | 特化不完整（G-01 trigger，提交時） | 自訂 `NT001` | 500 `internal_error`（程式錯誤，測試必須抓到） |
-| `MODERATION_LOG` 的留言約束（`moderation_log_comment_action_chk`、`moderation_log_comment_fk`，依約束名稱辨識） | `23514`、`23503` | 500 `internal_error`（寫入程式錯誤，不是使用者輸入的問題；測試必須抓到） |
 | 死結、序列化失敗 | `40P01`、`40001` | 重試後 409 `concurrent_conflict` |
 
 自訂 SQLSTATE 由 P2 的 trigger 使用，P5 依上表對應。
@@ -40,7 +39,7 @@
 | T-03 | 兩人同時送出同班次第一份成績 | W-12 | READ COMMITTED | AL-05 以 `FOR NO KEY UPDATE` 鎖住班次列，再用 AL-06 檢查是否已有 Published；同一班次的投稿與成績審核因此依序執行 | 不回錯誤：先拿到鎖的成為 Published，後到的看到已有 Published，存為 Pending |
 | T-04 | 作者修改時 Admin 正在審核 | W-05、W-14 | READ COMMITTED | 樂觀鎖：請求帶 `expected_updated_at`，鎖列後比對，`UPDATE` 條件也包含 `updated_at = expected_updated_at` | 不相同回 409 `stale_version`；前端提示重新整理 |
 | T-05 | 課程整併時有新評價寫入 | W-23 | READ COMMITTED | 單一交易：先取交易層級 advisory lock（所有整併共用一把），依序鎖兩門課（AL-12）、來源課程的所有班次（AL-13，`FOR UPDATE`）。新評價的外鍵檢查需要班次列的 `KEY SHARE` 鎖，會等整併提交後才寫入，因此每份在整併時已存在的評價都會被記到 `Move` | 來源已併入他課回 409 `state_conflict`；成環回 409 `merge_cycle`；新評價只是延後寫入，不回錯誤 |
-| T-06 | 狀態變更與管理紀錄 | W-14～W-19、W-21、W-23、W-29 | READ COMMITTED | 狀態更新與 `MODERATION_LOG` 新增在同一交易；任一步失敗整筆回滾 | 回對應錯誤；不得出現有狀態變更卻沒有紀錄，或有紀錄卻沒有變更 |
+| T-06 | 狀態變更與管理紀錄 | W-14～W-19、W-21、W-23、W-29 | READ COMMITTED | 狀態更新與管理紀錄（評價為 `MODERATION_LOG`，留言為 `COMMENT_MODERATION_LOG`）的新增在同一交易；任一步失敗整筆回滾 | 回對應錯誤；不得出現有狀態變更卻沒有紀錄，或有紀錄卻沒有變更 |
 | T-07 | 舊的 AI 摘要工作蓋掉新的；摘要工作與摘要失效交錯 | W-27 | READ COMMITTED | 樂觀鎖（11/12 裁決，P0-r3 問題 1）：S01 回傳讀取當下的 `ai_summary_updated_at`（`summary_version`），W-27 以條件式 `UPDATE` 寫回，條件是 `ai_summary_updated_at` 仍與 `summary_version` 相同（兩者皆為空也算相同）。S01 讀取之後，只要有另一個摘要工作寫入或任何一次失效（第 5 節）提交，這個欄位就已改變，寫回一律被拒絕 | 0 列被更新時丟棄這次結果並記錄，不視為錯誤；課程留待下一批重新生成（失效的課程仍符合 S01 要求 3） |
 
 P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（藍圖 P5）。T-07 的測試至少涵蓋三種交錯：(1) 兩個摘要工作讀到同一版本，只有先寫回的成功；(2) 失效交易先開始、尚未提交時 S01 讀取（讀到失效前的資料），失效提交後 W-27 才寫回，寫回必須被拒絕，課程維持失效狀態；(3) S01 在失效提交之後才讀取，寫回成功。P10 把 T-01～T-05 做成可在畫面上重現的展示腳本。
@@ -83,7 +82,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-16 | 移動評價（API-35） | 鎖目標班次並確認為 Active（AL-10）→ 站外評價先鎖文章（AL-09，`FOR UPDATE`）→ 鎖評價檢查 → 更新 `offering_id`、`updated_at` → 新增 `Move` 紀錄 → 目標班次屬於另一門課時，讓原課程的 AI 摘要失效（第 5 節）；站外評價由 G-10 trigger 檢查 BR-54 | AL-10、AL-09（站外）、AL-02 | 404、409 `duplicate`、409 `state_conflict`、422 |
 | W-17 | 修改站外評價分數、標籤（API-36、37） | 鎖列檢查 → 分數：更新四項分數、`score_source = Admin`、`updated_at`；標籤：刪除該評價全部 `REMARK_TAG` 後新增、更新 `updated_at` → 新增 `EditScore`／`EditTag` 紀錄 | AL-02；站外、不是 Deleted | 404、409、422 |
 | W-18 | 建立站外評價（API-42） | 鎖目標班次並確認為 Active（AL-18）→ 鎖文章檢查不是 Removed → 新增 `REMARK`（Published、Admin、`published_at = now()`）、`EXTERNAL_REVIEW`、`REMARK_TAG` → 新增 `Create` 紀錄；G-10 trigger 檢查 BR-54 | AL-18、AL-09（`FOR UPDATE`） | 404、409、422 |
-| W-19 | 隱藏留言（API-38） | 鎖列檢查 → `status` 改為 Hidden → 新增 `HideComment` 紀錄，`remark_id` 為留言所屬的評價（取自 AL-04）、`comment_id` 為該留言（T-06）。兩欄的一致性由 schema 約束保證（Q-10），交易只負責寫入正確的值 | AL-04；Visible | 404、409 |
+| W-19 | 隱藏留言（API-38） | 鎖列檢查 → `status` 改為 Hidden → 在 `COMMENT_MODERATION_LOG` 新增一筆 `Hide`（`comment_id` 為該留言，R-10）（T-06） | AL-04；Visible | 404、409 |
 | W-20 | 手動收錄文章（API-40） | 標準化網址 → 新增 `EXTERNAL_ARTICLE`（Active、`crawled_at = now()`） | 無；依 Unique 判斷重複 | 409 `duplicate`、422 |
 | W-21 | 變更文章狀態（API-41） | 鎖文章檢查轉移 → 更新 `status` → 改為 Removed 時：鎖住該文章所有 Published 的站外評價（AL-11），改為 Hidden，每份新增一筆 `Hide` 紀錄 | AL-09（`FOR UPDATE`）、AL-11 | 404、409 |
 | W-22 | 核准、退回、下架成績（API-44、45） | 鎖該成績所屬的班次（AL-05）→ 鎖成績列檢查（AL-07）→ 條件式更新 `status`、`reviewer_id`、`reviewed_at` | AL-05、AL-07；轉移合法（T-02）。Admin 的投稿不會是 Pending，因此不需檢查是否審核自己（Q-04） | 404、409 |
@@ -93,7 +92,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-26 | 設為 Admin（API-58） | 鎖對象帳號檢查 → 新增 `ADMIN` | AL-16；Active、不是 `system`；已是 Admin 由 Unique 判斷 | 404、409、422 |
 | W-27 | 寫入 AI 摘要（背景工作、API-59） | 交易外：S01 取得資料、`data_as_of` 與 `summary_version` → 課程已沒有公開評價與成績時不呼叫 Gemini，摘要為空值；否則呼叫 Gemini。交易內：條件式更新 `ai_summary`、`ai_summary_updated_at = data_as_of`，條件是 `ai_summary_updated_at` 仍等於 `summary_version`（T-07） | 無 | 0 列時丟棄結果 |
 | W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文與 `updated_at`（讀取當下的版本）→ 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與 U05 讀到的相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
-| W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 新增 `RestoreComment` 紀錄，`remark_id`、`comment_id` 與一致性保證同 W-19（T-06） | AL-04；Hidden | 404、409 |
+| W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 在 `COMMENT_MODERATION_LOG` 新增一筆 `Restore`（R-10）（T-06） | AL-04；Hidden | 404、409 |
 | W-30 | 主檔狀態變更（API-64～67） | 鎖目標主檔列並檢查轉移與前提（AL-19，`state_machines.md` 第 7 節）→ 更新 `status`。恢復時另以 AL-18 確認其參照的系所或課程為 Active | AL-19、AL-18（恢復時） | 404、409 |
 
 - 主檔沒有版本欄位，兩位 Admin 同時修改同一列主檔時以後寫入者為準；這是已知取捨，主檔修改頻率很低。

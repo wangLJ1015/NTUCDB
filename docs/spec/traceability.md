@@ -1,6 +1,6 @@
 # 追溯表
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01～R-10）修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
 > 簡寫：DD＝`data_dictionary.md`、API＝`api_spec.md`、QC＝`query_catalog.md`、SM＝`state_machines.md`、TX＝`transactions.md`、NS＝`nosql_spec.md`、PG＝`pages.md`、DR＝`design_rationale.md`。
 
 ## 1 業務規則
@@ -51,7 +51,7 @@
 | BR-42 Admin 管理評價 | `action` 含 `Move` | API-29～37、42 | B01 | SM 1、2 |
 | BR-43 課程整併與舊課名導向 | `merged_into` | API-11 `redirect_to`、API-47、48 | U01 要求 2、3；U02；B05 | TX T-05、W-23 |
 | BR-44 軟刪除、Cascade 限核准名單 | DD 共通約定 | 沒有硬刪除的端點（主檔以 API-64～67 變更狀態） | — | AGENTS.md H-06；DR 3 |
-| BR-45 管理紀錄 | `MODERATION_LOG`、`action` CHECK、留言動作 CHECK 與複合外鍵（Q-10） | 7.1～7.2 節的寫入端點 | B04、X04 | TX T-06 |
+| BR-45 管理紀錄 | `MODERATION_LOG`（評價）、`COMMENT_MODERATION_LOG`（留言）、兩者的 `action` CHECK（R-10） | 7.1～7.2 節的寫入端點 | B04（合併兩張紀錄表）、X04 | TX T-06 |
 | BR-46 不解除 Admin | 不提供 `ADMIN` 刪除 | API-57 停權 | A02 | SM U2 |
 | BR-47 `system` 使用者 | DD USER 註、種子資料 | API-02 拒絕 | A01、B03 `is_system_submitter` | |
 | BR-48 刪除帳號 | `username`、`email` Unique 不釋出 | API-06；API-01 回 409 | QC 通用要求 10 | SM U4 |
@@ -65,7 +65,7 @@
 | BR-55 爬蟲建立單課評價 | `is_multi_course` | — | — | SM E1；藍圖 P4 |
 | BR-56 對不到班次進待處理 | 不建立 `REMARK` | API-39、42 | B02 `is_pending` | SM 5 |
 | BR-57 文章狀態與下架 | `EXTERNAL_ARTICLE.status` CHECK | API-41 | B02 | SM A4、E4；TX W-21 |
-| BR-58 留言隱藏與恢復 | `COMMENT.status`；`MODERATION_LOG.comment_id` | API-38、63 | U05 `comments` | SM C4、C5；TX W-19、W-29 |
+| BR-58 留言隱藏與恢復 | `COMMENT.status`；`COMMENT_MODERATION_LOG`（R-10） | API-38、63 | U05 `comments`、B04 | SM C4、C5；TX W-19、W-29 |
 
 ## 2 課程要求
 
@@ -76,7 +76,7 @@
 | 圖形介面（網站），前後端分離、透過 API 溝通，client-server 架構 | API 全文；PG 全文；AGENTS.md 技術棧 | P5、P8 |
 | 至少兩個前端連同一個後端，展示資料同步與併行控制 | API 8（SSE）；TX 2（T-01～T-07）；PG 5 | P10 |
 | 至少一個關聯式資料庫（交易資料）與一個 NoSQL 資料庫（行為資料，至少被一項分析使用） | DD 全文；NS 1、2；QC N01、N02 | P2、P6 |
-| 關聯式資料庫至少 10 張表、至少一張表上萬筆 | DD 17 張表；藍圖 P4 關卡（各表筆數達標）、D-07（`REMARK_LIKE`） | P2、P4 |
+| 關聯式資料庫至少 10 張表、至少一張表上萬筆 | DD 18 張表（R-10 新增 `COMMENT_MODERATION_LOG`）；藍圖 P4 關卡（各表筆數達標）、D-07（`REMARK_LIKE`） | P2、P4 |
 | 盡量使用真實資料，取不到就生成合理資料；效能分析放大量資料 | BR-55、BR-56；NS 6（合成資料）；QC 1.1（perf branch）；藍圖 P4、P11 | P4、P6、P11 |
 | 建立索引 | DD 實作約定（索引）；NS 5；QC 1.1 | P2、P6、P11 |
 | 交易管理與併行控制 | TX 全文（2.1、3.1 節防止的併行異常，第 6 節讀取交易）；DR 8 | P5、P10 |
@@ -134,9 +134,9 @@ P0 實作者列出的 Q-01～Q-10、第一輪檢查的建議 5、10 與第三輪
 | Q-06 | 停權、恢復帳號、設為 Admin 沒有對應的評價 | 本期不記錄 | BR-45；SM U2、U3 與第 6 節 |
 | Q-07 | 後臺是否提供成績匯入介面？ | 成績匯入以 P4 腳本執行，後臺不提供匯入介面 | BR-35 備註；API 9；PG P-14 |
 | Q-08 | H-03 是否涵蓋 ETL 與自動測試的讀取？ | H-03 只適用 `backend/app/`；ETL 與測試可以讀取資料庫，但不得重做查詢清單中任何查詢的功能 | TX 4.1；API 9 |
-| Q-09 | 被隱藏的留言能否恢復？ | 可以：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（已核准的 schema 變更） | BR-45、BR-58；DD MODERATION_LOG；SM C4、C5；TX W-19、W-29；API-15、38、46、63；QC U05、B04 |
+| Q-09 | 被隱藏的留言能否恢復？ | 可以：`MODERATION_LOG` 新增可為空的 `comment_id`（外鍵指向留言），值域新增 `RestoreComment`（已核准的 schema 變更）（`comment_id` 的做法已由 R-10 取代：留言的紀錄改存 `COMMENT_MODERATION_LOG`） | BR-45、BR-58；DD MODERATION_LOG；SM C4、C5；TX W-19、W-29；API-15、38、46、63；QC U05、B04 |
 | 檢查 5 | 健康檢查的連線測試不在寫入交易內 | 列為 H-03 允許清單中唯一的非交易例外 | TX AL-17 |
-| Q-10 | Q-09 的 `comment_id` 是否加約束：(1) `comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；(2) 留言確實屬於同一列的 `remark_id` | 兩項都加（已核准的 schema 變更）：`MODERATION_LOG` 加 `CHECK`；`COMMENT` 加 (`comment_id`, `remark_id`) Unique，`MODERATION_LOG` 以複合外鍵參照。寫入交易只負責寫入正確的值 | DD COMMENT、MODERATION_LOG；TX 1.1、W-19、W-29；SM C4 |
+| Q-10 | Q-09 的 `comment_id` 是否加約束：(1) `comment_id` 有值若且唯若 `action` 為 `HideComment` 或 `RestoreComment`；(2) 留言確實屬於同一列的 `remark_id` | 兩項都加（已核准的 schema 變更）：`MODERATION_LOG` 加 `CHECK`；`COMMENT` 加 (`comment_id`, `remark_id`) Unique，`MODERATION_LOG` 以複合外鍵參照。寫入交易只負責寫入正確的值（已由 R-10 取代：兩項約束與 `COMMENT` 的 Unique 都撤銷） | DD COMMENT、MODERATION_LOG；TX 1.1、W-19、W-29；SM C4 |
 | P0-r3 問題 1 | 摘要失效以交易開始時間記錄，晚開始的摘要工作仍可能用失效前的資料蓋掉失效 | 改用樂觀鎖：S01 回傳讀取當下的 `ai_summary_updated_at`，W-27 只在該值未變時寫入；失效時以 `clock_timestamp()` 更新該欄位。讀取後發生過任何失效，寫回一律被拒絕。不改 schema | TX 1、T-07、W-27、第 5 節；QC S01；DD COURSE 註 |
 | P0-r3 問題 2 | 修改班次（API-56）先鎖班次再更新課程，與全域鎖定順序相反 | 改為先鎖課程、後鎖班次 | TX W-24、AL-15、第 5 節 |
 | P0-r3 問題 3 | 修改系所名稱與修改班次時摘要失效的範圍 | 修改系所名稱不讓摘要失效（已知限制）；修改班次只有 S01 用到的欄位改變才讓摘要失效 | BR-41；TX W-24、第 5 節；API 7.6 節 |
@@ -144,12 +144,12 @@ P0 實作者列出的 Q-01～Q-10、第一輪檢查的建議 5、10 與第三輪
 
 ## 5 P0 補充修訂（11/12）
 
-wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01～R-09，全文見 `docs/plan/roadmap.md` 3.0.2 節。
+wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01～R-10，R-01～R-09 的全文見 `docs/plan/roadmap.md` 3.0.2 節；R-10 於 11/12 另行裁決，結果記在下表。
 
 | 編號 | 內容 | 落實位置 |
 |---|---|---|
 | R-01 主檔狀態 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE` 新增 `status` {Active, Deleted}，`COURSE_OFFERING` 新增 `status` {Active, Cancelled} | DD 四張主檔、共通約定；BR-44、BR-49、BR-51、BR-59；SM 第 7 節；API 1.1、API-07～14、16、26、35、42、48、64～67；QC 通用要求 14、M01～M03、U01～U03、S01、X03、N02；TX W-04、W-12、W-16、W-18、W-23、W-24、W-30、AL-05、AL-10、AL-12、AL-15、AL-18、AL-19；PG P-03、P-17；DR 3 |
-| R-02 管理紀錄的冗餘 | `comment_id → remark_id` 為遞移相依，列為第二處刻意反正規化 | DR 4、5、6；DD 共通約定（刻意的反正規化） |
+| R-02 管理紀錄的冗餘 | `comment_id → remark_id` 為遞移相依，列為第二處刻意反正規化（已由 R-10 取代，不再適用） | DR 5（R-10 的分解）、DR 6 |
 | R-03 按讚與收藏的歷史 | 目前狀態存關聯式資料庫，事件存 MongoDB | NS 1、2.3、4、5、6；API-19～22；TX 1（廣播）；BR-33、BR-34；DR 3 |
 | R-04 空值 | 每個可為空欄位的理由 | DR 7 |
 | R-05 隔離等級 | 每個情境防止的併行異常；多查詢的讀取端點用 `REPEATABLE READ READ ONLY` | TX 1、2.1、3.1、第 6 節；API 1.1（讀取交易）；DR 8 |
@@ -157,6 +157,7 @@ wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01�
 | R-07 Admin 直接公開的辨識 | 以審核者的 `user_id` 等於 `submitter_id` 辨識 | DD GRADE_REPORT 註；QC X04 要求 3、6 |
 | R-08 密碼雜湊 | bcrypt | API 1.2、API-01、API-05；BR-04；DR 10 |
 | R-09 設計說明 | 新增 `design_rationale.md` | DR 全文 |
+| R-10 拆出留言的管理紀錄 | 新增 `COMMENT_MODERATION_LOG`；`MODERATION_LOG` 只記評價的動作，拿掉 `comment_id` 與 `HideComment`、`RestoreComment`；撤銷 Q-10 的兩項約束與 `COMMENT` 的 Unique；取代 R-02 與 Q-10，讓每張表都達到 BCNF 與 4NF | DD 共通約定、COMMENT、MODERATION_LOG、COMMENT_MODERATION_LOG；BR-45、BR-58；SM 第 3 節；TX 1.1、T-06、W-19、W-29；API-46；QC B04、S01；PG P-15；DR 1、2、3、4、5、6、7 |
 
 ## 6 仍待決定的事項
 

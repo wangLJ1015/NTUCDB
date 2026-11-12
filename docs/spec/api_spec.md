@@ -1,6 +1,6 @@
 # API 規格
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08）修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08、R-10）修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
 > 每個讀取端點對應一個主要查詢代號（`query_catalog.md`）；需要另一個查詢判斷 404 時，在該端點的「查詢」寫明。每個寫入端點對應一個寫入動作 W-xx（`transactions.md`）。程式中不得有這兩份文件以外的讀取（AGENTS.md H-03）。
 
 ## 1 共通約定
@@ -469,8 +469,8 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 #### API-46 `GET /api/admin/logs` 管理紀錄查詢
 
 - 身分：管
-- 請求：`admin_id`、`action`、`remark_id`、`course_code`、`from`、`to`（皆選填）、`limit`、`offset`
-- 回應：`200` 分頁，每筆：`log_id`、`action`、`reason`、`action_at`、`admin`（`{admin_id, username}`）、`remark`（`{remark_id, kind, course_code, course_name}`）、`comment_id`（留言的動作才有值，否則 `null`）
+- 請求：`target_type`（`remark`、`comment`，選填；不給時兩種都列）、`admin_id`、`action`、`remark_id`、`comment_id`、`course_code`、`from`、`to`（皆選填）、`limit`、`offset`
+- 回應：`200` 分頁，同時涵蓋評價與留言的管理紀錄（`MODERATION_LOG`、`COMMENT_MODERATION_LOG`，R-10）。每筆：`target_type`、`log_id`（只在同一種 `target_type` 內唯一）、`action`、`reason`、`action_at`、`admin`（`{admin_id, username}`）、`remark`（`{remark_id, kind, course_code, course_name}`；留言的紀錄為該留言所屬的評價）、`comment_id`（`target_type = comment` 時才有值，否則 `null`）
 - 錯誤：僅共通錯誤
 - 查詢：B04　BR：BR-45
 

@@ -1,8 +1,8 @@
 # 狀態轉移
 
-> 2026-11-11 新增，依開發藍圖 3.0 節（G-03、G-07、G-08、G-09、G-11）與 `business_rules.md`；2026-11-12 依 3.0.1 節的 P0 裁決（Q-01～Q-09）與 3.0.2 節的補充修訂（R-01）修訂。
+> 2026-11-11 新增，依開發藍圖 3.0 節（G-03、G-07、G-08、G-09、G-11）與 `business_rules.md`；2026-11-12 依 3.0.1 節的 P0 裁決（Q-01～Q-09）與 3.0.2 節的補充修訂（R-01、R-10）修訂。
 > 本檔列出的轉移以外，任何狀態變更都不允許；API 收到不允許的轉移時回 `409 state_conflict`（`api_spec.md`）。
-> 「記錄」欄是寫入 `MODERATION_LOG` 的 `action`；「—」表示不寫。狀態變更與管理紀錄必須在同一個交易完成（`transactions.md` T-06）。
+> 「記錄」欄是寫入管理紀錄的 `action`：評價寫 `MODERATION_LOG`，留言（第 3 節）寫 `COMMENT_MODERATION_LOG`（R-10）；「—」表示不寫。狀態變更與管理紀錄必須在同一個交易完成（`transactions.md` T-06）。
 > 按讚、取消按讚、收藏不是狀態轉移，不在本檔；按讚與 `REMARK.like_count` 的同步見 `transactions.md` T-01，這些動作的歷史記在 MongoDB（`nosql_spec.md` 2.3）。
 
 ## 1 站內評價（`REMARK` ＋ `INTERNAL_REVIEW`）
@@ -56,8 +56,8 @@
 | C1 | （新建） | Visible | 註冊使用者、Admin | 評價為 Published | — | |
 | C2 | Visible | Visible | 留言者本人 | | — | 更新內容與 `updated_at` |
 | C3 | Visible、Hidden | Deleted | 留言者本人 | | — | |
-| C4 | Visible | Hidden | Admin | `reason` 必填 | `HideComment`：`remark_id` 為留言所屬的評價，`comment_id` 為該留言（G-03、Q-09；一致性由 schema 約束保證，Q-10） | |
-| C5 | Hidden | Visible | Admin | `reason` 選填 | `RestoreComment`：同 C4 | 恢復被隱藏的留言（BR-58，Q-09） |
+| C4 | Visible | Hidden | Admin | `reason` 必填 | `COMMENT_MODERATION_LOG` 的 `Hide`（G-03；R-10 取代原本記在 `MODERATION_LOG` 的 `HideComment`） | |
+| C5 | Hidden | Visible | Admin | `reason` 選填 | `COMMENT_MODERATION_LOG` 的 `Restore`（Q-09；R-10） | 恢復被隱藏的留言（BR-58） |
 
 - Deleted 是終止狀態：留言者本人刪除的留言（C3）不能恢復。
 - 評價不是 Published 時，底下的留言不對外顯示，但留言本身的狀態不變。

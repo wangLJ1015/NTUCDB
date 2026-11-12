@@ -1,6 +1,6 @@
 # 查詢目錄
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07）修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10）修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
 > **本檔只寫要求，不寫 SQL 或 MongoDB 查詢本身（AGENTS.md H-01）。** P3 依本檔建立 `backend/app/sql/queries/<ID>.sql` 的空白查詢檔，檔頭的 `params`、`returns`、`requirements` 由本檔抄錄；組員只在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫。
 > 回傳欄位名稱與 `api_spec.md` 的回應欄位一致，API 只做改名與組裝（例如把 `quality_score` 組成 `scores.quality`）。
 
@@ -390,17 +390,18 @@
 | 項目 | 內容 |
 |---|---|
 | 負責人／批次／難度 | wangLJ1015／T2／簡單 |
-| 相關 BR | BR-45 |
-| 參數 | `admin_id bigint NULL`、`action text NULL`、`remark_id bigint NULL`、`course_code text NULL`、`from_time timestamptz NULL`、`to_time timestamptz NULL`、`limit int`、`offset int` |
-| 回傳欄位 | `log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`kind text`、`course_code text`、`course_name text`、`comment_id bigint NULL` |
-| 排序與分頁 | `action_at` 由新到舊、`log_id` 由大到小；`limit`、`offset` |
+| 相關 BR | BR-45、BR-58 |
+| 參數 | `target_type text NULL`、`admin_id bigint NULL`、`action text NULL`、`remark_id bigint NULL`、`comment_id bigint NULL`、`course_code text NULL`、`from_time timestamptz NULL`、`to_time timestamptz NULL`、`limit int`、`offset int` |
+| 回傳欄位 | `target_type text`、`log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`comment_id bigint NULL`、`kind text`、`course_code text`、`course_name text` |
+| 排序與分頁 | `action_at` 由新到舊，再依 `target_type`、`log_id` 由大到小；`limit`、`offset` |
 | 效能目標 | MVP p95 < 200 ms |
 
 要求：
-1. 各條件有值時同時套用；時間範圍包含 `from_time`、不包含 `to_time`。
-2. `course_code` 指該評價目前所屬班次的課程。
+1. 合併兩張管理紀錄表（11/12 補充修訂，R-10）：`MODERATION_LOG` 的每一列 `target_type = remark`、`comment_id` 為空值；`COMMENT_MODERATION_LOG` 的每一列 `target_type = comment`，`remark_id` 為該留言所屬的評價。`target_type` 有值時只列該種。兩張表的 `log_id` 各自編號，只在同一種 `target_type` 內唯一。
+2. 各條件有值時同時套用；`remark_id` 對兩種紀錄都適用（留言的紀錄以所屬評價比對），`comment_id` 有值時只會列出留言的紀錄；`action` 依字面比對，`Hide`、`Restore` 兩種紀錄都有，需要時與 `target_type` 一起用。時間範圍包含 `from_time`、不包含 `to_time`。
+3. `kind`、`course_code`、`course_name` 指該評價（留言的紀錄則為留言所屬的評價）目前所屬班次的課程。
 
-測試要點：各條件；時間邊界；整併後以新課程查得到舊紀錄。
+測試要點：兩種紀錄合併後的順序（同一時間時依 `target_type`、`log_id`）；`target_type`、`comment_id`、`action` 的篩選；兩張表 `log_id` 相同時都出現且不互相覆蓋；時間邊界；整併後以新課程查得到舊紀錄。
 
 ### B05 課程整併影響範圍預覽
 
@@ -439,7 +440,7 @@
    - 摘要已失效（`ai_summary` 為空、`ai_summary_updated_at` 不為空），且至少有一份已公開評價或 Published 成績。摘要失效由寫入交易設定，涵蓋跨課移動評價的來源課程（W-16）、整併的目標課程（W-23）與課程、班次主檔中 S01 用到的欄位改變（W-24），這些變動沒有可比對的時間（`transactions.md` 第 5 節）。
    - 下列任一個時間晚於「`ai_summary_updated_at` 減 5 分鐘」：
      - 該課曾經公開過的評價（`published_at` 不為空，不論目前狀態）的 `published_at` 或 `updated_at`。這涵蓋新公開、作者修改已公開評價而回到待審（R3）、作者撤回（R9）、AI 標籤寫入（W-28），因為這些動作都會更新 `updated_at`（`data_dictionary.md` REMARK 註）。
-     - 該課評價的管理紀錄（`comment_id` 為空者；留言不進摘要）的 `action_at`，涵蓋核准、退回、隱藏、恢復、刪除、移入本課的移動、改分數與標籤、文章下架、課程整併移入的評價。移出本課的評價與只移入成績的整併由上一項「摘要已失效」涵蓋。
+     - 該課評價在 `MODERATION_LOG` 的管理紀錄的 `action_at`（`COMMENT_MODERATION_LOG` 不算，留言不進摘要），涵蓋核准、退回、隱藏、恢復、刪除、移入本課的移動、改分數與標籤、文章下架、課程整併移入的評價。移出本課的評價與只移入成績的整併由上一項「摘要已失效」涵蓋。
      - 該課成績資料的 `reviewed_at`（涵蓋審核通過、下架 G4，以及 Admin 投稿直接公開，此時 `reviewed_at` 等於 `submitted_at`），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
    - 減 5 分鐘的緩衝是為了涵蓋在 `data_as_of` 之前開始、之後才提交的寫入交易（它們的時間早於 `data_as_of`，但上一輪讀不到）；代價是緩衝內的變動最多讓下一輪多生成一次。
 4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。符合要求 3 但已沒有任何已公開評價與 Published 成績的課程照常回傳（計數為 0、陣列為空），由 W-27 清空摘要。
