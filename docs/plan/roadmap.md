@@ -78,7 +78,7 @@ wangLJ1015 依課程簡報（DB2-02 資料模型、DB2-03 正規化、DB2-04 交
 | 項目 | 結果 |
 |---|---|
 | R-01 主檔狀態 | 改寫 G-04：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 新增 `status`，值域 {Active, Deleted}；`COURSE_OFFERING` 新增 `status`，值域 {Active, Cancelled}。主檔以狀態欄位做軟刪除（DB2-02 p22、p37）。schema 變更，已核准 |
-| R-02 管理紀錄的冗餘 | `MODERATION_LOG` 的 `comment_id → remark_id` 是遞移相依，不滿足 3NF。保留現行設計，列為第二處刻意反正規化，由複合外鍵保證一致；修正「`like_count` 是唯一冗餘」的描述 |
+| R-02 管理紀錄的冗餘 | （已由 R-10 取代）原裁決：`MODERATION_LOG` 的 `comment_id → remark_id` 是遞移相依，不滿足 3NF，保留並列為刻意反正規化 |
 | R-03 按讚與收藏的歷史 | `REMARK_LIKE`、`BOOKMARK` 維持只存目前狀態（取消時刪列）；按讚、取消按讚、收藏、取消收藏的事件另寫入 MongoDB 行為紀錄，保留歷史並可供分析 |
 | R-04 空值 | `merged_into`、成績的十個比例欄、`comment_id` 等可為空欄位維持，在設計說明中逐一寫出理由（DB2-03 p15） |
 | R-05 隔離等級 | `transactions.md` 為每個交易情境寫出防止的併行異常；會依序呼叫多個查詢的讀取 API 改用 `REPEATABLE READ READ ONLY` 交易 |
@@ -86,6 +86,8 @@ wangLJ1015 依課程簡報（DB2-02 資料模型、DB2-03 正規化、DB2-04 交
 | R-07 Admin 直接公開的辨識 | 改以「審核者的 `user_id` 等於 `submitter_id`」辨識 Admin 投稿直接公開，不再以 `reviewed_at = submitted_at` 判斷 |
 | R-08 密碼雜湊 | 定為 bcrypt |
 | R-09 設計說明 | 新增 `docs/spec/design_rationale.md`：鍵的選擇、主檔與交易檔、軟刪除政策、每張表的候選鍵與函數相依、正規式分析、刻意反正規化、空值理由、隔離等級摘要、不用 ORM 的理由、密碼雜湊 |
+| R-10 管理紀錄拆表 | 取代 R-02 與 Q-10：留言的管理紀錄拆到新表 `COMMENT_MODERATION_LOG`(log_id, comment_id, admin_id, action {Hide, Restore}, reason, action_at)；`MODERATION_LOG` 只記評價的動作，拿掉 `comment_id`、`HideComment`、`RestoreComment` 與 Q-10 的約束。共 18 張表，除 R-06 待 P4 驗證外，各表都達到 BCNF 與 4NF。schema 變更，已核准 |
+| R-11 主檔刪除的前提（Q-11） | 系所：底下沒有使用中的課程才能刪除。教師：沒有參與任何班次才能刪除。課程：沒有任何班次、沒有併入他課、也沒有他課併入才能刪除。班次：停開不設前提，停開後不能再發表評價、建立站外評價、投稿成績或移入評價。寫入時參照到非使用中的主檔回 422；修改非使用中的主檔回 409。主檔的狀態變更不寫管理紀錄 |
 
 ### 3.1 會影響階段規劃的決策
 
