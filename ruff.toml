@@ -1,0 +1,10 @@
+# 後端與 scripts/ 共用的 lint 與格式設定。
+line-length = 100
+target-version = "py312"
+extend-exclude = ["frontend"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[lint.isort]
+known-first-party = ["app", "gate"]

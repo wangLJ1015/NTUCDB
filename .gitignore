@@ -4,3 +4,35 @@
 
 # 課程簡報文字（著作權屬授課教師，不進版控）
 .course/
+
+# 機密（H-05）：只提交 .env.example
+.env
+.env.*
+!.env.example
+
+# 關卡輸出（協調者執行 scripts/gate.py 產生）
+.gate/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+frontend/test-results/
+frontend/playwright-report/
+
+# ETL 中間產物：只保留說明檔
+data/*
+!data/README.md
+
+# 編輯器與作業系統
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
