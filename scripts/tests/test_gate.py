@@ -502,6 +502,14 @@ def test_run_gate_passes_on_untouched_branch(repo: Path) -> None:
     assert result["uncommitted_changes"] is False
 
 
+def test_current_branch_prefers_github_head_ref(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert gate.current_branch(repo) == "phase/P5-api"
+    monkeypatch.setenv("GITHUB_HEAD_REF", "sql/someone/U01")
+    assert gate.current_branch(repo) == "sql/someone/U01"
+
+
 def test_run_gate_reports_each_violation(repo: Path) -> None:
     write(repo, "docs/spec/api_spec.md", "# API 規格（放寬）\n")
     write(repo, "scripts/gate.py", "# 關卡腳本（放寬）\n")
