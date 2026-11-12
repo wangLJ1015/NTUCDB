@@ -71,6 +71,22 @@ P0 實作者列出的待決定事項（`docs/spec/traceability.md` 第 4 節）�
 | P0-r3 問題 2 | 修改班次（API-56）的鎖定順序改為先課程、後班次，與全域順序一致 |
 | P0-r3 問題 3 | 修改系所名稱不讓摘要失效（已知限制：摘要中的系所名稱可能過時，直到下次重新生成）；修改班次時，只有 S01 實際用到的欄位改變才讓摘要失效 |
 
+### 3.0.2 P0 補充修訂（11/12，依課程簡報）
+
+wangLJ1015 依課程簡報（DB2-02 資料模型、DB2-03 正規化、DB2-04 交易與併行控制、DB2-05 實作）檢視凍結後的規格，裁決重開 P0 做以下修訂。下一輪檢查者要以簡報為參考資料檢查。
+
+| 項目 | 結果 |
+|---|---|
+| R-01 主檔狀態 | 改寫 G-04：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 新增 `status`，值域 {Active, Deleted}；`COURSE_OFFERING` 新增 `status`，值域 {Active, Cancelled}。主檔以狀態欄位做軟刪除（DB2-02 p22、p37）。schema 變更，已核准 |
+| R-02 管理紀錄的冗餘 | `MODERATION_LOG` 的 `comment_id → remark_id` 是遞移相依，不滿足 3NF。保留現行設計，列為第二處刻意反正規化，由複合外鍵保證一致；修正「`like_count` 是唯一冗餘」的描述 |
+| R-03 按讚與收藏的歷史 | `REMARK_LIKE`、`BOOKMARK` 維持只存目前狀態（取消時刪列）；按讚、取消按讚、收藏、取消收藏的事件另寫入 MongoDB 行為紀錄，保留歷史並可供分析 |
+| R-04 空值 | `merged_into`、成績的十個比例欄、`comment_id` 等可為空欄位維持，在設計說明中逐一寫出理由（DB2-03 p15） |
+| R-05 隔離等級 | `transactions.md` 為每個交易情境寫出防止的併行異常；會依序呼叫多個查詢的讀取 API 改用 `REPEATABLE READ READ ONLY` 交易 |
+| R-06 待確認的函數相依 | (`course_code`, `academic_year`, `term`) → `offering_course_name` 是否成立，記為待驗證，由 P4 資料剖析確認；若成立，須回報 wangLJ1015 決定處理方式 |
+| R-07 Admin 直接公開的辨識 | 改以「審核者的 `user_id` 等於 `submitter_id`」辨識 Admin 投稿直接公開，不再以 `reviewed_at = submitted_at` 判斷 |
+| R-08 密碼雜湊 | 定為 bcrypt |
+| R-09 設計說明 | 新增 `docs/spec/design_rationale.md`：鍵的選擇、主檔與交易檔、軟刪除政策、每張表的候選鍵與函數相依、正規式分析、刻意反正規化、空值理由、隔離等級摘要、不用 ORM 的理由、密碼雜湊 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -273,6 +289,7 @@ P0 實作者列出的待決定事項（`docs/spec/traceability.md` 第 4 節）�
 
 - 停開的課程只要曾經開過，就會有課程頁，標示「近期未開課」，舊評價與成績照常顯示。
 - 先確認學校課程網能否查詢舊學期；查不到時停下來回報，不改用其他做法。
+- 資料剖析時確認 (`course_code`, `academic_year`, `term`) → `offering_course_name` 是否成立（R-06），結果寫進資料來源說明；成立時停下來回報。
 - 其餘資料：PTT 文章與 Dcard 文章 → `EXTERNAL_ARTICLE`；Gemini 抽取分數與標籤 → `EXTERNAL_REVIEW`；成績資料；合成使用者、評價、留言、收藏、按讚（用 `COPY`，分布要合理，例如冪律）。全文只在處理時使用，不落地。
 - 需要注意：爬蟲需遵守各網站規範與速率限制，Dcard 可能阻擋自動抓取；抓不到時改用可取得的公開資料或合成資料，並在報告說明來源。
 - 關卡：ETL 可重跑且不產生重複；每個回填的歷史班次都至少被一份評價或成績引用；三種對應情況的筆數與比例寫入資料來源說明；各表筆數達標；約束全部成立；儲存量在 D-07 預算內；輸出 `docs/report/data_provenance.md`（來源與各表筆數）。
