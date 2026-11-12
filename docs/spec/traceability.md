@@ -1,6 +1,6 @@
 # 追溯表
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01～R-11）修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01～R-13）修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
 > 簡寫：DD＝`data_dictionary.md`、API＝`api_spec.md`、QC＝`query_catalog.md`、SM＝`state_machines.md`、TX＝`transactions.md`、NS＝`nosql_spec.md`、PG＝`pages.md`、DR＝`design_rationale.md`。
 
 ## 1 業務規則
@@ -145,7 +145,7 @@ P0 實作者列出的 Q-01～Q-10、第一輪檢查的建議 5、10 與第三輪
 
 ## 5 P0 補充修訂（11/12）
 
-wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01～R-11，全文見 `docs/plan/roadmap.md` 3.0.2 節。R-10 取代 R-02 與 Q-10；R-11 是 Q-11 的裁決。
+wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01～R-13，全文見 `docs/plan/roadmap.md` 3.0.2 節。R-10 取代 R-02 與 Q-10；R-11 是 Q-11 的裁決。
 
 | 編號 | 內容 | 落實位置 |
 |---|---|---|
@@ -160,6 +160,8 @@ wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01�
 | R-09 設計說明 | 新增 `design_rationale.md` | DR 全文 |
 | R-10 拆出留言的管理紀錄 | 新增 `COMMENT_MODERATION_LOG`；`MODERATION_LOG` 只記評價的動作，拿掉 `comment_id` 與 `HideComment`、`RestoreComment`；撤銷 Q-10 的兩項約束與 `COMMENT` 的 Unique；取代 R-02 與 Q-10，讓每張表都達到 BCNF 與 4NF | DD 共通約定、COMMENT、MODERATION_LOG、COMMENT_MODERATION_LOG；BR-45、BR-58；SM 第 3 節；TX 1.1、T-06、W-19、W-29；API-46；QC B04、S01；PG P-15；DR 1、2、3、4、5、6、7 |
 | R-11 主檔刪除的前提（Q-11） | 系所底下沒有 Active 的課程、教師沒有參與任何班次、課程沒有任何班次且沒有併入關係，才能刪除；班次停開不設前提，但停開後不能再發表評價、建立站外評價、投稿成績或移入評價；參照非 Active 主檔的寫入回 422，修改非 Active 的主檔回 409；主檔的狀態變更不寫管理紀錄 | BR-49、BR-59；SM 第 7 節；API 1.1、7.6 節、API-64～67；TX W-24、W-30、AL-18、AL-19 |
+| R-12 整併目標已刪除 | 來源課程非 Active 回 409，目標課程非 Active 回 422 | API-48；TX W-23 |
+| R-13 成績不得審核自己的投稿 | Admin 核准或退回自己投稿的成績回 403 `self_review`，含投稿後才被設為 Admin 的情況 | BR-38；SM G2、G3；API 1.3、API-44、45；TX W-22、AL-07；QC B03、X04；DD GRADE_REPORT 註；PG P-14 |
 
 ## 6 仍待決定的事項
 

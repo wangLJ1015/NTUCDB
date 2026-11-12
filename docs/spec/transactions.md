@@ -1,6 +1,6 @@
 # 交易與併行控制
 
-> 2026-11-11 新增，依開發藍圖 P5 的 T-01～T-07、D-02、`AGENTS.md` 的資料庫約定、`state_machines.md`；2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-10）修訂。
+> 2026-11-11 新增，依開發藍圖 P5 的 T-01～T-07、D-02、`AGENTS.md` 的資料庫約定、`state_machines.md`；2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-10～R-13）修訂。
 > 第 2 節是併行情境與它們防止的併行異常；第 3 節是每個寫入動作 W-xx 的步驟與防止的異常；第 4 節是寫入交易內由 agent 撰寫的鎖定與狀態檢查，也就是關卡腳本的允許清單（D-02、H-03）；第 5 節是 AI 摘要失效；第 6 節是讀取端點的交易。
 > 併行異常的名稱與定義依課程簡報 DB2-04 p21–26（dirty read、unrepeatable read、lost update、phantom，含 incorrect summary），隔離等級與異常的對應依 DB2-04 p53–55，鎖的用法依 DB2-04 p64、p67–68、p74。
 > 本檔描述做法，不寫出 SQL。寫入 SQL 由 agent 在 P5 撰寫；本檔以外的讀取一律屬於組員的查詢（`query_catalog.md`）。
@@ -85,15 +85,15 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-19 | 隱藏留言（API-38） | 鎖列檢查 → `status` 改為 Hidden → 在 `COMMENT_MODERATION_LOG` 新增一筆 `Hide`（`comment_id` 為該留言，R-10）（T-06） | AL-04；Visible | 404、409 |
 | W-20 | 手動收錄文章（API-40） | 標準化網址 → 新增 `EXTERNAL_ARTICLE`（Active、`crawled_at = now()`） | 無；依 Unique 判斷重複 | 409 `duplicate`、422 |
 | W-21 | 變更文章狀態（API-41） | 鎖文章檢查轉移 → 更新 `status` → 改為 Removed 時：鎖住該文章所有 Published 的站外評價（AL-11），改為 Hidden，每份新增一筆 `Hide` 紀錄 | AL-09（`FOR UPDATE`）、AL-11 | 404、409 |
-| W-22 | 核准、退回、下架成績（API-44、45） | 鎖該成績所屬的班次（AL-05）→ 鎖成績列檢查（AL-07）→ 條件式更新 `status`、`reviewer_id`、`reviewed_at` | AL-05、AL-07；轉移合法（T-02）。Admin 的投稿不會是 Pending，因此不需檢查是否審核自己（Q-04） | 404、409 |
-| W-23 | 課程整併（API-48） | 取 advisory lock → 鎖兩門課並檢查兩者都是 Active（AL-12）→ 鎖來源課程所有班次（AL-13）→ 為這些班次上的每份評價新增 `Move` 紀錄（AL-14）→ 班次的 `course_code` 改為目標課程 → 來源課程的 `merged_into` 設為目標（G-12 trigger 檢查成環）→ 讓目標課程的 AI 摘要失效（第 5 節，涵蓋只移入成績的情況）（T-05、T-06） | AL-12、AL-13、AL-14 | 404、409 `state_conflict`、409 `merge_cycle`、422 |
+| W-22 | 核准、退回、下架成績（API-44、45） | 鎖該成績所屬的班次（AL-05）→ 鎖成績列檢查（AL-07）→ 條件式更新 `status`、`reviewer_id`、`reviewed_at` | AL-05、AL-07；轉移合法（T-02）；核准或退回 Pending 時，投稿者不是目前的使用者（R-13，涵蓋投稿後才被設為 Admin 的情況；下架不受限） | 403 `self_review`、404、409 |
+| W-23 | 課程整併（API-48） | 取 advisory lock → 鎖兩門課並檢查狀態（AL-12）：來源課程不是 Active 回 409，目標課程不是 Active 回 422（R-12）→ 鎖來源課程所有班次（AL-13）→ 為這些班次上的每份評價新增 `Move` 紀錄（AL-14）→ 班次的 `course_code` 改為目標課程 → 來源課程的 `merged_into` 設為目標（G-12 trigger 檢查成環）→ 讓目標課程的 AI 摘要失效（第 5 節，涵蓋只移入成績的情況）（T-05、T-06） | AL-12、AL-13、AL-14 | 404、409 `state_conflict`、409 `merge_cycle`、422（含目標課程已刪除，R-12） |
 | W-24 | 主檔新增與修改（API-49～56） | 新增或更新單一主檔列。參照的系所、課程、教師先以 AL-18 鎖住並確認為 Active（BR-59）；修改時要求目標列為 Active（條件式 `UPDATE`，0 列時以 AL-19 區分 404 與 409）。新增班次時，同一交易新增至少一列 `OFFERING_INSTRUCTOR`。修改課程（API-54）：以單一 `UPDATE` 完成，只有課名、學分或系所的值實際改變時才同時讓摘要失效（第 5 節）。修改班次（API-56）：依全域順序先鎖課程、再鎖班次（AL-15）→ 更新班次 → `instructor_ids` 有給時刪除該班次全部 `OFFERING_INSTRUCTOR` 再新增 → 只有 `academic_year` 或 `term` 實際改變時，才讓該課程的摘要失效 | AL-18；AL-19（修改失敗時）；AL-15（只在 API-56） | 404、409、422 |
 | W-25 | 停權與恢復帳號（API-57） | 鎖對象帳號檢查 → 更新 `account_status` | AL-16；不是自己、不是 `system`、不是 Deleted | 404、409、422 |
 | W-26 | 設為 Admin（API-58） | 鎖對象帳號檢查 → 新增 `ADMIN` | AL-16；Active、不是 `system`；已是 Admin 由 Unique 判斷 | 404、409、422 |
 | W-27 | 寫入 AI 摘要（背景工作、API-59） | 交易外：S01 取得資料、`data_as_of` 與 `summary_version` → 課程已沒有公開評價與成績時不呼叫 Gemini，摘要為空值；否則呼叫 Gemini。交易內：條件式更新 `ai_summary`、`ai_summary_updated_at = data_as_of`，條件是 `ai_summary_updated_at` 仍等於 `summary_version`（T-07） | 無 | 0 列時丟棄結果 |
 | W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文與 `updated_at`（讀取當下的版本）→ 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與 U05 讀到的相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
 | W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 在 `COMMENT_MODERATION_LOG` 新增一筆 `Restore`（R-10）（T-06） | AL-04；Hidden | 404、409 |
-| W-30 | 主檔狀態變更（API-64～67） | 鎖目標主檔列並檢查轉移與前提（AL-19，`state_machines.md` 第 7 節）→ 更新 `status`。恢復時另以 AL-18 確認其參照的系所或課程為 Active | AL-19、AL-18（恢復時） | 404、409 |
+| W-30 | 主檔狀態變更（API-64～67） | 刪除或停開：鎖目標主檔列並檢查轉移與前提（AL-19，`state_machines.md` 第 7 節）→ 更新 `status`。恢復：依第 1 節的順序，先以 AL-18 由目標列找到並鎖住上層的系所（恢復教師、課程）或課程（恢復班次），確認為 Active，再以 AL-19 鎖目標列；兩次讀到的上層不同時整筆重試 → 更新 `status` | AL-18（恢復時）、AL-19 | 404、409 |
 
 - 主檔沒有版本欄位，兩位 Admin 同時修改同一列主檔時以後寫入者為準；這是已知取捨，主檔修改頻率很低。
 - W-06、W-28 會更新 `updated_at`，讓 AI 摘要批次偵測到變動（S01 要求 3）。代價是作者若在標籤寫入前開啟編輯頁，送出時會得到 409 `stale_version`，重新整理即可；標籤通常在核准後數秒內寫入。
@@ -129,9 +129,9 @@ T-01～T-07 已在 2.1 節說明；其餘寫入動作依同樣的方式分析如
 | AL-02 | W-05、W-06、W-14～W-17、W-28 | 一份評價：`status`、`updated_at`、`offering_id`、所屬 `course_code`、子類別（站內或站外）、站內的 `author_id`、站外的 `article_id` | `FOR UPDATE`（只鎖 `remark` 列） |
 | AL-03 | W-07、W-08、W-09 | 一份評價的 `status` 與所屬 `course_code`（用於 SSE 事件） | 不鎖。與隱藏同時發生時，最多多一個讚或一則留言，不影響一致性 |
 | AL-04 | W-10、W-11、W-19、W-29 | 一則留言：`user_id`、`status`、`remark_id` | `FOR UPDATE` |
-| AL-05 | W-12、W-22 | 一個班次列（W-22 由成績代號找到其班次），確認存在並讀取 `status`（W-12 要求 Active） | `FOR NO KEY UPDATE`（不擋評價的外鍵檢查） |
+| AL-05 | W-12、W-22 | 一個班次列（W-22 由成績代號找到其班次），確認存在並讀取 `status`（W-12 要求 Active） | `FOR NO KEY UPDATE`：不擋評價寫入時的外鍵檢查（`KEY SHARE`），但與 W-04、W-18 對班次的 `FOR SHARE`（AL-18）互斥，所以同一班次的投稿成績與發表評價、建立站外評價會依序執行；兩者持鎖時間都很短，可接受 |
 | AL-06 | W-12 | 該班次是否已有 `status = Published` 的成績資料（只回答有或沒有） | 不另外鎖；由 AL-05 保證依序 |
-| AL-07 | W-22 | 一份成績資料：`status`、`offering_id` | `FOR UPDATE` |
+| AL-07 | W-22 | 一份成績資料：`status`、`offering_id`、`submitter_id`（R-13） | `FOR UPDATE` |
 | AL-08 | W-15（恢復） | 該評價最近一筆 `action` 屬於狀態變更（`Create`、`Approve`、`Reject`、`Hide`、`Restore`、`Delete`）的管理紀錄的 `action` | 不鎖；評價列已由 AL-02 鎖住 |
 | AL-09 | W-15（恢復站外）、W-16（站外）、W-18、W-21 | 一篇文章的 `status`；W-15、W-16 由評價代號找到其文章 | W-15 用 `FOR SHARE`；W-16、W-18、W-21 用 `FOR UPDATE` |
 | AL-10 | W-16 | 目標班次列：確認存在、`status` 為 Active、所屬 `course_code`（判斷是否跨課移動） | `FOR SHARE`（與停開互斥） |
@@ -142,7 +142,7 @@ T-01～T-07 已在 2.1 節說明；其餘寫入動作依同樣的方式分析如
 | AL-15 | W-24（API-56） | 先由班次代號找到其課程並鎖住課程列，再鎖班次列並讀取 `course_code`、`status`、`academic_year`、`term`（要求班次與課程為 Active，並判斷是否要讓摘要失效）。兩次讀到的課程不同（期間發生整併）時整筆重試 | 課程列 `FOR NO KEY UPDATE`，班次列 `FOR UPDATE`；順序符合第 1 節 |
 | AL-16 | W-25、W-26 | 依 `username` 找到的帳號：`user_id`、`account_status`、是否已有 `ADMIN` 列 | `FOR UPDATE`（只鎖 `app_user` 列） |
 | AL-17 | API-62 健康檢查 | 不讀任何表的連線測試語句 | 無。這是允許清單中唯一不在寫入交易內的例外（11/12 裁決，檢查 5） |
-| AL-18 | W-04、W-18、W-24、W-30（恢復時） | 被參照的主檔列的 `status`：班次（W-04、W-18）；系所、課程、教師（W-24 新增或修改時參照的列；W-30 恢復時的上層系所或課程） | `FOR SHARE`，依第 1 節的順序；與 W-30 的 `FOR UPDATE` 互斥（R-01） |
+| AL-18 | W-04、W-18、W-24、W-30（恢復時） | 被參照的主檔列的 `status`：班次（W-04、W-18）；系所、課程、教師（W-24 新增或修改時參照的列；W-30 恢復時的上層系所或課程，由目標列的外鍵找到，在鎖目標列之前取得） | `FOR SHARE`，依第 1 節的順序（上層先於下層）；與 W-30 的 `FOR UPDATE` 互斥（R-01） |
 | AL-19 | W-24（修改失敗時）、W-30 | 目標主檔列的 `status`；W-30 另檢查刪除前提：系所有沒有 Active 的課程；教師有沒有參與任何班次；課程有沒有任何班次、`merged_into`、有沒有其他課程併入（`state_machines.md` 第 7 節） | 目標列 `FOR UPDATE`；前提檢查只回答有或沒有，不另外鎖 |
 
 ### 4.1 H-03 的適用範圍（11/12 裁決，Q-08）
@@ -165,7 +165,7 @@ T-01～T-07 已在 2.1 節說明；其餘寫入動作依同樣的方式分析如
 | W-23 課程整併 | 目標課程 |
 | W-24 主檔修改 | API-54 實際改變課名、學分或系所的課程；API-56 實際改變 `academic_year` 或 `term` 的班次所屬的課程（S01 只用到班次的這兩個欄位，P0-r3 問題 3） |
 
-- 鎖定：W-23 的課程列已由 AL-12 鎖住；W-24 的 API-54 直接更新課程列，API-56 依 AL-15 先鎖課程再鎖班次，都符合第 1 節的順序。只有 W-16 在鎖住班次與評價之後才更新課程列，與第 1 節相反；和 W-23 同時處理同一門課時可能死結，依第 1 節重試。
+- 鎖定：W-23 的課程列已由 AL-12 鎖住；W-24 的 API-54 直接更新課程列，API-56 依 AL-15 先鎖課程再鎖班次，都符合第 1 節的順序；W-30 恢復主檔時也先鎖上層列（AL-18）再鎖目標列。只有 W-16 在鎖住班次與評價之後才更新課程列，與第 1 節相反；和 W-23 同時處理同一門課時可能死結，依第 1 節重試。
 - 不失效的情況：
   - 修改系所名稱（API-50）：已知限制（11/12 裁決，P0-r3 問題 3），摘要中的系所名稱可能過時，直到該課下次因其他原因重新生成，或 Admin 以 API-59 重新生成。
   - 修改教師（API-52）與班次的其他欄位：S01 不使用。

@@ -1,6 +1,6 @@
 # API 規格
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08、R-10）修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08、R-10～R-13）修訂。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
 > 每個讀取端點對應一個主要查詢代號（`query_catalog.md`）；需要另一個查詢判斷 404 時，在該端點的「查詢」寫明。每個寫入端點對應一個寫入動作 W-xx（`transactions.md`）。程式中不得有這兩份文件以外的讀取（AGENTS.md H-03）。
 
 ## 1 共通約定
@@ -14,7 +14,7 @@
 | 時間 | ISO 8601 含時區，例如 `2026-11-11T14:03:00+08:00` |
 | 分數 | 四項分數為整數 1–5；平均類數值四捨五入到小數第二位，沒有評價時為 `null` |
 | 學期 | `academic_year`（整數，如 115）與 `term`（1 上、2 下、3 暑）分開傳 |
-| 近期開課 | `is_recently_offered`（BR-51）：課程在設定檔指定的目前學期（`CURRENT_ACADEMIC_YEAR`、`CURRENT_TERM`，即 P4 完整匯入的最新一學期）有班次時為 `true`，否則為 `false`，前端顯示「近期未開課」。只用目前學期判斷，是因為依 D-06 只有最新一學期完整匯入，較早的學期只回填被引用的班次，無法判斷當時是否有開課 |
+| 近期開課 | `is_recently_offered`（BR-51）：課程在設定檔指定的目前學期（`CURRENT_ACADEMIC_YEAR`、`CURRENT_TERM`，即 P4 完整匯入的最新一學期）有 Active 的班次時為 `true`，否則為 `false`，前端顯示「近期未開課」。只用目前學期判斷，是因為依 D-06 只有最新一學期完整匯入，較早的學期只回填被引用的班次，無法判斷當時是否有開課 |
 | 分頁 | 列表端點用 `limit`（預設 20，範圍 1–100）與 `offset`（預設 0）。回應為 `{"items": [...], "limit": n, "offset": n, "has_more": bool}`；API 以 `limit + 1` 呼叫查詢來判斷 `has_more` |
 | 讀取交易 | 一個讀取端點依序呼叫多個查詢時（例如 API-12～14 先以 U02 判斷 404 再呼叫主要查詢），這些查詢在同一個 `REPEATABLE READ READ ONLY` 交易中執行，讓一次回應看到同一個快照；只呼叫一個查詢的端點用預設的 `READ COMMITTED`。A02 的身分檢查在資料查詢之前單獨執行，不在這個交易內。清單與理由見 `transactions.md` 第 6 節（R-05） |
 | 主檔狀態 | 已刪除的系所、教師、課程與已停開的班次如何顯示見 BR-59。公開端點不回傳已刪除的主檔：課程已刪除時，API-11～14 對訪客與一般使用者回 404，Admin 仍可讀取（回應的 `status` 為 `Deleted`）以便恢復。參照到非 Active 主檔的寫入（例如在已停開的班次發表評價）回 422，`details.field` 指出該欄位（R-01） |
@@ -53,7 +53,7 @@
 | 401 | `invalid_credentials` | 登入失敗（帳號不存在、密碼錯誤、`system` 帳號，訊息一律相同） |
 | 403 | `account_suspended` | 帳號被停權 |
 | 403 | `forbidden` | 不是 Admin 卻呼叫管理端點；不是本人卻修改他人資料；`Origin` 不在清單內 |
-| 403 | `self_review` | Admin 核准或退回自己的站內評價（BR-22）。成績沒有這個錯誤：Admin 的投稿直接公開，不會進入待審（Q-04） |
+| 403 | `self_review` | Admin 核准或退回自己的站內評價（BR-22），或核准、退回自己投稿的成績（R-13；包括投稿時還不是 Admin、之後才被設為 Admin 的情況） |
 | 404 | `not_found` | 資源不存在，或該身分看不到（例如訪客讀取未公開的評價），不透露資源是否存在 |
 | 409 | `state_conflict` | 目前狀態不允許這個操作（`state_machines.md` 沒有這條轉移），包括兩位 Admin 同時審核時輸的一方（T-02） |
 | 409 | `stale_version` | 請求帶的 `expected_updated_at` 與目前值不同（T-04） |
@@ -461,7 +461,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：無（`reject` 可帶 `reason`，只用於前端提示，不寫入資料庫）
 - 回應：`200` `{report_id, status, reviewed_at}`
-- 錯誤：404；409 `state_conflict`（核准時不是 Pending；退回時不是 Pending 或 Published；另一位 Admin 已先處理）
+- 錯誤：403 `self_review`（核准或退回 Pending 的成績時，投稿者是自己，R-13；下架已公開的成績不受限）；404；409 `state_conflict`（核准時不是 Pending；退回時不是 Pending 或 Published；另一位 Admin 已先處理）
 - 寫入：W-22（G2～G4）　BR：BR-38、BR-45
 
 ### 7.4 管理紀錄
@@ -489,7 +489,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：`into`、`reason`（必填）
 - 回應：`200` `{from, into, moved_offering_count, logged_remark_count}`
-- 錯誤：404；409 `state_conflict`（來源課程已併入他課，或任一課程已刪除）；409 `merge_cycle`；422（兩者相同）
+- 錯誤：404；409 `state_conflict`（來源課程已併入他課，或來源課程已刪除，R-12）；409 `merge_cycle`；422（兩者相同，或目標課程已刪除：參照到非使用中的主檔，R-12）
 - 寫入：W-23（T-05、T-06）　BR：BR-43、BR-45、BR-50
 
 ### 7.6 主檔維護
@@ -565,7 +565,9 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 | `comment.changed` | `{remark_id, comment_id}` | W-09～W-11、W-19、W-29 |
 | `grade.changed` | `{course_code, offering_id}` | W-12、W-22 |
 | `article.changed` | `{article_id}` | W-20、W-21 |
-| `course.changed` | `{course_code}` | W-16（跨課移動時的來源課程）、W-23、W-24、W-27、W-30 |
+| `course.changed` | `{course_code}` | W-16（跨課移動時的來源課程）、W-23、W-24（API-53～56）、W-27、W-30（API-66、67） |
+| `department.changed` | `{dept_code}` | W-24（API-49、50）、W-30（API-64）；前端讓 M01（API-07）的列表重新讀取 |
+| `instructor.changed` | `{instructor_id}` | W-24（API-51、52）、W-30（API-65）；前端讓 M02（API-08）的搜尋結果重新讀取 |
 | `queue.changed` | `{queue: "remarks" \| "grades"}` | 會改變後臺佇列內容的寫入：W-04～W-06、W-14～W-18、W-21、W-23、W-28（`remarks`）；W-12、W-22（`grades`） |
 
 - 錯誤：僅共通錯誤
@@ -577,7 +579,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 |---|---|---|---|---|
 | 站內評價標籤抽取 | W-14 核准提交後排入 | U05（Admin 身分讀取內文） | W-28：覆寫 `REMARK_TAG` | 失敗不影響核准；記錄錯誤，下次批次重試 |
 | AI 摘要批次 | 每小時一次，或 API-59 | S01（只取需要更新的課程） | W-27（T-07） | 單門課失敗不影響其他課；Gemini 配額用盡時停止本輪 |
-| 爬蟲與匯入 | P4 腳本，手動執行 | 可直接讀取資料庫，但不得重做查詢清單的功能（Q-08，`transactions.md` 4.1） | 文章、單課站外評價（E1）、成績匯入（`system`） | 可重跑且不產生重複（藍圖 P4） |
+| 爬蟲與匯入 | P4 腳本，手動執行 | 可直接讀取資料庫，但不得重做查詢清單的功能（Q-08，`transactions.md` 4.1） | 文章、單課站外評價（E1）、成績匯入（`system`）；只在 Active 的班次上建立評價與成績，重跑時也要檢查（Admin 可能已停開班次，BR-59） | 可重跑且不產生重複（藍圖 P4） |
 
 ## 10 健康檢查
 

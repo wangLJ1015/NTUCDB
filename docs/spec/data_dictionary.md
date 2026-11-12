@@ -374,6 +374,6 @@
 > 註 \*\*（11/12 新增，Q-05）：有填的比例加總不得超過 102（BR-37），空白比例當作 0。以表層級的 `CHECK` 實作，API 與匯入程式也先驗證。
 > 註（11/11，G-09；11/12，Q-04）：
 > - 「第一份」指送出時該班次沒有 `status = Published` 的成績資料；這份直接存為 `Published`，`reviewer_id`、`reviewed_at` 為空。其餘存為 `Pending`，由 Admin 審核後填入 `reviewer_id`、`reviewed_at`（BR-38、`transactions.md` T-03）。
-> - Admin 投稿的成績不論是否為第一份都直接存為 `Published`，`reviewer_id` 填該 Admin 自己的 `admin_id`，`reviewed_at` 等於 `submitted_at`（Q-04）。辨識「Admin 投稿直接公開」的條件是：`reviewer_id` 對應的 `ADMIN.user_id` 等於 `submitter_id`（11/12 補充修訂，R-07），不以 `reviewed_at = submitted_at` 判斷。X04 據此排除。
+> - Admin 投稿的成績不論是否為第一份都直接存為 `Published`，`reviewer_id` 填該 Admin 自己的 `admin_id`，`reviewed_at` 等於 `submitted_at`（Q-04）。辨識「Admin 投稿直接公開」的條件是：`reviewer_id` 對應的 `ADMIN.user_id` 等於 `submitter_id`（11/12 補充修訂，R-07），不以 `reviewed_at = submitted_at` 判斷。X04 據此排除。核准與退回的審核者一定不是投稿者（R-13），所以這個條件只會命中直接公開的 Admin 投稿，以及 Admin 下架自己投稿的情況（X04 的已知限制）。
 > - Admin 把已公開的成績改為 `Rejected` 時，也填入 `reviewer_id`、`reviewed_at`（覆寫原值）。
 > - 「最新一份」指該班次 `Published` 的成績資料中 `submitted_at` 最晚者，相同時取 `report_id` 較大者（BR-39）。

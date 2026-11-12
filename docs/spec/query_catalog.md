@@ -1,6 +1,6 @@
 # 查詢目錄
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10）修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10、R-13）修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
 > **本檔只寫要求，不寫 SQL 或 MongoDB 查詢本身（AGENTS.md H-01）。** P3 依本檔建立 `backend/app/sql/queries/<ID>.sql` 的空白查詢檔，檔頭的 `params`、`returns`、`requirements` 由本檔抄錄；組員只在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫。
 > 回傳欄位名稱與 `api_spec.md` 的回應欄位一致，API 只做改名與組裝（例如把 `quality_score` 組成 `scores.quality`）。
 
@@ -49,7 +49,7 @@
 | B01 | wangLJ1015 | T2 | 中等 | 待審評價佇列 | API-29 |
 | B02 | SuperYoruko | T2 | 中等 | 站外文章管理與待處理清單 | API-39 |
 | B03 | wangLJ1015 | T2 | 中等 | 待審成績與現有資料比對 | API-43 |
-| B04 | wangLJ1015 | T2 | 簡單 | 管理紀錄查詢 | API-46 |
+| B04 | wangLJ1015 | T2 | 中等 | 管理紀錄查詢 | API-46 |
 | B05 | wangLJ1015 | T2 | 中等 | 課程整併影響範圍預覽 | API-47 |
 | S01 | SuperYoruko | T2 | 中等 | 產生 AI 摘要所需的課程資料 | API-59、AI 摘要批次 |
 | X01 | MC-Chiang-777 | T3 | 困難 | 評價甜度與實際高分比例的落差 | API-60 |
@@ -381,7 +381,7 @@
 2. `current_*`：同一班次中，排除這份本身之後，依 BR-39 定義的最新一份 Published 成績；沒有時全部為空值。
 3. `max_abs_diff`：十個等第中，這份與 `current` 比例差距絕對值的最大值，空白比例當作 0；沒有 `current` 時為空值。
 4. `published_count`：同一班次中，排除這份本身之後的 Published 成績數。
-5. `is_system_submitter`：投稿者是 `system`（BR-47）。`is_own`：投稿者是 `viewer_user_id`（只供顯示；Admin 的投稿直接公開，不會出現在 Pending 中，Q-04）。
+5. `is_system_submitter`：投稿者是 `system`（BR-47）。`is_own`：投稿者是 `viewer_user_id`。Admin 自己投稿時直接公開，但投稿後才被設為 Admin 的使用者，其投稿可能仍在 Pending；前端據 `is_own` 停用核准與退回（R-13）。
 
 測試要點：沒有現有成績；有多份 Published 時取最新一份；空白比例當 0；查 Published 時排除自己。
 
@@ -389,7 +389,7 @@
 
 | 項目 | 內容 |
 |---|---|
-| 負責人／批次／難度 | wangLJ1015／T2／簡單 |
+| 負責人／批次／難度 | wangLJ1015／T2／中等（R-10 之後要合併兩張紀錄表） |
 | 相關 BR | BR-45、BR-58 |
 | 參數 | `target_type text NULL`、`admin_id bigint NULL`、`action text NULL`、`remark_id bigint NULL`、`comment_id bigint NULL`、`course_code text NULL`、`from_time timestamptz NULL`、`to_time timestamptz NULL`、`limit int`、`offset int` |
 | 回傳欄位 | `target_type text`、`log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`comment_id bigint NULL`、`kind text`、`course_code text`、`course_name text` |
@@ -525,7 +525,7 @@
 要求：
 1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
 2. 站內評價（`item_type = remark`）：每份評價的第一筆 `Approve` 或 `Reject` 紀錄算一次審核，落在 `action_at` 所在的區間；時效 = 該紀錄的 `action_at` − 評價的 `created_at`。作者修改後的再次審核不計入（已知限制，報告中說明）。
-3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及審核者的 `user_id`（經 `ADMIN` 對應）等於 `submitter_id` 的 Admin 投稿（Q-04；辨識方式依 11/12 補充修訂 R-07，不以 `reviewed_at = submitted_at` 判斷）。已知限制：下架（G4）會覆寫 `reviewer_id`、`reviewed_at`，所以被其他 Admin 下架的成績一律算成一次審核，原本直接公開的也無法再辨識；Admin 下架自己投稿的成績時，仍會被辨識為直接公開。
+3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及審核者的 `user_id`（經 `ADMIN` 對應）等於 `submitter_id` 的 Admin 投稿（Q-04；辨識方式依 11/12 補充修訂 R-07，不以 `reviewed_at = submitted_at` 判斷）。R-13 禁止 Admin 核准或退回自己的投稿，所以審核（G2、G3）的審核者一定不是投稿者，這個條件不會誤把真正的審核排除。已知限制：下架（G4）會覆寫 `reviewer_id`、`reviewed_at`，所以被其他 Admin 下架的成績一律算成一次審核，原本直接公開的也無法再辨識；Admin 下架自己投稿的成績時，仍會被辨識為直接公開。
 4. `approved_count`：評價為 `Approve`、成績為審核後 Published。`approve_rate` = `approved_count ÷ decided_count`，四捨五入到小數第四位，沒有審核時為空值。
 5. `median_latency_hours`、`p90_latency_hours`：區間內時效的中位數與第 90 百分位（連續內插），以小時表示，四捨五入到小數第二位。
 6. `backlog_at_end`：區間結束時仍待審的數量。評價：`created_at` 早於區間結束，且第一筆審核紀錄晚於區間結束或不存在（不存在時排除目前為 Deleted 的）。成績：`submitted_at` 早於區間結束、不是直接公開的（定義同要求 3），且 `reviewed_at` 晚於區間結束或為空值。已知限制：同要求 3，原本直接公開、後來被下架的成績，會在「送出到下架」期間被算成待審（實際上當時是公開的）；schema 沒有記錄下架前的狀態，報告中說明。

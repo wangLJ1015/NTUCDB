@@ -35,6 +35,8 @@
 
 評價、留言、成績與簡報描述的交易檔有一點不同：它們有審核流程，狀態會改變（`state_machines.md`），所以會被更新，但從不刪除。
 
+**原地覆寫的取捨。** 簡報建議交易檔不修改、要沖銷時新增紀錄（DB2-02 p30、p37）。本專案有幾處刻意原地覆寫內容：作者修改評價（BR-23，不保留舊版）、Admin 改站外評價的分數與標籤（E7、E8）、AI 標籤寫入（W-28）、成績下架覆寫 `reviewer_id` 與 `reviewed_at`（G4），以及只存最新一份的 AI 摘要（BR-41）。保留歷史需要每一種各多一張版本表或紀錄表，對 MVP 的成本過高；評價的覆寫至少在 `MODERATION_LOG` 留下動作、時間與原因，但不留舊值。G4 的代價是 X04 的兩個已知限制（`query_catalog.md` X04 要求 3、6）；成績審核本來就不寫管理紀錄（G-03），所以沒有另外記錄下架前的審核資訊。
+
 ## 3 軟刪除政策
 
 簡報建議實務上很少硬刪除：主檔加狀態欄位，交易檔原則上不刪除也不需要刪除用的狀態，需要沖銷時新增另一筆紀錄（DB2-02 p36–37）。本專案的做法：
@@ -43,6 +45,7 @@
 |---|---|---|
 | 主檔 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}；`COURSE_OFFERING` 為 {Active, Cancelled}（R-01） | 依簡報為主檔加狀態欄位；班次的狀態不只是刪除，而是業務上的「停開」（簡報提到狀態可以不只「已刪除」）。刪除有前提，避免歷史資料指向不顯示的主檔（`state_machines.md` 第 7 節） |
 | 帳號 | `account_status` 為 {Active, Suspended, Deleted} | 使用者刪除帳號後，評價與留言仍要保留（課程說明的註腳正是這個例子） |
+| 業務經營者（`ADMIN`） | 沒有狀態欄位，也不刪除 | 本期不提供解除 Admin（BR-46），需要時把該帳號停權，由 `account_status` 處理；`ADMIN` 被管理紀錄與成績以 Restrict 參照，本來就不能刪除（`data_dictionary.md` ADMIN 註） |
 | 評價、留言、成績、站外文章 | 各自的 `status` | 這些狀態是業務流程（待審、公開、隱藏、退回、下架），刪除只是其中一個狀態 |
 | 管理紀錄（`MODERATION_LOG`、`COMMENT_MODERATION_LOG`） | 只新增，不修改也不刪除 | 稽核紀錄；恢復也是新增一筆 `Restore`，符合簡報「以新紀錄沖銷」的做法 |
 | 收藏、按讚 | 取消時刪除該列（R-03） | 見下方說明 |
@@ -61,7 +64,7 @@
 | `DEPARTMENT` | {`dept_code`}、{`dept_name`} | 無 | 系所名稱唯一；`college_name` 由系所決定，不決定其他屬性 |
 | `INSTRUCTOR` | {`instructor_id`} | 無 | 姓名不唯一（BR-11） |
 | `COURSE` | {`course_code`}、{`course_identifier`} | 無 | 兩者皆唯一（BR-07）。`ai_summary` 由其他表的資料生成，是跨表的衍生資料（第 6 節），不是表內的函數相依 |
-| `COURSE_OFFERING` | {`offering_id`}、{`academic_year`, `term`, `serial_no`} | 待驗證：{`course_code`, `academic_year`, `term`} → {`offering_course_name`}（第 11 節） | 流水號在一個學期內唯一（BR-08） |
+| `COURSE_OFFERING` | {`offering_id`}、{`academic_year`, `term`, `serial_no`}；待驗證：{`course_code`, `academic_year`, `term`, `class_code`}（第 11 節） | 待驗證：{`course_code`, `academic_year`, `term`} → {`offering_course_name`}（第 11 節） | 流水號在一個學期內唯一（BR-08） |
 | `OFFERING_INSTRUCTOR` | {`offering_id`, `instructor_id`} | 無 | 全鍵關係 |
 | `REMARK` | {`remark_id`} | 無 | `like_count` 是 `REMARK_LIKE` 的計數，跨表衍生（第 6 節）；`avg_score` 不存（BR-16） |
 | `REMARK_TAG` | {`remark_id`, `tag`} | 無 | 全鍵關係 |
@@ -81,14 +84,14 @@
 
 | 表 | 最高正規式 | 判斷 |
 |---|---|---|
-| `COURSE_OFFERING` | BCNF（待驗證） | 目前已知的函數相依左邊都是候選鍵，達 BCNF；沒有多值相依，也達 4NF。若第 11 節的函數相依成立，左邊 {`course_code`, `academic_year`, `term`} 不是超鍵、右邊不是主要屬性，會違反 3NF |
+| `COURSE_OFFERING` | BCNF（待驗證） | 目前已知的函數相依左邊都是候選鍵，達 BCNF；沒有多值相依，也達 4NF。若第 11 節的函數相依成立，左邊 {`course_code`, `academic_year`, `term`} 不是超鍵、右邊不是主要屬性，會違反 3NF；若第 11 節的候選鍵也成立，這個左邊就是候選鍵的真子集，會進一步違反 2NF（局部相依，DB2-03 p38） |
 | 其餘 17 張表 | 4NF | 所有非平凡函數相依的左邊都是超鍵（BCNF）。多值屬性已各自拆成表（`REMARK_TAG`、`OFFERING_INSTRUCTOR`），沒有一張表同時放兩組互相獨立的多值資料，所以沒有非平凡的多值相依（4NF；對照 DB2-03 p54–56 的反例） |
 
 結論：18 張表都達到 BCNF 與 4NF，其中 `COURSE_OFFERING` 待 P4 驗證第 11 節的函數相依，因此整個 schema 是 BCNF 與 4NF（R-06 待驗證）。
 
 **R-10 的分解。** Q-09 曾讓 `MODERATION_LOG` 加入可為空的 `comment_id`，R-02 再把它列為刻意的反正規化：留言的紀錄同時存 `comment_id` 與 `remark_id`，而 {`comment_id`} → {`remark_id`} 的左邊不是超鍵、右邊不是主要屬性，違反 3NF，`MODERATION_LOG` 只達 2NF，整個 schema 也因此只有 2NF。R-10 依 DB2-03 p40–42 的做法分解：把留言的紀錄拆成 `COMMENT_MODERATION_LOG`，只存 `comment_id`，留言所屬的評價由 `COMMENT` 取得；`MODERATION_LOG` 只記評價的動作。分解後兩張表都只有由候選鍵出發的函數相依，也不再需要 Q-10 的 `CHECK` 與複合外鍵。代價是 B04 要合併兩張表查詢（`query_catalog.md` B04）。
 
-1NF：所有欄位都是單一值。`tags` 與授課教師這兩個多值屬性已拆成 `REMARK_TAG`、`OFFERING_INSTRUCTOR`；十個等第比例是十個不同意義的單值欄位，不是重複群組。JSON 型態只出現在查詢的回傳欄位，不存在資料表中。
+1NF：所有欄位都是單一值。`tags` 與授課教師這兩個多值屬性已拆成 `REMARK_TAG`、`OFFERING_INSTRUCTOR`；十個等第比例是十個不同意義的單值欄位，不是重複群組。JSON 型態只出現在查詢的回傳欄位，不存在資料表中。`schedule_text`、`location_text` 可能包含多個時段或地點，但被當成不可分割的顯示字串：系統不解析、不依其內容篩選或計算（第 7 節），所以視為單一值；之後若要依上課時間搜尋，應拆成「班次時段」表。
 
 ## 6 跨表的衍生資料冗餘
 
@@ -157,6 +160,7 @@ R-02 曾把 `MODERATION_LOG` 的 `comment_id → remark_id` 列為第二處刻�
 
 | 函數相依 | 若成立的影響 | 處理 |
 |---|---|---|
-| {`course_code`, `academic_year`, `term`} → {`offering_course_name`}：同一門課在同一學期的各班，當期課名都相同 | `COURSE_OFFERING` 中左邊不是超鍵、右邊不是主要屬性，違反 3NF，同一學期各班重複存放相同課名 | P4 以真實課程資料剖析確認。若成立，P4 回報 wangLJ1015 決定處理方式（例如拆出「課程學期」表，或保留並列為第三處刻意反正規化），不由實作者自行改 schema |
+| {`course_code`, `academic_year`, `term`} → {`offering_course_name`}：同一門課在同一學期的各班，當期課名都相同 | `COURSE_OFFERING` 中左邊不是超鍵、右邊不是主要屬性，違反 3NF，同一學期各班重複存放相同課名 | P4 以真實課程資料剖析確認。若成立，P4 回報 wangLJ1015 決定處理方式（例如拆出「課程學期」表，或保留並列為刻意反正規化），不由實作者自行改 schema |
+| {`course_code`, `academic_year`, `term`, `class_code`} 是候選鍵：同一門課在同一學期的各班，分班代碼都不同 | 多一組候選鍵，`class_code` 成為主要屬性；不改變本表其他結論，但會讓上一列的函數相依變成局部相依（違反 2NF）。`class_code` 可為空（單班課程），只有在單班課程每學期最多一班時才成立 | P4 一併剖析；若成立，記入第 4 節並回報，是否加 Unique 由 wangLJ1015 決定 |
 
 P4 剖析時也一併確認 BR-07 的「課號與識別碼一對一」與教師去重的假設（G-17）。
