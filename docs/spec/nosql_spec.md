@@ -1,6 +1,6 @@
 # NoSQL 規格（MongoDB Atlas）
 
-> 2026-11-11 新增，依開發藍圖 D-01、P6 與課程對 NoSQL 的要求（`docs/course/DB115-1_project.pdf` 3.2.2 節）。
+> 2026-11-11 新增，依開發藍圖 D-01、P6 與課程對 NoSQL 的要求（`docs/course/DB115-1_project.pdf` 3.2.2 節）；2026-11-12 依藍圖 3.0.2 節 R-03 新增按讚與收藏事件。
 > 讀取（N01、N02 的 MongoDB 部分）由組員撰寫；寫入、索引、合成資料與備份由 agent 在 P6 實作。
 
 ## 1 為什麼放 NoSQL
@@ -12,10 +12,11 @@
 | 結構彈性 | 搜尋條件的組合多（關鍵字、系所、教師、學期、標籤、分數門檻、排序），以巢狀文件存放比拆成多張表自然，之後新增篩選條件也不用改 schema |
 | 負載隔離 | 每次搜尋與瀏覽都會寫一筆；放在 MongoDB 不會增加 Neon 的寫入與儲存量 |
 | 分析使用 | N01、N02 直接在 MongoDB 以 aggregation 分析；N02 再把結果交給 PostgreSQL 比對評價數 |
+| 互動歷史（R-03） | `REMARK_LIKE`、`BOOKMARK` 只存目前的關係，取消時刪列（`data_dictionary.md` 共通約定）；按讚、取消按讚、收藏、取消收藏的歷史以只新增的事件記在 MongoDB，關聯式資料庫不必保存每一次切換，歷史仍可供分析 |
 
 ## 2 資料庫與集合
 
-資料庫名稱 `ntucdb`（測試用 `ntucdb_test`）。兩個集合都只新增，不更新、不刪除。
+資料庫名稱 `ntucdb`（測試用 `ntucdb_test`）。三個集合都只新增，不更新、不刪除。
 
 ### 2.1 `search_events`：搜尋事件
 
@@ -55,6 +56,25 @@
 
 課程整併後，舊課號的歷史瀏覽事件不改寫；N02 在 SQL 部分把舊課號對應到最終課程（`query_catalog.md` N02 要求 3）。
 
+### 2.3 `interaction_events`：按讚與收藏事件（11/12 新增，R-03）
+
+API-19～22 的交易提交後，只有真的新增或刪除了一列時才寫一筆（重複按讚、取消不存在的讚不寫，T-01）。
+
+| 欄位 | 型態 | 必填 | 說明 |
+|---|---|---|---|
+| `_id` | ObjectId | 是 | |
+| `schema_version` | int | 是 | 目前為 `1` |
+| `ts` | date | 是 | 交易提交後、寫入事件時的時間（UTC） |
+| `event_type` | string | 是 | `like`、`unlike`、`bookmark`、`unbookmark` |
+| `visitor_id` | string | 是 | 同上；不存 `user_id`（第 3 節） |
+| `is_registered` | bool | 是 | 一律為 `true`（這些操作需要登入，BR-31） |
+| `remark_id` | long | 是 | 評價代號 |
+| `remark_kind` | string | 是 | `internal` 或 `external` |
+| `course_code` | string | 是 | 事件發生時評價所屬的課程（AL-03 讀到的值）；整併後不改寫 |
+
+- 關聯式資料庫中的 `REMARK_LIKE`、`BOOKMARK` 與 `REMARK.like_count` 才是目前狀態的依據；事件只記歷史。事件寫入失敗時歷史會少一筆，但不影響目前狀態與任何業務規則（第 4 節）。
+- 可供分析的例子：按讚後又取消的比例、讚數隨時間的變化、某段期間被收藏最多的課程。查詢清單（`query_catalog.md`）目前沒有使用這個集合的查詢；之後若要新增，依 AGENTS.md H-04 先改規格。
+
 ## 3 訪客匿名識別碼
 
 - 後端在第一次收到沒有 `ntucdb_vid` cookie 的請求時，產生一個隨機 UUID v4，放進 cookie `ntucdb_vid`：`HttpOnly`、`SameSite=Lax`、`Path=/api`、有效期 180 天。
@@ -66,7 +86,7 @@
 
 | 項目 | 做法 |
 |---|---|
-| 時機 | API 產生回應後，以背景工作寫入，不延遲回應（P6 關卡：API 延遲不受記錄影響） |
+| 時機 | API 產生回應後，以背景工作寫入，不延遲回應（P6 關卡：API 延遲不受記錄影響）。`interaction_events` 一定在關聯式資料庫的交易提交之後才寫，交易回滾時不寫 |
 | 失敗 | 連線失敗、逾時（500 ms）或寫入錯誤只記錄到後端日誌，不重試、不回錯誤給前端 |
 | 寫入確認 | `w: 1`；不使用 MongoDB 交易 |
 | 驗證 | 集合設定 `$jsonSchema` validator（`validationAction: "warn"`），欄位與型態依第 2 節；後端寫入前也以同一份定義檢查 |
@@ -80,6 +100,8 @@
 | `search_events` | `{q_norm: 1, ts: -1}` | 依關鍵字分組、取最近一次（N01） |
 | `course_view_events` | `{ts: -1}` | 依時間範圍篩選（N02） |
 | `course_view_events` | `{course_code: 1, ts: -1}` | 依課程分組（N02） |
+| `interaction_events` | `{ts: -1}` | 依時間範圍篩選 |
+| `interaction_events` | `{remark_id: 1, ts: -1}` | 依評價回溯互動歷史 |
 
 索引由 P6 的腳本建立；組員撰寫 N01、N02 後，若 P11 量測需要，再調整索引並記錄依據。
 
@@ -89,9 +111,10 @@
 |---|---|---|---|---|
 | `search_events` | 約 20 萬筆 | 約 400 bytes | 約 80 MB | 約 20 MB |
 | `course_view_events` | 約 30 萬筆 | 約 250 bytes | 約 75 MB | 約 25 MB |
-| 合計 | 約 50 萬筆 | | 約 155 MB | 約 45 MB |
+| `interaction_events` | 與 MVP 的 `REMARK_LIKE`、`BOOKMARK` 列數同量級，另加約 10% 的取消事件；以 20 萬筆估 | 約 200 bytes | 約 40 MB | 約 15 MB |
+| 合計 | 約 70 萬筆 | | 約 195 MB | 約 60 MB |
 
-Atlas 免費叢集上限 512 MB（藍圖 D-01），合計約 200 MB，保留足夠空間給展示期間的實際事件。若實測超過 350 MB，先減少合成資料筆數再回報。
+Atlas 免費叢集上限 512 MB（藍圖 D-01），合計約 255 MB，保留足夠空間給展示期間的實際事件。若實測超過 350 MB，先減少合成資料筆數再回報。
 
 合成資料的要求（P6）：
 
@@ -99,6 +122,7 @@ Atlas 免費叢集上限 512 MB（藍圖 D-01），合計約 200 MB，保留足�
 - 關鍵字與課程瀏覽量呈冪律分布；約 5–10% 的搜尋為零結果，其中一部分是錯字或課名舊稱，讓 N01 有可分析的結果。
 - 瀏覽事件的 `course_code` 只用 `COURSE` 中存在的課號，並包含部分已併入他課的舊課號（整併前的瀏覽），讓 N02 的對應規則有測試資料。
 - `visitor_id` 約 2 萬個，每位訪客的事件數也呈冪律分布。
+- `interaction_events` 要和關聯式資料庫一致：每一列現存的 `REMARK_LIKE`、`BOOKMARK`，該使用者對該評價的最後一筆事件必須是 `like`、`bookmark`；另產生部分「按讚後取消」的事件對，取消後關聯式資料庫中不存在該列。事件時間不早於評價公開時間（藍圖 P4 查核）。合成資料中的 `visitor_id` 以使用者對應到固定的識別碼產生。
 - 固定亂數種子，可重現。
 
 ## 7 N01、N02 需要的欄位
@@ -108,7 +132,7 @@ Atlas 免費叢集上限 512 MB（藍圖 D-01），合計約 200 MB，保留足�
 | N01 零結果搜尋詞排行 | `search_events` | `ts`、`q_norm`、`result_count`、`visitor_id` |
 | N02 高瀏覽但評價少的課程 | `course_view_events` | `ts`、`course_code`、`visitor_id` |
 
-其餘欄位（`q_raw`、`filters`、`sort`、`latency_ms`、`referrer` 等）供報告與之後的分析使用，P6 查核時需說明每個欄位的用途。
+其餘欄位（`q_raw`、`filters`、`sort`、`latency_ms`、`referrer` 等）與 `interaction_events` 供報告與之後的分析使用，P6 查核時需說明每個欄位的用途。
 
 ## 8 備份
 

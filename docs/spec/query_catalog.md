@@ -1,6 +1,6 @@
 # 查詢目錄
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10、R-13）修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
 > **本檔只寫要求，不寫 SQL 或 MongoDB 查詢本身（AGENTS.md H-01）。** P3 依本檔建立 `backend/app/sql/queries/<ID>.sql` 的空白查詢檔，檔頭的 `params`、`returns`、`requirements` 由本檔抄錄；組員只在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫。
 > 回傳欄位名稱與 `api_spec.md` 的回應欄位一致，API 只做改名與組裝（例如把 `quality_score` 組成 `scores.quality`）。
 
@@ -21,6 +21,7 @@
 11. 回傳 `instructor_ids`、`instructor_names` 的查詢，兩個陣列都列出該班次的全部教師，依 `instructor_id` 排序，位置一一對應（同 M03 要求 4）。
 12. 評價的讚數一律取 `REMARK.like_count`（與 `REMARK_LIKE` 的列數一致，`transactions.md` T-01）；`REMARK_LIKE` 只用來判斷某位使用者是否按過讚（`liked_by_me`）。
 13. 計數不得因多表連接而重複計算（例如同時連接按讚、標籤、留言時，讚數被標籤數放大）。每個含計數的查詢都有對應的測試。
+14. 主檔狀態（11/12 補充修訂，R-01、BR-59）：除非該查詢另有規定，系所、教師、課程只取 `status = Active` 的列。班次的 `Cancelled`（已停開）只影響「有沒有開課」的判斷：M03 的可選班次、U01 的學期與教師篩選和 `last_offered_*`、U02 的 `last_offered_*`、X03 的開課期間都只算 Active 的班次；已停開班次上的評價與成績照常計入分數、計數與分析。已刪除的課程不會有班次（`state_machines.md` M6），所以不影響評價與成績的統計。
 
 ### 1.1 效能量測方式
 
@@ -48,7 +49,7 @@
 | B01 | wangLJ1015 | T2 | 中等 | 待審評價佇列 | API-29 |
 | B02 | SuperYoruko | T2 | 中等 | 站外文章管理與待處理清單 | API-39 |
 | B03 | wangLJ1015 | T2 | 中等 | 待審成績與現有資料比對 | API-43 |
-| B04 | wangLJ1015 | T2 | 簡單 | 管理紀錄查詢 | API-46 |
+| B04 | wangLJ1015 | T2 | 中等 | 管理紀錄查詢 | API-46 |
 | B05 | wangLJ1015 | T2 | 中等 | 課程整併影響範圍預覽 | API-47 |
 | S01 | SuperYoruko | T2 | 中等 | 產生 AI 摘要所需的課程資料 | API-59、AI 摘要批次 |
 | X01 | MC-Chiang-777 | T3 | 困難 | 評價甜度與實際高分比例的落差 | API-60 |
@@ -108,16 +109,16 @@
 |---|---|
 | 負責人／批次／難度 | SuperYoruko／T1／簡單 |
 | 相關 BR | BR-07 |
-| 參數 | 無 |
-| 回傳欄位 | `dept_code text`、`dept_name text`、`college_name text`、`course_count bigint` |
+| 參數 | `include_deleted boolean` |
+| 回傳欄位 | `dept_code text`、`dept_name text`、`college_name text`、`status text`、`course_count bigint` |
 | 排序與分頁 | `college_name`、`dept_code`；不分頁 |
 | 效能目標 | MVP p95 < 50 ms |
 
 要求：
-1. 回傳所有系所，包括沒有任何課程的系所（`course_count = 0`）。
-2. `course_count` 只計算該系所開設、且 `merged_into` 為空的課程。
+1. 回傳所有 Active 的系所，包括沒有任何課程的系所（`course_count = 0`）；`include_deleted` 為真時另含已刪除的系所（供後臺恢復）。
+2. `course_count` 只計算該系所開設、Active、且 `merged_into` 為空的課程。
 
-測試要點：沒有課程的系所出現且計數為 0；已併入他課的課程不計入。
+測試要點：沒有課程的系所出現且計數為 0；已併入他課與已刪除的課程不計入；已刪除的系所只在 `include_deleted` 為真時出現。
 
 ### M02 教師搜尋
 
@@ -125,14 +126,14 @@
 |---|---|
 | 負責人／批次／難度 | SuperYoruko／T1／簡單 |
 | 相關 BR | BR-11 |
-| 參數 | `q text`、`dept_code text NULL`、`limit int` |
-| 回傳欄位 | `instructor_id bigint`、`instructor_name text`、`dept_code text NULL`、`dept_name text NULL`、`offering_count bigint` |
+| 參數 | `q text`、`dept_code text NULL`、`include_deleted boolean`、`limit int` |
+| 回傳欄位 | `instructor_id bigint`、`instructor_name text`、`dept_code text NULL`、`dept_name text NULL`、`status text`、`offering_count bigint` |
 | 排序與分頁 | 姓名與 `q` 完全相同者在前，其次 `offering_count` 由多到少，再依 `instructor_id`；套用 `limit` |
 | 效能目標 | MVP p95 < 50 ms |
 
 要求：
 1. 教師姓名包含 `q`（去掉前後空白後比對，英文不分大小寫）。
-2. `dept_code` 有值時只回傳主要所屬系所為該系所的教師。
+2. `dept_code` 有值時只回傳主要所屬系所為該系所的教師。只回傳 Active 的教師；`include_deleted` 為真時另含已刪除的教師。教師所屬的系所已刪除時，`dept_code`、`dept_name` 仍照常回傳。
 3. `offering_count` 是該教師授課的班次數。
 
 邊界情況：同名教師分別回傳；沒有所屬系所的教師 `dept_code`、`dept_name` 為空值；`q` 含 `%` 或 `_`。
@@ -151,7 +152,7 @@
 | 效能目標 | MVP p95 < 50 ms |
 
 要求：
-1. 只回傳該學年度與學期的班次；`course_code`、`instructor_id`、`q` 有值的條件同時成立（API 保證至少有一個）。
+1. 只回傳該學年度與學期、`status = Active`、且所屬課程為 Active 的班次（BR-59：已停開的班次不能選）；`course_code`、`instructor_id`、`q` 有值的條件同時成立（API 保證至少有一個）。
 2. `q` 比對目前課名或當期課名，部分比對。
 3. `instructor_id` 有值時，回傳該教師參與授課的班次，但 `instructor_ids`、`instructor_names` 仍列出該班次的全部教師。
 4. 兩個陣列依 `instructor_id` 排序，位置一一對應。
@@ -174,14 +175,14 @@
 | 效能目標 | MVP p95 < 200 ms；perf p95 < 300 ms |
 
 要求：
-1. 只回傳最終課程（`merged_into` 為空）。
+1. 只回傳 Active 的最終課程（`merged_into` 為空）。
 2. `q` 有值時，課程符合下列任一項即命中：課號、課程識別碼、目前課名、該課任一班次的當期課名（BR-09）、任何併入本課的舊課程（含多層）的課名（BR-43）。比對方式（部分比對、相似度或其他）依 P1 對中文搜尋的實測結果補上（G-18），P1 完成前先以部分比對為準。
 3. `matched_old_name`：目前課名、課號、識別碼都沒命中，而是因舊課程課名或當期課名命中時，回傳命中的那個名稱（多個時取字串最小者）；否則為空值。被併入的舊課程本身不出現在結果中。
-4. `dept_code`：課程的開設系所。`instructor_id`：課程至少有一個班次由該教師授課。`academic_year`、`term`：課程至少有一個班次在該學期（只給學年度時比對整個學年度）。
+4. `dept_code`：課程的開設系所。`instructor_id`：課程至少有一個 Active 的班次由該教師授課。`academic_year`、`term`：課程至少有一個 Active 的班次在該學期（只給學年度時比對整個學年度）。
 5. `tags`：陣列中的每個標籤，都至少出現在該課的一份已公開評價上（不必在同一份）。
 6. 各項平均、`avg_score`、`internal_count`、`external_count` 依通用要求 6 計算（BR-52）。任一個 `min_*` 有值時，沒有已公開評價的課程不回傳。
 7. `top_tags`：該課已公開評價中出現次數最多的最多 5 個標籤，次數相同依標籤字串排序。
-8. `last_offered_year`、`last_offered_term`：該課最晚的班次學期（學年度優先，再比學期）；沒有班次時為空值。
+8. `last_offered_year`、`last_offered_term`：該課最晚的 Active 班次學期（學年度優先，再比學期）；沒有 Active 班次時為空值。
 9. `sort` 為 `avg_score`、`quality`、`coolness`、`sweetness`、`substance`、`remark_count`（站內加站外）或 `course_code`；不論升降冪，空值一律排在最後；相同時依已公開評價數由多到少，再依 `course_code`。
 
 邊界情況：`q` 為空回傳所有最終課程；舊課名與新課名同時命中時課程只出現一次；三層併入鏈；沒有班次的課程；所有評價都是 Hidden 的課程（分數為空值）。
@@ -195,7 +196,7 @@
 | 負責人／批次／難度 | SuperYoruko／T2／中等 |
 | 相關 BR | BR-07、BR-40、BR-41、BR-43、BR-50、BR-51、BR-52 |
 | 參數 | `course_code text` |
-| 回傳欄位 | `course_code text`、`course_identifier text`、`course_name text`、`credits smallint`、`dept_code text`、`dept_name text`、`college_name text`、`final_course_code text`、`merged_from_codes text[]`、`merged_from_names text[]`、`avg_quality numeric`、`avg_coolness numeric`、`avg_sweetness numeric`、`avg_substance numeric`、`avg_score numeric`、`internal_count bigint`、`external_count bigint`、`ai_summary text NULL`、`ai_summary_updated_at timestamptz NULL`、`last_offered_year smallint NULL`、`last_offered_term smallint NULL` |
+| 回傳欄位 | `course_code text`、`course_identifier text`、`course_name text`、`credits smallint`、`status text`、`dept_code text`、`dept_name text`、`college_name text`、`final_course_code text`、`merged_from_codes text[]`、`merged_from_names text[]`、`avg_quality numeric`、`avg_coolness numeric`、`avg_sweetness numeric`、`avg_substance numeric`、`avg_score numeric`、`internal_count bigint`、`external_count bigint`、`ai_summary text NULL`、`ai_summary_updated_at timestamptz NULL`、`last_offered_year smallint NULL`、`last_offered_term smallint NULL` |
 | 排序與分頁 | 最多一列 |
 | 效能目標 | MVP p95 < 50 ms |
 
@@ -203,6 +204,7 @@
 1. `final_course_code`：沿 `merged_into` 遞迴跟到最末端；沒有併入他課時等於自己。
 2. `merged_from_codes`、`merged_from_names`：所有最終會併入本課的課程（含多層），依課號排序，位置一一對應。
 3. 分數與計數同 U01 要求 6；`last_offered_*` 同 U01 要求 8。
+4. 不論課程狀態都回傳，`status` 為課程狀態；訪客是否看得到已刪除的課程由 API 判斷（BR-59、`api_spec.md` 1.1 節）。`merged_from_*` 列出所有併入本課的課程；這些課程不可能是已刪除的，因為已併入他課的課程不能刪除（`state_machines.md` M6）。
 
 邊界情況：課程不存在回傳 0 列；A→B→C 時，查 A 得 `final_course_code = C`，查 C 得 `merged_from_codes = {A, B}`；已併入的舊課程沒有班次，分數為空值。
 
@@ -215,12 +217,12 @@
 | 負責人／批次／難度 | SuperYoruko／T2／中等 |
 | 相關 BR | BR-08、BR-09、BR-10、BR-12 |
 | 參數 | `course_code text` |
-| 回傳欄位 | `offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`schedule_text text NULL`、`location_text text NULL`、`instructor_ids bigint[]`、`instructor_names text[]`、`remark_count bigint`、`avg_score numeric NULL`、`has_grade_report boolean` |
+| 回傳欄位 | `offering_id bigint`、`academic_year smallint`、`term smallint`、`serial_no text`、`class_code text NULL`、`offering_course_name text`、`status text`、`schedule_text text NULL`、`location_text text NULL`、`instructor_ids bigint[]`、`instructor_names text[]`、`remark_count bigint`、`avg_score numeric NULL`、`has_grade_report boolean` |
 | 排序與分頁 | `academic_year` 由新到舊、`term` 由大到小、`class_code`（空值在前）、`serial_no`；不分頁 |
 | 效能目標 | MVP p95 < 100 ms |
 
 要求：
-1. 回傳目前屬於該課程的所有班次（含整併移入的）。
+1. 回傳目前屬於該課程的所有班次（含整併移入的），Active 與 Cancelled 都要回傳，`status` 讓前端標示「已停開」（BR-59）。
 2. 教師陣列同 M03 要求 4。
 3. `remark_count`、`avg_score` 只算該班次的已公開評價；`has_grade_report` 表示該班次有 Published 的成績資料。
 
@@ -379,7 +381,7 @@
 2. `current_*`：同一班次中，排除這份本身之後，依 BR-39 定義的最新一份 Published 成績；沒有時全部為空值。
 3. `max_abs_diff`：十個等第中，這份與 `current` 比例差距絕對值的最大值，空白比例當作 0；沒有 `current` 時為空值。
 4. `published_count`：同一班次中，排除這份本身之後的 Published 成績數。
-5. `is_system_submitter`：投稿者是 `system`（BR-47）。`is_own`：投稿者是 `viewer_user_id`（只供顯示；Admin 的投稿直接公開，不會出現在 Pending 中，Q-04）。
+5. `is_system_submitter`：投稿者是 `system`（BR-47）。`is_own`：投稿者是 `viewer_user_id`。Admin 自己投稿時直接公開，但投稿後才被設為 Admin 的使用者，其投稿可能仍在 Pending；前端據 `is_own` 停用核准與退回（R-13）。
 
 測試要點：沒有現有成績；有多份 Published 時取最新一份；空白比例當 0；查 Published 時排除自己。
 
@@ -387,18 +389,19 @@
 
 | 項目 | 內容 |
 |---|---|
-| 負責人／批次／難度 | wangLJ1015／T2／簡單 |
-| 相關 BR | BR-45 |
-| 參數 | `admin_id bigint NULL`、`action text NULL`、`remark_id bigint NULL`、`course_code text NULL`、`from_time timestamptz NULL`、`to_time timestamptz NULL`、`limit int`、`offset int` |
-| 回傳欄位 | `log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`kind text`、`course_code text`、`course_name text`、`comment_id bigint NULL` |
-| 排序與分頁 | `action_at` 由新到舊、`log_id` 由大到小；`limit`、`offset` |
+| 負責人／批次／難度 | wangLJ1015／T2／中等（R-10 之後要合併兩張紀錄表） |
+| 相關 BR | BR-45、BR-58 |
+| 參數 | `target_type text NULL`、`admin_id bigint NULL`、`action text NULL`、`remark_id bigint NULL`、`comment_id bigint NULL`、`course_code text NULL`、`from_time timestamptz NULL`、`to_time timestamptz NULL`、`limit int`、`offset int` |
+| 回傳欄位 | `target_type text`、`log_id bigint`、`action text`、`reason text NULL`、`action_at timestamptz`、`admin_id bigint`、`admin_username text`、`remark_id bigint`、`comment_id bigint NULL`、`kind text`、`course_code text`、`course_name text` |
+| 排序與分頁 | `action_at` 由新到舊，再依 `target_type`、`log_id` 由大到小；`limit`、`offset` |
 | 效能目標 | MVP p95 < 200 ms |
 
 要求：
-1. 各條件有值時同時套用；時間範圍包含 `from_time`、不包含 `to_time`。
-2. `course_code` 指該評價目前所屬班次的課程。
+1. 合併兩張管理紀錄表（11/12 補充修訂，R-10）：`MODERATION_LOG` 的每一列 `target_type = remark`、`comment_id` 為空值；`COMMENT_MODERATION_LOG` 的每一列 `target_type = comment`，`remark_id` 為該留言所屬的評價。`target_type` 有值時只列該種。兩張表的 `log_id` 各自編號，只在同一種 `target_type` 內唯一。
+2. 各條件有值時同時套用；`remark_id` 對兩種紀錄都適用（留言的紀錄以所屬評價比對），`comment_id` 有值時只會列出留言的紀錄；`action` 依字面比對，`Hide`、`Restore` 兩種紀錄都有，需要時與 `target_type` 一起用。時間範圍包含 `from_time`、不包含 `to_time`。
+3. `kind`、`course_code`、`course_name` 指該評價（留言的紀錄則為留言所屬的評價）目前所屬班次的課程。
 
-測試要點：各條件；時間邊界；整併後以新課程查得到舊紀錄。
+測試要點：兩種紀錄合併後的順序（同一時間時依 `target_type`、`log_id`）；`target_type`、`comment_id`、`action` 的篩選；兩張表 `log_id` 相同時都出現且不互相覆蓋；時間邊界；整併後以新課程查得到舊紀錄。
 
 ### B05 課程整併影響範圍預覽
 
@@ -431,14 +434,14 @@
 
 要求：
 1. `data_as_of`：這次查詢所在交易的開始時間，W-27 寫回時存為新的 `ai_summary_updated_at`。`summary_version`：讀取當下該課程的 `ai_summary_updated_at`（可為空值），W-27 以它做樂觀鎖，該欄位已改變就不寫回（T-07，11/12 裁決 P0-r3 問題 1）。兩者都必須出自同一次讀取。
-2. `course_code` 有值時只回傳該課程，不論是否需要更新；該課已併入他課時回傳 0 列。
+2. `course_code` 有值時只回傳該課程，不論是否需要更新；該課已併入他課或已刪除時回傳 0 列。
 3. `course_code` 為空時，回傳需要重新生成的最終課程，也就是符合下列任一項者：
    - 從未生成過（`ai_summary_updated_at` 為空），且至少有一份已公開評價或 Published 成績。
    - 摘要已失效（`ai_summary` 為空、`ai_summary_updated_at` 不為空），且至少有一份已公開評價或 Published 成績。摘要失效由寫入交易設定，涵蓋跨課移動評價的來源課程（W-16）、整併的目標課程（W-23）與課程、班次主檔中 S01 用到的欄位改變（W-24），這些變動沒有可比對的時間（`transactions.md` 第 5 節）。
    - 下列任一個時間晚於「`ai_summary_updated_at` 減 5 分鐘」：
      - 該課曾經公開過的評價（`published_at` 不為空，不論目前狀態）的 `published_at` 或 `updated_at`。這涵蓋新公開、作者修改已公開評價而回到待審（R3）、作者撤回（R9）、AI 標籤寫入（W-28），因為這些動作都會更新 `updated_at`（`data_dictionary.md` REMARK 註）。
-     - 該課評價的管理紀錄（`comment_id` 為空者；留言不進摘要）的 `action_at`，涵蓋核准、退回、隱藏、恢復、刪除、移入本課的移動、改分數與標籤、文章下架、課程整併移入的評價。移出本課的評價與只移入成績的整併由上一項「摘要已失效」涵蓋。
-     - 該課成績資料的 `reviewed_at`（涵蓋審核通過、下架 G4，以及 Admin 投稿直接公開時 `reviewed_at = submitted_at`），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
+     - 該課評價在 `MODERATION_LOG` 的管理紀錄的 `action_at`（`COMMENT_MODERATION_LOG` 不算，留言不進摘要），涵蓋核准、退回、隱藏、恢復、刪除、移入本課的移動、改分數與標籤、文章下架、課程整併移入的評價。移出本課的評價與只移入成績的整併由上一項「摘要已失效」涵蓋。
+     - 該課成績資料的 `reviewed_at`（涵蓋審核通過、下架 G4，以及 Admin 投稿直接公開，此時 `reviewed_at` 等於 `submitted_at`），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
    - 減 5 分鐘的緩衝是為了涵蓋在 `data_as_of` 之前開始、之後才提交的寫入交易（它們的時間早於 `data_as_of`，但上一輪讀不到）；代價是緩衝內的變動最多讓下一輪多生成一次。
 4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。符合要求 3 但已沒有任何已公開評價與 Published 成績的課程照常回傳（計數為 0、陣列為空），由 W-27 清空摘要。
 5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊，元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
@@ -500,7 +503,7 @@
 | 效能目標 | perf 中位數 < 3 s |
 
 要求：
-1. `course_count`：該系所開設、`merged_into` 為空、且在 `from_year`～`to_year`（含兩端）至少有一個班次的課程數。為 0 的系所不回傳；`college_name` 有值時只看該學院。
+1. `course_count`：該系所開設、Active、`merged_into` 為空、且在 `from_year`～`to_year`（含兩端）至少有一個 Active 班次的課程數。為 0 的系所不回傳；`college_name` 有值時只看該學院。
 2. `covered_course_count`：上述課程中，在該期間的班次上至少有一份已公開評價的課程數；`coverage_ratio` 為兩者相除，四捨五入到小數第四位。
 3. `remark_count`（以及站內、站外拆分）：上述課程在該期間班次上的已公開評價數。`like_count`、`comment_count`（Visible）、`bookmark_count`：這些評價收到的互動數。
 4. `interactions_per_remark` =（讚數＋留言數＋收藏數）÷ `remark_count`，評價數為 0 時為空值。
@@ -522,7 +525,7 @@
 要求：
 1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
 2. 站內評價（`item_type = remark`）：每份評價的第一筆 `Approve` 或 `Reject` 紀錄算一次審核，落在 `action_at` 所在的區間；時效 = 該紀錄的 `action_at` − 評價的 `created_at`。作者修改後的再次審核不計入（已知限制，報告中說明）。
-3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及 `reviewed_at = submitted_at` 的 Admin 投稿（Q-04）。已知限制：下架（G4）會覆寫 `reviewer_id`、`reviewed_at`，所以被下架的成績一律算成一次審核，原本直接公開的也無法再辨識。
+3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及審核者的 `user_id`（經 `ADMIN` 對應）等於 `submitter_id` 的 Admin 投稿（Q-04；辨識方式依 11/12 補充修訂 R-07，不以 `reviewed_at = submitted_at` 判斷）。R-13 禁止 Admin 核准或退回自己的投稿，所以審核（G2、G3）的審核者一定不是投稿者，這個條件不會誤把真正的審核排除。已知限制：下架（G4）會覆寫 `reviewer_id`、`reviewed_at`，所以被其他 Admin 下架的成績一律算成一次審核，原本直接公開的也無法再辨識；Admin 下架自己投稿的成績時，仍會被辨識為直接公開。
 4. `approved_count`：評價為 `Approve`、成績為審核後 Published。`approve_rate` = `approved_count ÷ decided_count`，四捨五入到小數第四位，沒有審核時為空值。
 5. `median_latency_hours`、`p90_latency_hours`：區間內時效的中位數與第 90 百分位（連續內插），以小時表示，四捨五入到小數第二位。
 6. `backlog_at_end`：區間結束時仍待審的數量。評價：`created_at` 早於區間結束，且第一筆審核紀錄晚於區間結束或不存在（不存在時排除目前為 Deleted 的）。成績：`submitted_at` 早於區間結束、不是直接公開的（定義同要求 3），且 `reviewed_at` 晚於區間結束或為空值。已知限制：同要求 3，原本直接公開、後來被下架的成績，會在「送出到下架」期間被算成待審（實際上當時是公開的）；schema 沒有記錄下架前的狀態，報告中說明。
@@ -585,7 +588,7 @@
 要求：
 1. MongoDB 部分：`ts` 在 `since`（含）到 `until`（不含）之間，依 `course_code` 分組，計算瀏覽次數與不同 `visitor_id` 數。規則同 N01 要求 5。
 2. API 把 MongoDB 部分的結果依原順序拆成三個等長陣列，交給 SQL 部分。
-3. SQL 部分：把每個 `course_code` 對應到最終課程（整併前記錄的瀏覽仍算在新課程上）；對應到同一門最終課程的多個課號，`view_count` 與 `distinct_visitors` 相加（不同課號的訪客可能重複，報告中說明這是上限估計）。不存在於 `COURSE` 的課號忽略。
+3. SQL 部分：把每個 `course_code` 對應到最終課程（整併前記錄的瀏覽仍算在新課程上）；對應到同一門最終課程的多個課號，`view_count` 與 `distinct_visitors` 相加（不同課號的訪客可能重複，報告中說明這是上限估計）。不存在於 `COURSE` 的課號，以及最終課程已刪除的課號都忽略。
 4. `published_remark_count`：最終課程的已公開評價數；`recent_remark_count`：其中 `published_at ≥ recent_since` 的數量。只回傳 `published_remark_count ≤ max_remarks` 的課程。
 5. `visitors_per_remark` = `distinct_visitors ÷ published_remark_count`，評價數為 0 時為空值。`rank` 為依排序的名次（從 1 開始、不並列）。
 
