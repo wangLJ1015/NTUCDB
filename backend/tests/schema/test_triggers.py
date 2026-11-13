@@ -123,24 +123,36 @@ def test_g01_commit_fails_and_nothing_is_stored(
     assert stored == {"n": 0}
 
 
-def test_g01_concurrent_subclass_rows_cannot_both_commit(
+def test_g01_concurrent_checks_on_the_same_remark_are_serialized(
     committed_db: psycopg.Connection, other_conn: psycopg.Connection, factory: Factory
 ) -> None:
-    """兩個交易各替同一份評價加一個子類別列：第二個提交的一方失敗。"""
+    """兩個交易交錯地改同一份評價的子類別列：檢查時鎖住 REMARK 列，後檢查的一方要等。
+
+    交易 A 通過檢查後還沒提交，交易 B 的檢查必須等 A（這裡用逾時證明它被擋住）；
+    A 提交之後，B 以新的 snapshot 看到兩個子類別列而失敗。
+    """
     remark = factory.internal_remark()
     article = factory.insert("external_article")
     committed_db.commit()
     remark_id = remark["remark_id"]
 
-    # 交易 A 把站內的子類別列換成另一列（刪除再新增），尚未提交。
+    # 交易 A：把站內的子類別列換成另一列（刪除再新增）並通過檢查，尚未提交。
     committed_db.execute("DELETE FROM internal_review WHERE remark_id = %(id)s", {"id": remark_id})
     factory.insert("internal_review", remark_id=remark_id)
-    committed_db.commit()
+    committed_db.execute(CHECK_NOW)
 
-    # 交易 B 再替同一份評價加上站外的子類別列。
-    Factory(other_conn).insert(
-        "external_review", remark_id=remark_id, article_id=article["article_id"]
-    )
+    # 交易 B：A 還沒提交時，替同一份評價加上站外的子類別列。寫入不會被擋，
+    # 但檢查要鎖同一列 REMARK，必須等 A。
+    other = Factory(other_conn)
+    other.insert("external_review", remark_id=remark_id, article_id=article["article_id"])
+    other_conn.execute("SET LOCAL lock_timeout = '1500ms'")
+    with pytest.raises(errors.LockNotAvailable):
+        other_conn.execute(CHECK_NOW)
+    other_conn.rollback()
+
+    # A 提交之後，B 重做同樣的寫入，提交時看到 A 的站內子類別列而失敗。
+    committed_db.commit()
+    other.insert("external_review", remark_id=remark_id, article_id=article["article_id"])
     with pytest.raises(psycopg.Error) as excinfo:
         other_conn.commit()
     assert_sqlstate(excinfo, "NT001", "remark_specialization")

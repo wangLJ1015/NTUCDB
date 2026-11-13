@@ -6,6 +6,7 @@
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -24,12 +25,14 @@ DROP SCHEMA IF EXISTS schema_test_rerun CASCADE;
 CREATE SCHEMA schema_test_rerun;
 """
 
-SEED_USERS_SQL = """
-SELECT u.user_id, u.username, u.email, u.password_hash, u.account_status, a.admin_id
-FROM app_user AS u
-LEFT JOIN admin AS a ON a.user_id = u.user_id
-ORDER BY u.user_id
-"""
+# 種子資料的驗證：兩張表各自整張讀出，對應關係在 Python 中比對。
+SEED_USERS_SQL = "SELECT * FROM app_user ORDER BY user_id"
+SEED_ADMINS_SQL = "SELECT * FROM admin ORDER BY admin_id"
+
+
+def seed_rows(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """（app_user 的所有列, admin 的所有列）。"""
+    return conn.execute(SEED_USERS_SQL).fetchall(), conn.execute(SEED_ADMINS_SQL).fetchall()
 
 
 @pytest.fixture
@@ -55,14 +58,14 @@ def test_migrations_build_an_empty_database_and_can_be_rerun(
     assert first_run == [path.name for path in migrate.migration_files()]
     assert len(first_run) >= 3
     after_first = catalog.snapshot(conn)
-    seed_after_first = conn.execute(SEED_USERS_SQL).fetchall()
+    seed_after_first = seed_rows(conn)
     assert len({column["table_name"] for column in after_first["columns"]}) == 18
 
     second_run = migrate.apply_migrations(conn)
     assert second_run == first_run
     assert catalog.snapshot(conn) == after_first
     # 種子資料沒有重複寫入，代號也沒有改變。
-    assert conn.execute(SEED_USERS_SQL).fetchall() == seed_after_first
+    assert seed_rows(conn) == seed_after_first
 
 
 def test_rerun_does_not_overwrite_existing_accounts(
@@ -79,11 +82,12 @@ def test_rerun_does_not_overwrite_existing_accounts(
 
 def test_seed_has_system_user_that_cannot_log_in(db: psycopg.Connection) -> None:
     """BR-47：system 使用者不可登入，只作為成績匯入的投稿者。"""
-    rows = [row for row in db.execute(SEED_USERS_SQL).fetchall() if row["username"] == "system"]
+    users, admins = seed_rows(db)
+    rows = [row for row in users if row["username"] == "system"]
     assert len(rows) == 1
     system = rows[0]
     assert system["account_status"] == "Suspended"
-    assert system["admin_id"] is None
+    assert system["user_id"] not in {row["user_id"] for row in admins}
     # bcrypt 的雜湊值以 $2 開頭、長度 60；這個固定值不可能是任何密碼的雜湊。
     assert not system["password_hash"].startswith("$2")
     assert len(system["password_hash"]) != 60
@@ -91,21 +95,26 @@ def test_seed_has_system_user_that_cannot_log_in(db: psycopg.Connection) -> None
 
 def test_seed_has_at_least_two_admins(db: psycopg.Connection) -> None:
     """Admin 不能審自己的評價與成績，所以種子至少要有兩位。"""
-    admins = [row for row in db.execute(SEED_USERS_SQL).fetchall() if row["admin_id"] is not None]
+    users, admins = seed_rows(db)
+    status_by_user = {row["user_id"]: row["account_status"] for row in users}
     assert len(admins) >= 2
     assert len({row["user_id"] for row in admins}) == len(admins)
-    assert all(row["account_status"] == "Active" for row in admins)
+    assert len({row["admin_id"] for row in admins}) == len(admins)
+    assert all(status_by_user[row["user_id"]] == "Active" for row in admins)
 
 
 def test_seed_emails_are_lowercase(db: psycopg.Connection) -> None:
     """email 一律以小寫儲存（資料字典 USER 的註）。"""
-    for row in db.execute(SEED_USERS_SQL).fetchall():
+    users, _admins = seed_rows(db)
+    for row in users:
         assert row["email"] == row["email"].lower()
 
 
 def test_seed_contains_no_password_hash(db: psycopg.Connection) -> None:
     """種子資料不含任何可用的密碼雜湊（H-05）。"""
-    for row in db.execute(SEED_USERS_SQL).fetchall():
+    users, _admins = seed_rows(db)
+    assert users
+    for row in users:
         assert not row["password_hash"].startswith("$")
 
 
