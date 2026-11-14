@@ -7,4 +7,4 @@ extend-exclude = ["frontend"]
 select = ["E", "F", "I", "B", "UP"]
 
 [lint.isort]
-known-first-party = ["app", "gate"]
+known-first-party = ["app", "backup", "gate", "migrate", "pgtools", "restore", "tests"]
