@@ -183,7 +183,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：訪
 - 請求：`q`、`dept_code`、`instructor_id`、`academic_year`、`term`、`tags`（可重複，需全部符合）、`min_quality`、`min_coolness`、`min_sweetness`、`min_substance`、`min_avg`（1–5）、`sort`（`avg_score` 預設、`quality`、`coolness`、`sweetness`、`substance`、`remark_count`、`course_code`）、`order`（`desc` 預設、`asc`）、`limit`、`offset`
 - 回應：`200` 分頁，只含 Active 的最終課程（BR-59），每筆：`course_code`、`course_identifier`、`course_name`、`credits`、`dept_code`、`dept_name`、`avg`（Scores 的五個平均值）、`internal_count`、`external_count`、`top_tags`（最多 5 個）、`matched_old_name`（因舊課名命中時為該舊課名，否則 `null`）、`last_offered`（`{academic_year, term}` 或 `null`）、`is_recently_offered`；回應另含 `search_event_id`（`offset = 0` 時由後端產生的事件代號，否則為 `null`）
-- 其他：`offset = 0` 時寫一筆搜尋事件到 MongoDB（`nosql_spec.md`）；中文搜尋的比對方式依 P1 實測結果寫進 U01（G-18）
+- 其他：`offset = 0` 時寫一筆搜尋事件到 MongoDB（`nosql_spec.md`）；中文搜尋採部分比對，見 U01 要求 2（G-18）
 - 錯誤：僅共通錯誤
 - 查詢：U01　BR：BR-43、BR-50、BR-52
 
