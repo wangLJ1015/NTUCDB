@@ -8,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.queries.loader import QueryNotImplemented
+
 logger = logging.getLogger(__name__)
 
 
@@ -63,6 +65,16 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
         return error_response(
             exc.status_code, exc.code, exc.message, query_id=exc.query_id, details=exc.details
+        )
+
+    @app.exception_handler(QueryNotImplemented)
+    async def _query_not_implemented(_: Request, exc: QueryNotImplemented) -> JSONResponse:
+        # 查詢檔仍是空白（藍圖第 4 節）：回 501 與查詢代號，前端顯示「等待 U04」。
+        return error_response(
+            501,
+            "query_not_implemented",
+            f"查詢 {exc.query_id} 尚未完成",
+            query_id=exc.query_id,
         )
 
     @app.exception_handler(RequestValidationError)

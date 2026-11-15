@@ -1,0 +1,26 @@
+// id: D02
+// feature: 〔示範〕每位訪客的搜尋次數
+// owner: agent（示範查詢，不在 docs/spec/query_catalog.md 內，只用來驗證測試機制）
+// collection: search_events
+// params:
+//   since date
+//   min_searches int
+// returns:
+//   visitor_id string
+//   search_count int
+//   last_searched_at date
+// order: `search_count` 由多到少、`visitor_id`
+// requirements:
+//   1. 只看 `ts` 不早於 `since` 的搜尋事件，依 `visitor_id` 分組。
+//   2. 只回傳 `search_count ≥ min_searches` 的訪客；`last_searched_at` 是該訪客最近一次搜尋的時間。
+// tests: backend/tests/queries/test_mechanism.py
+// BEGIN MONGO
+[
+  // 參數寫成內容恰好是 %(名稱)s 的字串，代入後型態不變。
+  {"$match": {"ts": {"$gte": "%(since)s"}}},
+  {"$group": {"_id": "$visitor_id", "search_count": {"$sum": 1}, "last_searched_at": {"$max": "$ts"}}},
+  {"$match": {"search_count": {"$gte": "%(min_searches)s"}}},
+  {"$sort": {"search_count": -1, "_id": 1}},
+  {"$project": {"_id": 0, "visitor_id": "$_id", "search_count": 1, "last_searched_at": 1}}
+]
+// END MONGO

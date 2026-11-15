@@ -1,0 +1,41 @@
+-- id: B02
+-- feature: 站外文章管理與待處理清單
+-- owner: SuperYoruko（T2，中等）
+-- api: API-39
+-- rules: BR-25、BR-28、BR-55、BR-56、BR-57
+-- params:
+--   pending_only boolean
+--   status text NULL
+--   platform text NULL
+--   is_multi_course boolean NULL
+--   q text NULL
+--   limit int
+--   offset int
+-- returns:
+--   article_id bigint
+--   platform text
+--   original_url text
+--   title text
+--   posted_at timestamptz NULL
+--   crawled_at timestamptz
+--   is_multi_course boolean
+--   status text
+--   review_count bigint
+--   reviewed_offerings jsonb
+--   is_pending boolean
+-- order: `pending_only` 為真時依 `crawled_at` 由舊到新；否則由新到舊；最後依 `article_id`；`limit`、`offset`
+-- performance: MVP p95 < 200 ms
+-- requirements:
+--   1. `review_count`：由該文章產生、狀態不是 Deleted 的站外評價數。
+--   2. `reviewed_offerings`：上述評價對應的班次，JSON 陣列，元素為 `{offering_id, course_code, academic_year, term}`，依 `offering_id` 排序；沒有時為空陣列。
+--   3. `is_pending`：文章狀態為 Active 或 Broken，且 `review_count = 0`（BR-56、`state_machines.md` 第 5 節）。`pending_only` 為真時只回傳待處理的文章。
+--   4. `q` 對標題做部分比對。
+-- test points:
+--   多課文章已建立部分評價時不再是待處理；評價全被刪除後回到待處理；Removed 的文章不是待處理；計數不被班次放大。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_b02.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

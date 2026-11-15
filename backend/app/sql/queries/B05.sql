@@ -1,0 +1,38 @@
+-- id: B05
+-- feature: 課程整併影響範圍預覽
+-- owner: wangLJ1015（T2，中等）
+-- api: API-47
+-- rules: BR-43、BR-45
+-- params:
+--   from_course_code text
+--   into_course_code text
+-- returns:
+--   offering_id bigint
+--   academic_year smallint
+--   term smallint
+--   serial_no text
+--   class_code text NULL
+--   offering_course_name text
+--   instructor_ids bigint[]
+--   instructor_names text[]
+--   internal_count bigint
+--   external_count bigint
+--   published_remark_count bigint
+--   grade_report_count bigint
+--   comment_count bigint
+--   like_count bigint
+-- order: `academic_year` 由新到舊、`term` 由大到小、`serial_no`；不分頁
+-- performance: MVP p95 < 200 ms
+-- requirements:
+--   1. 每列是來源課程目前的一個班次。`into_course_code` 只用來確認目標存在：目標不存在時回傳 0 列。來源或目標課程是否存在由 API 另以 U02 判斷（來源存在但沒有班次時本查詢也回傳 0 列）。
+--   2. `internal_count`、`external_count`：該班次所有狀態的評價數，與整併時寫入的 `Move` 紀錄數一致（W-23）。`published_remark_count`：其中 Published 的數量。
+--   3. `grade_report_count`：所有狀態的成績資料數。`comment_count`：這些評價的 Visible 留言數。`like_count`：這些評價的讚數加總（通用要求 12）。
+-- test points:
+--   各計數不互相放大；加總與實際整併後的 `Move` 紀錄數相同；來源沒有班次時回傳 0 列。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_b05.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

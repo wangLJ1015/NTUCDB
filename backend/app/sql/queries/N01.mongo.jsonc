@@ -1,0 +1,37 @@
+// id: N01
+// feature: 〔MongoDB〕零結果搜尋詞排行
+// owner: SuperYoruko（T3，困難）
+// api: API-60
+// rules: BR-01（訪客也會被記錄）
+// source: MongoDB 集合 `search_events`（`nosql_spec.md`）
+// collection: search_events
+// params:
+//   since date
+//   until date
+//   min_count int
+//   limit int
+// returns:
+//   q_norm string
+//   zero_result_count int
+//   search_count int
+//   zero_ratio double
+//   distinct_visitors int
+//   last_searched_at date
+//   last_result_count int
+// order: `distinct_visitors` 由多到少、`zero_result_count` 由多到少、`q_norm`；套用 `limit`
+// performance: 50 萬筆行為資料下中位數 < 1 s
+// requirements:
+//   1. 只看 `ts` 在 `since`（含）到 `until`（不含）之間、`q_norm` 不為空字串的搜尋事件。
+//   2. 依 `q_norm` 分組：`search_count` 為總次數；`zero_result_count` 為 `result_count = 0` 的次數；`distinct_visitors` 為零結果搜尋中不同 `visitor_id` 的數量；`last_searched_at`、`last_result_count` 取該詞最近一次搜尋。
+//   3. 只保留 `zero_result_count ≥ min_count` 且 `last_result_count = 0`（最近一次仍查不到）的詞。
+//   4. `zero_ratio` = `zero_result_count ÷ search_count`，四捨五入到小數第四位。
+//   5. 必須以 MongoDB 的 aggregation 在資料庫端完成，不得把事件全部讀回 Python 再計算。查詢檔的格式由 P3 定義，要能標出組員撰寫的範圍並以具名參數代入。
+// test points:
+//   時間邊界；最近一次有結果的詞被排除；不同訪客的計數；空字串被排除。
+// general:
+//   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+// tests: backend/tests/queries/test_n01.py
+// guide: docs/team/sql_guide.md
+// BEGIN MONGO
+
+// END MONGO

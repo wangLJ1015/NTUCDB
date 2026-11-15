@@ -1,0 +1,61 @@
+-- id: U08
+-- feature: 我的收藏
+-- owner: MC-Chiang-777（T2，簡單）
+-- api: API-28
+-- rules: BR-33
+-- params:
+--   user_id bigint
+--   limit int
+--   offset int
+-- returns:
+--   bookmarked_at timestamptz
+--   is_available boolean
+--   remark_id bigint
+--   kind text
+--   course_code text
+--   course_name text
+--   offering_id bigint
+--   academic_year smallint
+--   term smallint
+--   serial_no text
+--   class_code text NULL
+--   offering_course_name text
+--   instructor_ids bigint[]
+--   instructor_names text[]
+--   quality_score smallint
+--   coolness_score smallint
+--   sweetness_score smallint
+--   substance_score smallint
+--   avg_score numeric
+--   score_source text
+--   tags text[]
+--   like_count bigint
+--   comment_count bigint
+--   liked_by_me boolean
+--   bookmarked_by_me boolean
+--   is_mine boolean
+--   published_at timestamptz
+--   updated_at timestamptz
+--   author_display text NULL
+--   content text NULL
+--   article_id bigint NULL
+--   platform text NULL
+--   article_title text NULL
+--   article_url text NULL
+--   article_posted_at timestamptz NULL
+--   article_status text NULL
+-- order: `bookmarked_at` 由新到舊、`remark_id` 由大到小；`limit`、`offset`
+-- performance: MVP p95 < 100 ms
+-- requirements:
+--   1. 回傳該使用者的所有收藏。`is_available` 表示評價目前為 Published。
+--   2. `is_available` 為假時，除了 `remark_id` 以外的 U04 欄位都為空值（陣列欄位為空陣列、布林欄位為假），不得透露未公開評價的內容。
+--   3. `is_available` 為真時，U04 欄位的規則與 U04 相同，`viewer_id` 即 `user_id`。
+-- test points:
+--   收藏的評價被隱藏後仍列出但不含內容；匿名；排序。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_u08.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

@@ -4,7 +4,7 @@
 
 把散落在 PTT、Dcard 與口耳相傳的課程資訊收攏到同一門課底下：開課資訊、站內外評價、歷年成績分布與 AI 摘要。
 
-> 目前完成基礎建設（P1）與資料庫 schema（P2）：前後端骨架、健康檢查、關卡腳本與 CI，以及 18 張資料表、約束、trigger 的 migration。功能尚未實作，完整的安裝說明與使用示例會在 P12 補上。
+> 目前完成基礎建設（P1）、資料庫 schema（P2）與查詢合約（P3）：前後端骨架、健康檢查、關卡腳本與 CI，18 張資料表、約束、trigger 的 migration，以及 26 個查詢的空白查詢檔、載入器與合約測試。功能尚未實作，完整的安裝說明與使用示例會在 P12 補上。
 
 ## 開發環境
 
@@ -67,6 +67,7 @@ uv run --project backend python -m pytest backend/tests scripts/tests
 
 - 自動測試只連 `.env` 中的 `TEST_DATABASE_URL`（Neon 的 `test` branch）與 MongoDB 的 `MONGODB_TEST_DB`，不會碰開發或正式資料。
 - 缺少連線設定時，需要資料庫的測試會直接失敗，不會跳過。
+- 查詢的合約測試（`backend/tests/queries/`）：每個查詢一個測試檔，每個測試跑兩次，`[fake]` 用 Python 算出的預期結果，`[sql]`／`[mongo]` 執行 `backend/app/sql/queries/` 的查詢檔；查詢檔仍是空白時後者顯示為 `xfailed`（待完成）。走 `TEST_DATABASE_URL_DIRECT`，每次在名稱隨機的 schema 中進行，結束時刪除。組員怎麼寫查詢見 [`docs/team/sql_guide.md`](docs/team/sql_guide.md)。
 - schema 的測試（`backend/tests/schema/`）走 `TEST_DATABASE_URL_DIRECT`，在 test branch 的專用 schema `schema_test` 套用 migration，每次重建，不動 `public`。
 - `python scripts/gate.py P1` 執行某一階段的關卡（測試、前端建置、查詢邊界、規格鎖定、機密掃描），結果寫到 `.gate/P1.json`。檢查項目見 `scripts/gate.py` 開頭與 `docs/plan/roadmap.md` 5.4 節。
 - Lint：`uv run --project backend ruff check .`、`uv run --project backend ruff format --check .`
@@ -77,7 +78,7 @@ uv run --project backend python -m pytest backend/tests scripts/tests
 |---|---|
 | `backend/` | FastAPI 後端：`app/`（API 與交易）、`app/sql/queries/`（組員撰寫的查詢）、`migrations/`、`tests/` |
 | `frontend/` | React 前端（Vite、TypeScript、TanStack Query、React Router） |
-| `scripts/` | 關卡腳本 `gate.py`、migration 腳本 `migrate.py`、備份還原 `backup.py` 與 `restore.py`、實測腳本 `spike/`，之後的資料產生腳本 |
+| `scripts/` | 關卡腳本 `gate.py`、migration 腳本 `migrate.py`、備份還原 `backup.py` 與 `restore.py`、查詢試寫用的 `query_sandbox.py`、實測腳本 `spike/`，之後的資料產生腳本 |
 | `data/` | ETL 的中間產物（不進版控） |
 | `docs/` | 規格、藍圖、角色、檢查報告 |
 

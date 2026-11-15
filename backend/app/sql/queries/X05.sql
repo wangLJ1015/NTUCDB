@@ -1,0 +1,36 @@
+-- id: X05
+-- feature: 標籤共現與分數關聯
+-- owner: MC-Chiang-777（T3，困難）
+-- api: API-60
+-- rules: BR-16、BR-17
+-- params:
+--   min_pair_count int
+--   kind text NULL
+--   limit int
+-- returns:
+--   tag_a text
+--   tag_b text
+--   pair_count bigint
+--   tag_a_count bigint
+--   tag_b_count bigint
+--   lift numeric
+--   avg_score_with_pair numeric
+--   avg_score_overall numeric
+--   score_diff numeric
+-- order: `lift` 由大到小、`pair_count` 由多到少、`tag_a`、`tag_b`；套用 `limit`
+-- performance: perf 中位數 < 3 s
+-- requirements:
+--   1. 母體 N：至少有一個標籤的已公開評價（`kind` 有值時只看該種）。
+--   2. `tag_a_count`、`tag_b_count`：母體中帶有該標籤的評價數；`pair_count`：同時帶有兩個標籤的評價數。每一對只出現一次，`tag_a` 依位元組順序（C collation）小於 `tag_b`。
+--   3. `lift` = `pair_count × N ÷ (tag_a_count × tag_b_count)`，四捨五入到小數第四位。
+--   4. `avg_score_with_pair`：同時帶有兩個標籤的評價的平均分數；`avg_score_overall`：母體的平均分數；`score_diff` 為兩者相減。
+--   5. 只回傳 `pair_count ≥ min_pair_count` 的組合。
+-- test points:
+--   每對只出現一次；lift 與 Python 計算一致；沒有標籤的評價不在母體；`kind` 篩選同時影響母體與計數。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_x05.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

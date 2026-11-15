@@ -1,0 +1,33 @@
+// id: N02
+// part: MongoDB 部分（SQL 部分在 N02.sql）
+// feature: 〔MongoDB＋SQL〕高瀏覽但評價少的課程
+// owner: SuperYoruko（T3，困難）
+// api: API-60
+// rules: BR-43、BR-50、BR-52
+// source: MongoDB 集合 `course_view_events`，加上 PostgreSQL
+// collection: course_view_events
+// params:
+//   since date
+//   until date
+//   top_n int
+// returns:
+//   course_code string
+//   view_count int
+//   distinct_visitors int
+// order: `distinct_visitors` 由多到少、`course_code`，取前 `top_n`
+// performance: MongoDB 部分 < 1 s；SQL 部分 MVP < 300 ms
+// requirements:
+//   1. MongoDB 部分：`ts` 在 `since`（含）到 `until`（不含）之間，依 `course_code` 分組，計算瀏覽次數與不同 `visitor_id` 數。規則同 N01 要求 5。
+//   2. API 把 MongoDB 部分的結果依原順序拆成三個等長陣列，交給 SQL 部分。
+//   3. SQL 部分：把每個 `course_code` 對應到最終課程（整併前記錄的瀏覽仍算在新課程上）；對應到同一門最終課程的多個課號，`view_count` 與 `distinct_visitors` 相加（不同課號的訪客可能重複，報告中說明這是上限估計）。不存在於 `COURSE` 的課號，以及最終課程已刪除的課號都忽略。
+//   4. `published_remark_count`：最終課程的已公開評價數；`recent_remark_count`：其中 `published_at ≥ recent_since` 的數量。只回傳 `published_remark_count ≤ max_remarks` 的課程。
+//   5. `visitors_per_remark` = `distinct_visitors ÷ published_remark_count`，評價數為 0 時為空值。`rank` 為依排序的名次（從 1 開始、不並列）。
+// test points:
+//   舊課號的瀏覽併到新課程；不存在的課號被忽略；評價數為 0 的課程；陣列長度不一致時由 API 擋下（422）。
+// general:
+//   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+// tests: backend/tests/queries/test_n02.py
+// guide: docs/team/sql_guide.md
+// BEGIN MONGO
+
+// END MONGO

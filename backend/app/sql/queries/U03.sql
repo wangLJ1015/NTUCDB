@@ -1,0 +1,37 @@
+-- id: U03
+-- feature: 歷年開課班次與教師
+-- owner: SuperYoruko（T2，中等）
+-- api: API-12
+-- rules: BR-08、BR-09、BR-10、BR-12
+-- params:
+--   course_code text
+-- returns:
+--   offering_id bigint
+--   academic_year smallint
+--   term smallint
+--   serial_no text
+--   class_code text NULL
+--   offering_course_name text
+--   status text
+--   schedule_text text NULL
+--   location_text text NULL
+--   instructor_ids bigint[]
+--   instructor_names text[]
+--   remark_count bigint
+--   avg_score numeric NULL
+--   has_grade_report boolean
+-- order: `academic_year` 由新到舊、`term` 由大到小、`class_code`（空值在前）、`serial_no`；不分頁
+-- performance: MVP p95 < 100 ms
+-- requirements:
+--   1. 回傳目前屬於該課程的所有班次（含整併移入的），Active 與 Cancelled 都要回傳，`status` 讓前端標示「已停開」（BR-59）。
+--   2. 教師陣列同 M03 要求 4。
+--   3. `remark_count`、`avg_score` 只算該班次的已公開評價；`has_grade_report` 表示該班次有 Published 的成績資料。
+-- test points:
+--   合授班次；計數不被教師數放大；沒有評價的班次 `avg_score` 為空值。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_u03.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL
