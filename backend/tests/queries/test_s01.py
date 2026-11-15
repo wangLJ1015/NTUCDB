@@ -108,6 +108,15 @@ def build() -> tuple[Dataset, dict[str, Any]]:
     ds.grade(o2, dave, {"b": 100}, class_size=25, submitted_at=BEFORE)
     ds.grade(o3, dave, {"c": 100}, status="Pending", submitted_at=BEFORE)
 
+    # ---- 同一時間公開的兩份評價、同一學期的兩個班次（沒有變動，只用 course_code 查）----
+    tie_a = course("S610", "同時間的評價與同學期的班次")
+    tie_b = ds.offering("S610", 115, 1, str(next(serial)), [teacher])
+    n["tie_offerings"] = (tie_a, tie_b)
+    remark(tie_a, content="先建立的評價")
+    remark(tie_b, content="後建立的評價")
+    ds.grade(tie_a, dave, {"a": 10}, submitted_at=BEFORE)
+    ds.grade(tie_b, dave, {"a": 20}, submitted_at=BEFORE)
+
     # ---- 不是最終課程或已刪除 ----
     ds.course("S900", "已併入 S100", "DEPT", merged_into="S100")
     ds.course("S910", "已刪除的課", "DEPT", status="Deleted")
@@ -116,23 +125,15 @@ def build() -> tuple[Dataset, dict[str, Any]]:
 
 DATASET, N = build()
 
-GRADE_KEYS = {"a+": "a_plus", "a-": "a_minus", "b+": "b_plus", "b-": "b_minus"}
-GRADE_KEYS.update({"c+": "c_plus", "c-": "c_minus"})
-
 
 def normalize(row: dict[str, Any]) -> dict[str, Any]:
-    """規格沒有規定的 JSON 細節不比對：標籤在元素中的順序、站內外各自沒有的鍵是否省略，
-    以及十個等第的鍵名（a_plus、pct_a_plus、A+ 都接受）。"""
+    """查詢目錄沒有規定的兩個 JSON 細節不比對：`recent_remarks` 元素中標籤的順序，
+    以及站內評價的 `article_title`、站外評價的 `content` 是省略還是空值。
+    其餘（包含 `pct` 的鍵名 a_plus……f）都要與目錄一致。"""
     for remark in row["recent_remarks"]:
         remark["tags"] = sorted(remark.get("tags") or [])
         remark.setdefault("content", None)
         remark.setdefault("article_title", None)
-    for grade in row["grade_summary"]:
-        pct = {}
-        for key, value in grade["pct"].items():
-            key = key.lower().removeprefix("pct_")
-            pct[GRADE_KEYS.get(key, key)] = value
-        grade["pct"] = pct
     return row
 
 
@@ -156,7 +157,8 @@ def test_courses_that_need_a_new_summary_in_order(run: Runner) -> None:
 
 def test_courses_that_do_not_need_a_new_summary(run: Runner) -> None:
     returned = set(column(batch(run), "course_code"))
-    not_returned = ["S110", "S210", "S300", "S400", "S401", "S410", "S420", "S430", "S900", "S910"]
+    not_returned = ["S110", "S210", "S300", "S400", "S401", "S410", "S420", "S430", "S610"]
+    not_returned += ["S900", "S910"]
     assert returned.isdisjoint(not_returned)
 
 
@@ -241,6 +243,25 @@ def test_full_row(run: Runner) -> None:
         },
         {"academic_year": 114, "term": 2, "class_size": 25, "pct": {**empty, "b": Decimal("100")}},
     ]  # fmt: skip
+
+
+def test_ties_are_broken_by_the_larger_id(run: Runner) -> None:
+    row = one(batch(run, course_code="S610"))
+    # 兩份評價同一時間公開：remark_id 大的在前。
+    assert [remark["content"] for remark in row["recent_remarks"]] == [
+        "後建立的評價",
+        "先建立的評價",
+    ]
+    # 兩個班次同一學期：offering_id 大的在前。
+    assert [grade["pct"]["a"] for grade in row["grade_summary"]] == [Decimal("20"), Decimal("10")]
+
+
+def test_grade_keys_are_the_same_as_the_api(run: Runner) -> None:
+    row = one(batch(run, course_code="S600"))
+    for grade in row["grade_summary"]:
+        assert set(grade["pct"]) == {
+            "a_plus", "a", "a_minus", "b_plus", "b", "b_minus", "c_plus", "c", "c_minus", "f",
+        }  # fmt: skip
 
 
 def test_recent_remarks_are_limited_and_contain_no_author_information(run: Runner) -> None:

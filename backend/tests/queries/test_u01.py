@@ -128,6 +128,15 @@ def test_minimum_scores_exclude_courses_without_remarks(run: Runner) -> None:
     assert search(run, min_substance=Decimal("4.5"), min_coolness=Decimal("3.5")) == []
 
 
+def test_minimum_scores_compare_the_rounded_value(run: Runner) -> None:
+    # CS3030 的 avg_coolness 是 11 / 3 = 3.666…，回傳值 3.67：門檻 3.67 時仍要回傳。
+    assert column(search(run, min_coolness=Decimal("3.67")), "course_code") == ["CS3030"]
+    assert search(run, min_coolness=Decimal("3.68")) == []
+    # avg_score 是 46 / 12 = 3.8333…，回傳值 3.83。
+    assert column(search(run, min_avg=Decimal("3.83")), "course_code") == ["CS3030"]
+    assert search(run, min_avg=Decimal("3.84")) == []
+
+
 def test_sort_by_score_puts_nulls_last_in_both_directions(run: Runner) -> None:
     rows = search(run, sort="avg_score", order_desc=True)
     assert column(rows, "course_code") == [

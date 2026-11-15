@@ -45,7 +45,7 @@
 --   3. `matched_old_name`：目前課名、課號、識別碼都沒命中，而是因舊課程課名或當期課名命中時，回傳命中的那個名稱（多個時取字串最小者）；否則為空值。被併入的舊課程本身不出現在結果中。
 --   4. `dept_code`：課程的開設系所。`instructor_id`：課程至少有一個 Active 的班次由該教師授課。`academic_year`、`term`：課程至少有一個 Active 的班次在該學期（只給學年度時比對整個學年度）。
 --   5. `tags`：陣列中的每個標籤，都至少出現在該課的一份已公開評價上（不必在同一份）。
---   6. 各項平均、`avg_score`、`internal_count`、`external_count` 依通用要求 6 計算（BR-52）。任一個 `min_*` 有值時，沒有已公開評價的課程不回傳。
+--   6. 各項平均、`avg_score`、`internal_count`、`external_count` 依通用要求 6 計算（BR-52）。任一個 `min_*` 有值時，沒有已公開評價的課程不回傳；`min_*` 以四捨五入後的回傳值比較（回傳值大於或等於門檻才回傳）。
 --   7. `top_tags`：該課已公開評價中出現次數最多的最多 5 個標籤，次數相同依標籤字串排序。
 --   8. `last_offered_year`、`last_offered_term`：該課最晚的 Active 班次學期（學年度優先，再比學期）；沒有 Active 班次時為空值。
 --   9. `sort` 為 `avg_score`、`quality`、`coolness`、`sweetness`、`substance`、`remark_count`（站內加站外）或 `course_code`；不論升降冪，空值一律排在最後；相同時依已公開評價數由多到少，再依 `course_code`。

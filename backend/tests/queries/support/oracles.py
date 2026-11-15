@@ -94,7 +94,7 @@ def m02(w: World, p: Params) -> list[Row]:
         )
     rows = order_by(
         rows,
-        (lambda r: r["instructor_name"] != q, "asc"),
+        (lambda r: r["instructor_name"].strip().lower() != q.lower(), "asc"),
         (lambda r: r["offering_count"], "desc"),
         (lambda r: r["instructor_id"], "asc"),
     )

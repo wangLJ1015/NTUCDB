@@ -11,6 +11,9 @@ SMITH = DATASET.instructor("John Smith", "MATH")
 PERCENT = DATASET.instructor("100%老師", None)
 UNDERSCORE = DATASET.instructor("A_B 老師", None)
 OLD_DEPT = DATASET.instructor("舊系教師", "OLDD")
+# 姓名包含「John Smith」、而且班次比 John Smith 多的另一位教師。
+SMITHSON = DATASET.instructor("John Smithson", "MATH")
+DATASET.offering("MA1000", 115, 2, "50001", [SMITHSON])
 
 
 def test_partial_match_and_known_row(run: Runner) -> None:
@@ -52,10 +55,18 @@ def test_exact_match_first_then_offering_count_then_id(run: Runner) -> None:
 
 
 def test_trim_and_case_insensitive(run: Runner) -> None:
+    # 兩位都只是部分符合，依班次數：John Smithson 1 個、John Smith 0 個。
     rows = run.check(q="  smith ", include_deleted=False, limit=20)
-    assert column(rows, "instructor_id") == [SMITH]
+    assert column(rows, "instructor_id") == [SMITHSON, SMITH]
     rows = run.check(q="JOHN", include_deleted=False, limit=20)
-    assert column(rows, "instructor_id") == [SMITH]
+    assert column(rows, "instructor_id") == [SMITHSON, SMITH]
+
+
+def test_exact_match_ignores_case_and_surrounding_spaces(run: Runner) -> None:
+    # 「完全相同」的比對方式與要求 1 相同：去掉前後空白、英文不分大小寫。
+    for q in ("John Smith", " JOHN SMITH ", "john smith"):
+        rows = run.check(q=q, include_deleted=False, limit=20)
+        assert column(rows, "instructor_id") == [SMITH, SMITHSON]
 
 
 def test_wildcards_are_literal(run: Runner) -> None:

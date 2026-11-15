@@ -22,9 +22,9 @@
 -- order: 見要求 5；套用 `limit`
 -- performance: perf 中位數 < 2 s
 -- requirements:
---   1. 對象是最終課程，`dept_code` 有值時只看該系所開設的課；該課已公開評價數至少 `min_remarks`，且至少一個班次有 Published 成績。
+--   1. 對象是最終課程，`dept_code` 有值時只看該系所開設的課；該課已公開評價數至少 `min_remarks`，且至少一個班次有 Published 成績。沒有已公開評價的課程一律不列入（即使 `min_remarks` 為 0），因為沒有甜度可以比較。
 --   2. 每個班次的高分比例 = 該班次最新一份 Published 成績（BR-39）的 A+、A、A- 比例相加，空白當 0。課程的 `high_grade_pct` 是這些班次高分比例的平均（每個班次同權），`graded_offering_count` 是班次數。
---   3. `sweetness_rank_pct`、`high_grade_rank_pct`：在符合要求 1 的所有課程中，`avg_sweetness`、`high_grade_pct` 由小到大的百分位排名：（名次 − 1）÷（課程數 − 1），同值同名次，只有一門課時為 0；四捨五入到小數第四位。
+--   3. `sweetness_rank_pct`、`high_grade_rank_pct`：在符合要求 1 的所有課程中，`avg_sweetness`、`high_grade_pct` 由小到大的百分位排名：（名次 − 1）÷（課程數 − 1），同值同名次，只有一門課時為 0；四捨五入到小數第四位。排名用的 `avg_sweetness`、`high_grade_pct` 是四捨五入後的回傳值，所以回傳值相同的課程同名次。
 --   4. `gap = sweetness_rank_pct − high_grade_rank_pct`。正值表示評價說甜、但實際高分比例相對低。
 --   5. `direction`：`over` 只回傳 `gap > 0`，依 `gap` 由大到小；`under` 只回傳 `gap < 0`，依 `gap` 由小到大；`both` 全部回傳，依 `gap` 絕對值由大到小。最後都依 `course_code`。
 -- test points:

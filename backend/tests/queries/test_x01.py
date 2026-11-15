@@ -62,6 +62,10 @@ def build() -> Dataset:
     xa7 = course("XA7", "DA", [1, 1], [None])
     ds.grade(xa7[0], carol, {"a": 100}, status="Pending")
     course("XB1", "DB", [3, 4], [{"a": 55}])
+    # 系所 DC：兩門課的高分比例四捨五入後相同（33.335 → 33.34 與 33.34），各只有一份評價。
+    ds.dept("DC", "丙系", "測試學院")
+    course("XC1", "DC", [2], [{"a": 33.33}, {"a": 33.34}])
+    course("XC2", "DC", [4], [{"a": 33.34}])
     # 已併入他課的課程不是最終課程。
     ds.course("XA9", "已併入 XA1", "DA", merged_into="XA1")
     return ds
@@ -144,6 +148,17 @@ def test_courses_without_published_grades_or_enough_remarks_are_excluded(run: Ru
     codes = column(gaps(run, dept_code=None, min_remarks=1), "course_code")
     assert "XA7" not in codes and "XA9" not in codes
     assert gaps(run, min_remarks=3) == []
+
+
+def test_ranks_use_the_rounded_values(run: Runner) -> None:
+    rows = gaps(run, dept_code="DC", min_remarks=1)
+    # 高分比例的回傳值都是 33.34，所以同名次；用四捨五入前的值排名會分出先後。
+    assert [
+        (r["course_code"], r["high_grade_pct"], r["high_grade_rank_pct"], r["gap"]) for r in rows
+    ] == [
+        ("XC2", Decimal("33.34"), Decimal("0"), Decimal("1")),
+        ("XC1", Decimal("33.34"), Decimal("0"), Decimal("0")),
+    ]
 
 
 def test_limit(run: Runner) -> None:

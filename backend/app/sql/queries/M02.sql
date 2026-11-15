@@ -15,7 +15,7 @@
 --   dept_name text NULL
 --   status text
 --   offering_count bigint
--- order: 姓名與 `q` 完全相同者在前，其次 `offering_count` 由多到少，再依 `instructor_id`；套用 `limit`
+-- order: 姓名與 `q` 完全相同者在前（比對方式同要求 1：去掉前後空白、英文不分大小寫），其次 `offering_count` 由多到少，再依 `instructor_id`；套用 `limit`
 -- performance: MVP p95 < 50 ms
 -- requirements:
 --   1. 教師姓名包含 `q`（去掉前後空白後比對，英文不分大小寫）。

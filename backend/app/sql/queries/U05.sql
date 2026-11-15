@@ -50,7 +50,7 @@
 --   1. 評價為 Published 時任何人都可讀取；不是 Published 時，只有 `viewer_id` 是站內作者本人，或 `viewer_is_admin` 為真時才回傳，否則回傳 0 列。
 --   2. `author_display`、`is_mine` 同 U04；Admin 讀取匿名評價時 `author_display` 仍為 `匿名`。
 --   3. `comments` 是 JSON 陣列，依 `created_at`、`comment_id` 由舊到新；`viewer_is_admin` 為假時只含 Visible 的留言，為真時另含 Hidden 的留言（供 Admin 恢復，BR-58），Deleted 一律不含。每個元素為 `{comment_id, user_display, content, status, created_at, updated_at, is_mine}`，`user_display` 為留言者 username，帳號已刪除時為 `已刪除的使用者`。沒有留言時為空陣列。
---   4. `published_at` 在從未公開過時為空值。
+--   4. `published_at` 在從未公開過時為空值（U04 欄位允許空值的例外）。
 -- test points:
 --   三種身分對 Published、Pending、Hidden、Deleted 的可見性；匿名；Hidden 與 Deleted 的留言不出現；留言順序。
 -- general:

@@ -19,7 +19,7 @@
 -- order: `period_start`、`item_type`；不分頁
 -- performance: MVP 中位數 < 3 s
 -- requirements:
---   1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
+--   1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間，第一個區間從 `from_time` 所在的那一天（或那一週）的開頭起算；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
 --   2. 站內評價（`item_type = remark`）：每份評價的第一筆 `Approve` 或 `Reject` 紀錄算一次審核，落在 `action_at` 所在的區間；時效 = 該紀錄的 `action_at` − 評價的 `created_at`。作者修改後的再次審核不計入（已知限制，報告中說明）。
 --   3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及審核者的 `user_id`（經 `ADMIN` 對應）等於 `submitter_id` 的 Admin 投稿（Q-04；辨識方式依 11/12 補充修訂 R-07，不以 `reviewed_at = submitted_at` 判斷）。R-13 禁止 Admin 核准或退回自己的投稿，所以審核（G2、G3）的審核者一定不是投稿者，這個條件不會誤把真正的審核排除。已知限制：下架（G4）會覆寫 `reviewer_id`、`reviewed_at`，所以被其他 Admin 下架的成績一律算成一次審核，原本直接公開的也無法再辨識；Admin 下架自己投稿的成績時，仍會被辨識為直接公開。
 --   4. `approved_count`：評價為 `Approve`、成績為審核後 Published。`approve_rate` = `approved_count ÷ decided_count`，四捨五入到小數第四位，沒有審核時為空值。

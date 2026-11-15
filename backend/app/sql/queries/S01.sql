@@ -38,8 +38,8 @@
 --        - 該課成績資料的 `reviewed_at`（涵蓋審核通過、下架 G4，以及 Admin 投稿直接公開，此時 `reviewed_at` 等於 `submitted_at`），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
 --      - 減 5 分鐘的緩衝是為了涵蓋在 `data_as_of` 之前開始、之後才提交的寫入交易（它們的時間早於 `data_as_of`，但上一輪讀不到）；代價是緩衝內的變動最多讓下一輪多生成一次。
 --   4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。符合要求 3 但已沒有任何已公開評價與 Published 成績的課程照常回傳（計數為 0、陣列為空），由 W-27 清空摘要。
---   5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊，元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
---   6. `grade_summary`：該課每個有 Published 成績的班次取最新一份（BR-39），最多 8 個班次、由新到舊，元素為 `{academic_year, term, class_size, pct}`，`pct` 為十個等第的物件。
+--   5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊（相同時依 `remark_id` 由大到小），元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
+--   6. `grade_summary`：該課每個有 Published 成績的班次取最新一份（BR-39），最多 8 個班次、由新到舊（學年度、學期，相同時依 `offering_id` 由大到小），元素為 `{academic_year, term, class_size, pct}`，`pct` 為十個等第的物件，鍵名與 API 的 `pct` 相同（`a_plus`、`a`、`a_minus`……`f`）。
 -- test points:
 --   `summary_version` 等於讀取當下的 `ai_summary_updated_at`；需要更新的判定（摘要已失效、新公開、R3 修改回待審、R9 撤回、標籤寫入、管理紀錄、成績審核與下架、直接公開的成績各一；5 分鐘緩衝的邊界；沒有變動的課程不回傳）；資料全部撤下的課程仍回傳；已併入的課程不回傳；`recent_remarks` 沒有作者資訊；成績只取每班次最新一份。
 -- general:
