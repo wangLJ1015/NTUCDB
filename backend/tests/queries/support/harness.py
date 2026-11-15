@@ -162,6 +162,27 @@ def same(actual: Any, expected: Any, tolerance: Decimal | None = None) -> bool:
     return actual == expected
 
 
+def conform(actual: Any, expected: Any) -> Any:
+    """把已經比對相同（`same`）的實際值轉成與預期值相同的 Python 型態。
+
+    jsonb 欄位讀回來時，時間是 ISO 8601 字串、數字是 int 或 float；預期值用的是
+    datetime 與 Decimal。其餘的值原樣回傳。
+    """
+    if isinstance(expected, datetime) and isinstance(actual, str):
+        return datetime.fromisoformat(actual)
+    if (
+        isinstance(expected, Decimal)
+        and isinstance(actual, int | float)
+        and not isinstance(actual, bool)
+    ):
+        return Decimal(str(actual))
+    if isinstance(expected, list) and isinstance(actual, list):
+        return [conform(a, e) for a, e in zip(actual, expected, strict=True)]
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return {key: conform(value, expected.get(key)) for key, value in actual.items()}
+    return actual
+
+
 def _show(value: Any) -> str:
     text = repr(value) if not isinstance(value, datetime | Decimal) else str(value)
     return text if len(text) <= 300 else text[:300] + "…"
@@ -206,7 +227,9 @@ class Runner:
     """一個查詢在一種執行方式下的入口。
 
     `runner(**params)` 執行查詢並回傳每列一個 dict；檔頭標為 NULL 的參數可以省略（視為空值）。
-    `runner.check(**params)` 另外和 Python 算出的預期結果逐列比對，再回傳結果。
+    `runner.check(**params)` 另外和 Python 算出的預期結果逐列比對，再回傳結果；回傳前把
+    jsonb 欄位中的時間字串與數字轉成 datetime 與 Decimal，所以可以直接和已知答案比較。
+    要和手寫的已知答案比較時一律用 `check`。
     """
 
     def __init__(
@@ -281,7 +304,9 @@ class Runner:
             rows = [transform(dict(row)) for row in rows]
             expected = [transform(dict(row)) for row in expected]
         assert_rows(self.query.query_id, rows, expected, params=self.last_params, approx=approx)
-        return rows
+        # 比對通過後，把 JSON 裡的時間字串與數字換成和預期相同的 Python 型態，
+        # 測試接著用 == 與手寫的已知答案比較時，兩種執行方式的結果才一致。
+        return [conform(got, want) for got, want in zip(rows, expected, strict=True)]
 
 
 def one(rows: list[Row]) -> Row:

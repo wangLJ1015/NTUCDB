@@ -1,6 +1,8 @@
-"""P3 關卡：用一個不在查詢目錄內的示範查詢（demo/D01.sql）驗證測試機制。
+"""P3 關卡：用不在查詢目錄內的示範查詢（demo/）驗證測試機制。
 
-示範查詢的功能（各學院的系所數）不屬於 docs/spec/query_catalog.md 的任何查詢。
+示範查詢的功能不屬於 docs/spec/query_catalog.md 的任何查詢：D01 各學院的系所數、
+D02（MongoDB）每位訪客的搜尋次數、D03 各帳號狀態的使用者名單。D03 的回傳欄位含
+numeric、timestamptz 與內含時間的 jsonb，用來驗證這些型態在真正執行查詢時的比對。
 這裡確認合約測試在三種情況下的反應都正確：
 
 * 查詢檔空白：測試標記為待完成（xfail），API 回 501 與查詢代號。
@@ -11,6 +13,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -31,19 +35,23 @@ from app.queries import (
     render_pipeline,
 )
 from tests.queries.conftest import FAKE_NOW, build_runner
-from tests.queries.support.dataset import ts
+from tests.queries.support.dataset import T0, ts
 from tests.queries.support.harness import ContractViolation, Runner
 from tests.queries.support.scenarios import ARTS, ENGINEERING, SCIENCE, campus
-from tests.queries.support.world import World, order_by
+from tests.queries.support.world import World, order_by, rnd
 
 DEMO_FILE = Path(__file__).parent / "demo" / "D01.sql"
 MONGO_DEMO_FILE = Path(__file__).parent / "demo" / "D02.mongo.jsonc"
+STATUS_DEMO_FILE = Path(__file__).parent / "demo" / "D03.sql"
 QUERY_ID = "D01"
 EVENT_COLLECTION = "search_events"
 DATASET, C = campus()
 for _visitor, _minute in (("v1", 1), ("v1", 2), ("v1", 3), ("v2", 4), ("v2", 5), ("v3", 6)):
     DATASET.search_event("demo", ts(f"2026-03-02 10:0{_minute}"), _visitor, 1)
 DATASET.search_event("demo", ts("2026-02-01 10:00"), "v3", 1)
+# D03 用：兩位建立時間較晚的使用者（其餘七位都在 2026-01-01 09:00 建立）。
+GINA = DATASET.user("gina", created_at=ts("2026-02-10 08:30"))
+HANK = DATASET.user("hank", status="Deleted", created_at=ts("2026-02-11 21:15"))
 
 
 def demo_oracle(w: World, p: dict[str, Any]) -> list[dict[str, Any]]:
@@ -247,6 +255,128 @@ def test_sql_errors_do_not_break_later_queries(sql_runner: Callable[..., Runner]
         runner(include_deleted=False, min_depts=1)
     correct = sql_runner(lambda text: text)
     assert len(correct.check(include_deleted=False, min_depts=1)) == 3
+
+
+# ---- numeric、timestamptz 與內含時間的 jsonb（D03）-------------------------
+
+
+def status_demo_oracle(w: World, p: dict[str, Any]) -> list[dict[str, Any]]:
+    since = p["created_since"]
+    picked = [u for u in w.users.values() if since is None or u["created_at"] >= since]
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for user in picked:
+        groups.setdefault(user["account_status"], []).append(user)
+    rows = [
+        {
+            "account_status": status,
+            "user_count": len(users),
+            "share": rnd(Fraction(len(users), len(picked))),
+            "first_created_at": min(u["created_at"] for u in users),
+            "users": [
+                {"user_id": u["user_id"], "username": u["username"], "created_at": u["created_at"]}
+                for u in sorted(users, key=lambda u: u["user_id"])
+            ],
+        }
+        for status, users in groups.items()
+    ]
+    return order_by(
+        rows, (lambda r: r["user_count"], "desc"), (lambda r: r["account_status"], "asc")
+    )
+
+
+@pytest.fixture
+def status_runner(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[..., Runner]:
+    """D03 的 Runner；`mode` 是 fake 或 sql，`edit` 可以把查詢改壞。"""
+
+    def make(mode: str = "sql", edit: Callable[[str], str] = lambda text: text) -> Runner:
+        path = tmp_path / "D03.sql"
+        path.write_text(edit(STATUS_DEMO_FILE.read_text(encoding="utf-8")), encoding="utf-8")
+        query = parse_query_file(path)
+        if mode == "fake":
+            return Runner(query, "fake", DATASET, now=FAKE_NOW, oracle=status_demo_oracle)
+        conn, now = request.getfixturevalue("loaded_db")
+        return Runner(query, "sql", DATASET, now=now, conn=conn, oracle=status_demo_oracle)
+
+    return make
+
+
+@pytest.mark.parametrize("mode", ["fake", "sql"])
+def test_known_answers_with_times_inside_json(
+    status_runner: Callable[..., Runner], mode: str
+) -> None:
+    """已知答案直接寫成 datetime 與 Decimal，兩種執行方式都要能用 == 比較。"""
+    runner = status_runner(mode)
+    rows = runner.check(created_since=ts("2026-02-01 00:00"))
+    assert rows == [
+        {
+            "account_status": "Active",
+            "user_count": 1,
+            "share": Decimal("0.50"),
+            "first_created_at": ts("2026-02-10 08:30"),
+            "users": [{"user_id": GINA, "username": "gina", "created_at": ts("2026-02-10 08:30")}],
+        },
+        {
+            "account_status": "Deleted",
+            "user_count": 1,
+            "share": Decimal("0.50"),
+            "first_created_at": ts("2026-02-11 21:15"),
+            "users": [{"user_id": HANK, "username": "hank", "created_at": ts("2026-02-11 21:15")}],
+        },
+    ]
+    rows = runner.check()  # created_since 省略，視為空值
+    assert [(r["account_status"], r["user_count"], r["share"]) for r in rows] == [
+        ("Active", 5, Decimal("0.56")),
+        ("Deleted", 2, Decimal("0.22")),
+        ("Suspended", 2, Decimal("0.22")),
+    ]
+    assert rows[1]["first_created_at"] == T0
+    assert rows[1]["users"] == [
+        {"user_id": C.frank, "username": "frank", "created_at": T0},
+        {"user_id": HANK, "username": "hank", "created_at": ts("2026-02-11 21:15")},
+    ]
+
+
+def test_wrong_time_inside_json_fails(status_runner: Callable[..., Runner]) -> None:
+    runner = status_runner(
+        edit=lambda text: text.replace(
+            "'created_at', created_at)", "'created_at', created_at + interval '1 hour')"
+        )
+    )
+    with pytest.raises(AssertionError, match="第 1 列的 users"):
+        runner.check()
+
+
+def test_time_inside_json_needs_a_time_zone(status_runner: Callable[..., Runner]) -> None:
+    runner = status_runner(
+        edit=lambda text: text.replace(
+            "'created_at', created_at)",
+            "'created_at', to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS'))",
+        )
+    )
+    with pytest.raises(AssertionError, match="第 1 列的 users"):
+        runner.check()
+
+
+def test_wrong_rounding_and_wrong_timestamp_fail(status_runner: Callable[..., Runner]) -> None:
+    runner = status_runner(edit=lambda text: text.replace("picked), 2) AS share", "picked), 1)"))
+    with pytest.raises(ContractViolation, match="缺少 share"):
+        runner.check()
+    runner = status_runner(
+        edit=lambda text: text.replace("picked), 2) AS share", "picked), 1) AS share")
+    )
+    with pytest.raises(AssertionError, match="share：預期 0.56，實際 0.6"):
+        runner.check()
+    runner = status_runner(edit=lambda text: text.replace("min(created_at)", "max(created_at)"))
+    with pytest.raises(AssertionError, match="first_created_at：預期"):
+        runner.check()
+    runner = status_runner(
+        edit=lambda text: text.replace("min(created_at) AS", "min(created_at)::date AS")
+    )
+    with pytest.raises(ContractViolation, match="first_created_at 應為 timestamptz，實際是 date"):
+        runner.check()
+    runner = status_runner(edit=lambda text: text.replace("jsonb_agg(", "json_agg("))
+    with pytest.raises(ContractViolation, match="users 應為 jsonb，實際是 json"):
+        runner.check()
 
 
 # ---- MongoDB 查詢檔 --------------------------------------------------------

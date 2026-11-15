@@ -31,7 +31,13 @@ class QueryCatalog:
             if file_kind(path) is None:
                 raise QueryFileError(f"{path.name}：不是查詢檔，不能放在查詢目錄")
             query = parse_query_file(path)
-            self._files[(query.query_id, query.kind)] = query
+            key = (query.query_id, query.kind)
+            if key in self._files:
+                raise QueryFileError(
+                    f"{path.name} 與 {self._files[key].path.name} 是同一個查詢"
+                    f"（{query.query_id}），一個查詢只能有一個查詢檔"
+                )
+            self._files[key] = query
 
     def files(self) -> list[QueryFile]:
         return list(self._files.values())

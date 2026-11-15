@@ -1,10 +1,11 @@
-"""P3 關卡：查詢檔與 docs/spec/query_catalog.md 一致，而且沒有被 agent 填寫。
+"""P3 關卡：查詢檔與 docs/spec/query_catalog.md 一致。
 
 * 查詢檔的數量與目錄一致：26 個查詢，N02 有 MongoDB 與 SQL 兩個部分，所以共 27 個檔。
 * 每個查詢檔的檔頭逐字等於由目錄產生的內容（參數、回傳欄位、要求都抄自目錄）。
-* 查詢檔在 `phase/`（agent）分支上必須是空白；填寫只能發生在組員的 `sql/` 分支，
-  這一點由 scripts/gate.py 的 query-files 檢查把關，這裡只確認 P3 交付時全部空白。
 * 每個查詢都有測試檔、對應的業務規則與 Python 預期答案。
+
+「查詢檔本體是否空白、有沒有被 agent 填寫」不在這裡檢查：那需要和基準 commit 比對，
+由 scripts/gate.py 的 query-files 檢查負責（新建立的查詢檔必須是空白，已填的不得被改動）。
 """
 
 from __future__ import annotations
@@ -56,18 +57,6 @@ def test_header_is_copied_from_the_catalog(name: str) -> None:
         "檔頭與 docs/spec/query_catalog.md 不一致。目錄修改後請執行\n"
         "  uv run --project backend python -m tests.queries.support.catalog --sync-headers"
     )
-
-
-def test_delivered_query_files_are_blank(catalog: QueryCatalog) -> None:
-    """P3 交付的查詢檔全部是空白；組員填寫後這個測試會自動略過已填的檔案。
-
-    已填寫的查詢檔是否出自組員的分支，由 scripts/gate.py 的 query-files 檢查
-    （與基準 commit 比對）判斷，不在這裡判斷。
-    """
-    blank = [query for query in catalog.files() if query.is_blank]
-    for query in blank:
-        assert query.body.strip() == ""
-    assert len(blank) + len([q for q in catalog.files() if not q.is_blank]) == 27
 
 
 @pytest.mark.parametrize("query_id", QUERY_IDS)
@@ -132,8 +121,19 @@ def test_no_oracle_or_test_module_outside_the_catalog() -> None:
 
 def test_demo_queries_are_not_in_the_catalog() -> None:
     demo = {path.name.split(".")[0] for path in (TESTS_DIR / "demo").iterdir()}
-    assert demo == {"D01", "D02"}
+    assert demo == {"D01", "D02", "D03"}
     assert demo.isdisjoint(QUERY_IDS)
+
+
+def test_loader_rejects_two_files_for_the_same_query(tmp_path: Path) -> None:
+    from app.queries import QueryFileError
+
+    source = (TESTS_DIR / "demo" / "D01.sql").read_text(encoding="utf-8")
+    (tmp_path / "D01.sql").write_text(source, encoding="utf-8")
+    assert QueryCatalog(tmp_path).ids() == ["D01"]
+    (tmp_path / "D01.old.sql").write_text(source, encoding="utf-8")
+    with pytest.raises(QueryFileError, match="同一個查詢（D01）"):
+        QueryCatalog(tmp_path)
 
 
 def test_fake_repository_answers_with_the_contract_columns(catalog: QueryCatalog) -> None:
