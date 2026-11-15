@@ -1,6 +1,6 @@
 # 查詢目錄
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10、R-13）修訂。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10、R-13）修訂。2026-11-15 定案 U01 的比對方式（G-18），並依 P3 第一輪檢查（`docs/reviews/P3-r1.md` 建議 4、7）寫明原本沒寫死的計算與排序方式。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
 > **本檔只寫要求，不寫 SQL 或 MongoDB 查詢本身（AGENTS.md H-01）。** P3 依本檔建立 `backend/app/sql/queries/<ID>.sql` 的空白查詢檔，檔頭的 `params`、`returns`、`requirements` 由本檔抄錄；組員只在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫。
 > 回傳欄位名稱與 `api_spec.md` 的回應欄位一致，API 只做改名與組裝（例如把 `quality_score` 組成 `scores.quality`）。
 
@@ -10,10 +10,10 @@
 
 1. 只用本檔列出的具名參數（`%(name)s`），不得拼接字串；參數型態以 PostgreSQL 型態表示，標 `NULL` 的參數可以是空值，空值表示「不套用這個條件」。
 2. 單一唯讀語句：不寫入、不建立暫存表、不依賴 session 設定。
-3. 回傳欄位的名稱、順序與型態依「回傳欄位」，不多也不少。陣列欄位沒有元素時回傳空陣列，不回傳空值。
+3. 回傳欄位的名稱、順序與型態依「回傳欄位」，不多也不少。陣列欄位沒有元素時回傳空陣列，不回傳空值。沒標 `NULL` 的欄位原則上不為空值；個別查詢的要求明文規定某欄位在特定情況為空值時，以該要求為準（例如 U05 要求 4、B01 要求 5、U08 要求 2）。
 4. 「已公開評價」指 `REMARK.status = 'Published'`；「課程的評價」指評論該課程目前所有開課班次的評價。課程整併時班次已移到新課程（BR-43），所以統計評價不需要跟隨併入鏈。
 5. 「最終課程」指沿 `merged_into` 一路跟到 `merged_into` 為空的那門課（BR-50）。
-6. 「平均分數」是四項分數的平均（BR-16）；課程或班次的各項平均依 BR-52 計算：所有已公開評價同權，站內與站外不分。除非另有規定，平均與比例四捨五入到小數第二位，沒有資料時為空值。
+6. 「平均分數」是四項分數的平均（BR-16）；課程或班次的各項平均依 BR-52 計算：所有已公開評價同權，站內與站外不分。除非另有規定，平均與比例四捨五入到小數第二位，沒有資料時為空值。計算時先用完整的精確度算出結果，最後才四捨五入：課程的 `avg_score` 是所有已公開評價四項分數的總平均再四捨五入，不是把四個已四捨五入的平均再平均一次。排序鍵沒寫方向的是遞增；寫「依 A、B 由大到小」時 A、B 都遞減。
 7. 排序一定要完全確定：列出的排序鍵相同時，以最後列出的代號欄位決定，同樣的資料每次回傳的順序都相同。
 8. 列表查詢的 `limit`、`offset` 由 API 傳入（API 會傳 `limit + 1` 判斷是否還有下一頁），查詢照實套用。
 9. 字串比對中使用者輸入的 `%`、`_`、`\` 必須當成一般字元，不得變成萬用字元。
@@ -128,7 +128,7 @@
 | 相關 BR | BR-11 |
 | 參數 | `q text`、`dept_code text NULL`、`include_deleted boolean`、`limit int` |
 | 回傳欄位 | `instructor_id bigint`、`instructor_name text`、`dept_code text NULL`、`dept_name text NULL`、`status text`、`offering_count bigint` |
-| 排序與分頁 | 姓名與 `q` 完全相同者在前，其次 `offering_count` 由多到少，再依 `instructor_id`；套用 `limit` |
+| 排序與分頁 | 姓名與 `q` 完全相同者在前（比對方式同要求 1：去掉前後空白、英文不分大小寫），其次 `offering_count` 由多到少，再依 `instructor_id`；套用 `limit` |
 | 效能目標 | MVP p95 < 50 ms |
 
 要求：
@@ -180,7 +180,7 @@
 3. `matched_old_name`：目前課名、課號、識別碼都沒命中，而是因舊課程課名或當期課名命中時，回傳命中的那個名稱（多個時取字串最小者）；否則為空值。被併入的舊課程本身不出現在結果中。
 4. `dept_code`：課程的開設系所。`instructor_id`：課程至少有一個 Active 的班次由該教師授課。`academic_year`、`term`：課程至少有一個 Active 的班次在該學期（只給學年度時比對整個學年度）。
 5. `tags`：陣列中的每個標籤，都至少出現在該課的一份已公開評價上（不必在同一份）。
-6. 各項平均、`avg_score`、`internal_count`、`external_count` 依通用要求 6 計算（BR-52）。任一個 `min_*` 有值時，沒有已公開評價的課程不回傳。
+6. 各項平均、`avg_score`、`internal_count`、`external_count` 依通用要求 6 計算（BR-52）。任一個 `min_*` 有值時，沒有已公開評價的課程不回傳；`min_*` 以四捨五入後的回傳值比較（回傳值大於或等於門檻才回傳）。
 7. `top_tags`：該課已公開評價中出現次數最多的最多 5 個標籤，次數相同依標籤字串排序。
 8. `last_offered_year`、`last_offered_term`：該課最晚的 Active 班次學期（學年度優先，再比學期）；沒有 Active 班次時為空值。
 9. `sort` 為 `avg_score`、`quality`、`coolness`、`sweetness`、`substance`、`remark_count`（站內加站外）或 `course_code`；不論升降冪，空值一律排在最後；相同時依已公開評價數由多到少，再依 `course_code`。
@@ -266,7 +266,7 @@
 1. 評價為 Published 時任何人都可讀取；不是 Published 時，只有 `viewer_id` 是站內作者本人，或 `viewer_is_admin` 為真時才回傳，否則回傳 0 列。
 2. `author_display`、`is_mine` 同 U04；Admin 讀取匿名評價時 `author_display` 仍為 `匿名`。
 3. `comments` 是 JSON 陣列，依 `created_at`、`comment_id` 由舊到新；`viewer_is_admin` 為假時只含 Visible 的留言，為真時另含 Hidden 的留言（供 Admin 恢復，BR-58），Deleted 一律不含。每個元素為 `{comment_id, user_display, content, status, created_at, updated_at, is_mine}`，`user_display` 為留言者 username，帳號已刪除時為 `已刪除的使用者`。沒有留言時為空陣列。
-4. `published_at` 在從未公開過時為空值。
+4. `published_at` 在從未公開過時為空值（U04 欄位允許空值的例外）。
 
 測試要點：三種身分對 Published、Pending、Hidden、Deleted 的可見性；匿名；Hidden 與 Deleted 的留言不出現；留言順序。
 
@@ -444,8 +444,8 @@
      - 該課成績資料的 `reviewed_at`（涵蓋審核通過、下架 G4，以及 Admin 投稿直接公開，此時 `reviewed_at` 等於 `submitted_at`），以及沒有審核者的 Published 成績（直接公開的第一份）的 `submitted_at`。
    - 減 5 分鐘的緩衝是為了涵蓋在 `data_as_of` 之前開始、之後才提交的寫入交易（它們的時間早於 `data_as_of`，但上一輪讀不到）；代價是緩衝內的變動最多讓下一輪多生成一次。
 4. 分數、計數同 U01；`top_tags` 最多 10 個，規則同 U01 要求 7。符合要求 3 但已沒有任何已公開評價與 Published 成績的課程照常回傳（計數為 0、陣列為空），由 W-27 清空摘要。
-5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊，元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
-6. `grade_summary`：該課每個有 Published 成績的班次取最新一份（BR-39），最多 8 個班次、由新到舊，元素為 `{academic_year, term, class_size, pct}`，`pct` 為十個等第的物件。
+5. `recent_remarks`：最多 `max_remarks` 份已公開評價，依 `published_at` 由新到舊（相同時依 `remark_id` 由大到小），元素為 `{kind, academic_year, term, quality, coolness, sweetness, substance, tags, content, article_title}`；站內有 `content`、站外有 `article_title`。**不得包含任何作者資訊**，匿名或非匿名皆同。
+6. `grade_summary`：該課每個有 Published 成績的班次取最新一份（BR-39），最多 8 個班次、由新到舊（學年度、學期，相同時依 `offering_id` 由大到小），元素為 `{academic_year, term, class_size, pct}`，`pct` 為十個等第的物件，鍵名與 API 的 `pct` 相同（`a_plus`、`a`、`a_minus`……`f`）。
 
 測試要點：`summary_version` 等於讀取當下的 `ai_summary_updated_at`；需要更新的判定（摘要已失效、新公開、R3 修改回待審、R9 撤回、標籤寫入、管理紀錄、成績審核與下架、直接公開的成績各一；5 分鐘緩衝的邊界；沒有變動的課程不回傳）；資料全部撤下的課程仍回傳；已併入的課程不回傳；`recent_remarks` 沒有作者資訊；成績只取每班次最新一份。
 
@@ -463,9 +463,9 @@
 | 效能目標 | perf 中位數 < 2 s |
 
 要求：
-1. 對象是最終課程，`dept_code` 有值時只看該系所開設的課；該課已公開評價數至少 `min_remarks`，且至少一個班次有 Published 成績。
+1. 對象是最終課程，`dept_code` 有值時只看該系所開設的課；該課已公開評價數至少 `min_remarks`，且至少一個班次有 Published 成績。沒有已公開評價的課程一律不列入（即使 `min_remarks` 為 0），因為沒有甜度可以比較。
 2. 每個班次的高分比例 = 該班次最新一份 Published 成績（BR-39）的 A+、A、A- 比例相加，空白當 0。課程的 `high_grade_pct` 是這些班次高分比例的平均（每個班次同權），`graded_offering_count` 是班次數。
-3. `sweetness_rank_pct`、`high_grade_rank_pct`：在符合要求 1 的所有課程中，`avg_sweetness`、`high_grade_pct` 由小到大的百分位排名：（名次 − 1）÷（課程數 − 1），同值同名次，只有一門課時為 0；四捨五入到小數第四位。
+3. `sweetness_rank_pct`、`high_grade_rank_pct`：在符合要求 1 的所有課程中，`avg_sweetness`、`high_grade_pct` 由小到大的百分位排名：（名次 − 1）÷（課程數 − 1），同值同名次，只有一門課時為 0；四捨五入到小數第四位。排名用的 `avg_sweetness`、`high_grade_pct` 是四捨五入後的回傳值，所以回傳值相同的課程同名次。
 4. `gap = sweetness_rank_pct − high_grade_rank_pct`。正值表示評價說甜、但實際高分比例相對低。
 5. `direction`：`over` 只回傳 `gap > 0`，依 `gap` 由大到小；`under` 只回傳 `gap < 0`，依 `gap` 由小到大；`both` 全部回傳，依 `gap` 絕對值由大到小。最後都依 `course_code`。
 
@@ -523,7 +523,7 @@
 | 效能目標 | MVP 中位數 < 3 s |
 
 要求：
-1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
+1. 以台北時間（`Asia/Taipei`）把 `from_time`～`to_time` 切成 `bucket`（`day` 或 `week`，週從星期一開始）的連續區間，第一個區間從 `from_time` 所在的那一天（或那一週）的開頭起算；沒有任何審核的區間也要回傳，每個區間對 `remark`、`grade` 各一列。
 2. 站內評價（`item_type = remark`）：每份評價的第一筆 `Approve` 或 `Reject` 紀錄算一次審核，落在 `action_at` 所在的區間；時效 = 該紀錄的 `action_at` − 評價的 `created_at`。作者修改後的再次審核不計入（已知限制，報告中說明）。
 3. 成績（`item_type = grade`）：有 `reviewed_at` 的成績資料算一次審核，落在 `reviewed_at` 所在的區間；時效 = `reviewed_at − submitted_at`。直接公開的不計入：沒有審核者的第一份，以及審核者的 `user_id`（經 `ADMIN` 對應）等於 `submitter_id` 的 Admin 投稿（Q-04；辨識方式依 11/12 補充修訂 R-07，不以 `reviewed_at = submitted_at` 判斷）。R-13 禁止 Admin 核准或退回自己的投稿，所以審核（G2、G3）的審核者一定不是投稿者，這個條件不會誤把真正的審核排除。已知限制：下架（G4）會覆寫 `reviewer_id`、`reviewed_at`，所以被其他 Admin 下架的成績一律算成一次審核，原本直接公開的也無法再辨識；Admin 下架自己投稿的成績時，仍會被辨識為直接公開。
 4. `approved_count`：評價為 `Approve`、成績為審核後 Published。`approve_rate` = `approved_count ÷ decided_count`，四捨五入到小數第四位，沒有審核時為空值。
