@@ -1,0 +1,70 @@
+-- id: B01
+-- feature: 待審評價佇列
+-- owner: wangLJ1015（T2，中等）
+-- api: API-29
+-- rules: BR-19、BR-22、BR-24、BR-45
+-- params:
+--   status text
+--   kind text NULL
+--   course_code text NULL
+--   viewer_user_id bigint
+--   limit int
+--   offset int
+-- returns:
+--   remark_id bigint
+--   kind text
+--   course_code text
+--   course_name text
+--   offering_id bigint
+--   academic_year smallint
+--   term smallint
+--   serial_no text
+--   class_code text NULL
+--   offering_course_name text
+--   instructor_ids bigint[]
+--   instructor_names text[]
+--   quality_score smallint
+--   coolness_score smallint
+--   sweetness_score smallint
+--   substance_score smallint
+--   avg_score numeric
+--   score_source text
+--   tags text[]
+--   like_count bigint
+--   comment_count bigint
+--   liked_by_me boolean
+--   bookmarked_by_me boolean
+--   is_mine boolean
+--   published_at timestamptz
+--   updated_at timestamptz
+--   author_display text NULL
+--   content text NULL
+--   article_id bigint NULL
+--   platform text NULL
+--   article_title text NULL
+--   article_url text NULL
+--   article_posted_at timestamptz NULL
+--   article_status text NULL
+--   status text
+--   created_at timestamptz
+--   is_own boolean
+--   last_log_action text NULL
+--   last_log_at timestamptz NULL
+--   last_log_reason text NULL
+-- order: `status = Pending` 時依 `updated_at` 由舊到新（先送先審）；其他狀態依 `updated_at` 由新到舊；最後依 `remark_id`；`limit`、`offset`
+-- performance: MVP p95 < 200 ms
+-- requirements:
+--   1. 回傳指定狀態的評價（站內與站外），`kind`、`course_code` 有值時套用。
+--   2. `is_own`：站內評價的作者是 `viewer_user_id`（前端據此停用核准與退回）。
+--   3. `author_display` 依通用要求 10，Admin 也看不到匿名作者。
+--   4. `last_log_*`：該評價最近一筆管理紀錄（依 `action_at`、`log_id`），沒有時為空值。
+--   5. `published_at` 從未公開過時為空值（U04 欄位允許空值的例外）。
+-- test points:
+--   Pending 佇列順序；`is_own`；匿名；最近一筆紀錄的判定。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_b01.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

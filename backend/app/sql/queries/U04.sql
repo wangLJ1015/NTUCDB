@@ -1,0 +1,70 @@
+-- id: U04
+-- feature: 評價列表：分數、標籤、讚數、匿名處理
+-- owner: MC-Chiang-777（T2，困難）
+-- api: API-13
+-- rules: BR-13、BR-16、BR-18、BR-19、BR-24、BR-34、BR-48
+-- params:
+--   course_code text
+--   kind text NULL
+--   offering_id bigint NULL
+--   instructor_id bigint NULL
+--   tag text NULL
+--   sort text
+--   viewer_id bigint NULL
+--   limit int
+--   offset int
+-- returns:
+--   remark_id bigint
+--   kind text
+--   course_code text
+--   course_name text
+--   offering_id bigint
+--   academic_year smallint
+--   term smallint
+--   serial_no text
+--   class_code text NULL
+--   offering_course_name text
+--   instructor_ids bigint[]
+--   instructor_names text[]
+--   quality_score smallint
+--   coolness_score smallint
+--   sweetness_score smallint
+--   substance_score smallint
+--   avg_score numeric
+--   score_source text
+--   tags text[]
+--   like_count bigint
+--   comment_count bigint
+--   liked_by_me boolean
+--   bookmarked_by_me boolean
+--   is_mine boolean
+--   published_at timestamptz
+--   updated_at timestamptz
+--   author_display text NULL
+--   content text NULL
+--   article_id bigint NULL
+--   platform text NULL
+--   article_title text NULL
+--   article_url text NULL
+--   article_posted_at timestamptz NULL
+--   article_status text NULL
+-- order: 見要求 6；`limit`、`offset`
+-- performance: perf 上前 10 頁（`offset < 10 × limit`）p95 < 300 ms（約 300 萬筆按讚）；更深的分頁不設目標，keyset 分頁留到 P11 比較（11/12 裁決，檢查 10）
+-- requirements:
+--   1. 只回傳該課程的已公開評價。
+--   2. `kind`（`internal` 或 `external`）、`offering_id`、`instructor_id`（班次由該教師授課）、`tag`（評價帶有該標籤）有值時同時套用。
+--   3. `author_display` 依通用要求 10。`is_mine` 只在 `viewer_id` 等於站內評價作者時為真，其餘為假。
+--   4. `like_count` 取 `REMARK.like_count`（通用要求 12）；`comment_count` 只算 Visible 的留言；`liked_by_me`、`bookmarked_by_me` 在 `viewer_id` 為空時為假。
+--   5. `tags` 依字串排序。站內評價的 `content` 為內文、文章欄位為空值；站外評價相反。`course_code`、`course_name` 為評價所屬班次目前的課程。`updated_at` 為 `REMARK.updated_at`，作者修改（API-17 的 `expected_updated_at`）與標籤抽取工作（W-28）以它作為讀取當下的版本。
+--   6. `sort`：`newest` 依 `published_at` 由新到舊；`likes` 依 `like_count` 由多到少，再依 `published_at` 由新到舊；`avg_score` 依平均分數由高到低，再依 `published_at` 由新到舊。三種最後都依 `remark_id` 由大到小。
+-- edge cases:
+--   課程沒有評價回傳 0 列；作者帳號已刪除；匿名評價的作者正在查看（`is_mine` 為真，`author_display` 仍為 `匿名`）；站外文章為 Broken 時照常回傳，`article_status` 讓前端標示。
+-- test points:
+--   匿名評價的任何欄位都沒有作者資訊；Pending、Hidden、Deleted 不出現；`like_count` 與 `REMARK_LIKE` 列數一致；留言數不被標籤數或教師數放大；三種排序與同分時的順序；`viewer_id` 不同時布林欄位正確。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_u04.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

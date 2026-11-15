@@ -1,0 +1,62 @@
+-- id: U01
+-- feature: 課程搜尋：多條件、依分數排序、標籤篩選、舊課名導向
+-- owner: SuperYoruko（T2，困難）
+-- api: API-10
+-- rules: BR-09、BR-43、BR-50、BR-52
+-- params:
+--   q text NULL
+--   dept_code text NULL
+--   instructor_id bigint NULL
+--   academic_year smallint NULL
+--   term smallint NULL
+--   tags text[] NULL
+--   min_quality numeric NULL
+--   min_coolness numeric NULL
+--   min_sweetness numeric NULL
+--   min_substance numeric NULL
+--   min_avg numeric NULL
+--   sort text
+--   order_desc boolean
+--   limit int
+--   offset int
+-- returns:
+--   course_code text
+--   course_identifier text
+--   course_name text
+--   credits smallint
+--   dept_code text
+--   dept_name text
+--   avg_quality numeric
+--   avg_coolness numeric
+--   avg_sweetness numeric
+--   avg_substance numeric
+--   avg_score numeric
+--   internal_count bigint
+--   external_count bigint
+--   top_tags text[]
+--   matched_old_name text NULL
+--   last_offered_year smallint NULL
+--   last_offered_term smallint NULL
+-- order: 依 `sort`、`order_desc`；`limit`、`offset`
+-- performance: MVP p95 < 200 ms；perf p95 < 300 ms
+-- requirements:
+--   1. 只回傳 Active 的最終課程（`merged_into` 為空）。
+--   2. `q` 有值時，課程符合下列任一項即命中：課號、課程識別碼、目前課名、該課任一班次的當期課名（BR-09）、任何併入本課的舊課程（含多層）的課名（BR-43）。比對方式為部分比對：該欄位包含 `q` 即命中，不使用相似度比對（G-18；依 P1 實測，`docs/reviews/P1-spike.md` 5.3 節選項 A，wangLJ1015 於 11/15 決定）。
+--   3. `matched_old_name`：目前課名、課號、識別碼都沒命中，而是因舊課程課名或當期課名命中時，回傳命中的那個名稱（多個時取字串最小者）；否則為空值。被併入的舊課程本身不出現在結果中。
+--   4. `dept_code`：課程的開設系所。`instructor_id`：課程至少有一個 Active 的班次由該教師授課。`academic_year`、`term`：課程至少有一個 Active 的班次在該學期（只給學年度時比對整個學年度）。
+--   5. `tags`：陣列中的每個標籤，都至少出現在該課的一份已公開評價上（不必在同一份）。
+--   6. 各項平均、`avg_score`、`internal_count`、`external_count` 依通用要求 6 計算（BR-52）。任一個 `min_*` 有值時，沒有已公開評價的課程不回傳。
+--   7. `top_tags`：該課已公開評價中出現次數最多的最多 5 個標籤，次數相同依標籤字串排序。
+--   8. `last_offered_year`、`last_offered_term`：該課最晚的 Active 班次學期（學年度優先，再比學期）；沒有 Active 班次時為空值。
+--   9. `sort` 為 `avg_score`、`quality`、`coolness`、`sweetness`、`substance`、`remark_count`（站內加站外）或 `course_code`；不論升降冪，空值一律排在最後；相同時依已公開評價數由多到少，再依 `course_code`。
+-- edge cases:
+--   `q` 為空回傳所有最終課程；舊課名與新課名同時命中時課程只出現一次；三層併入鏈；沒有班次的課程；所有評價都是 Hidden 的課程（分數為空值）。
+-- test points:
+--   分數與 Python 獨立計算一致；Pending、Hidden、Deleted 不影響分數；標籤需全部符合；舊課名導向到最終課程；計數沒有被班次、標籤或按讚放大；空值排序；萬用字元。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_u01.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL

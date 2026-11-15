@@ -1,0 +1,48 @@
+-- id: U02
+-- feature: 課程基本資料與併入鏈（遞迴）
+-- owner: SuperYoruko（T2，中等）
+-- api: API-11
+-- rules: BR-07、BR-40、BR-41、BR-43、BR-50、BR-51、BR-52
+-- params:
+--   course_code text
+-- returns:
+--   course_code text
+--   course_identifier text
+--   course_name text
+--   credits smallint
+--   status text
+--   dept_code text
+--   dept_name text
+--   college_name text
+--   final_course_code text
+--   merged_from_codes text[]
+--   merged_from_names text[]
+--   avg_quality numeric
+--   avg_coolness numeric
+--   avg_sweetness numeric
+--   avg_substance numeric
+--   avg_score numeric
+--   internal_count bigint
+--   external_count bigint
+--   ai_summary text NULL
+--   ai_summary_updated_at timestamptz NULL
+--   last_offered_year smallint NULL
+--   last_offered_term smallint NULL
+-- order: 最多一列
+-- performance: MVP p95 < 50 ms
+-- requirements:
+--   1. `final_course_code`：沿 `merged_into` 遞迴跟到最末端；沒有併入他課時等於自己。
+--   2. `merged_from_codes`、`merged_from_names`：所有最終會併入本課的課程（含多層），依課號排序，位置一一對應。
+--   3. 分數與計數同 U01 要求 6；`last_offered_*` 同 U01 要求 8。
+--   4. 不論課程狀態都回傳，`status` 為課程狀態；訪客是否看得到已刪除的課程由 API 判斷（BR-59、`api_spec.md` 1.1 節）。`merged_from_*` 列出所有併入本課的課程；這些課程不可能是已刪除的，因為已併入他課的課程不能刪除（`state_machines.md` M6）。
+-- edge cases:
+--   課程不存在回傳 0 列；A→B→C 時，查 A 得 `final_course_code = C`，查 C 得 `merged_from_codes = {A, B}`；已併入的舊課程沒有班次，分數為空值。
+-- test points:
+--   單層與多層併入鏈；沒有評價的課程；摘要為空。
+-- general:
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+-- tests: backend/tests/queries/test_u02.py
+-- guide: docs/team/sql_guide.md
+-- BEGIN SQL
+
+-- END SQL
