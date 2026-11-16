@@ -1,0 +1,98 @@
+// 圖 3：使用者與互動的 ER Diagram（Chen 表示法）。依 docs/spec/data_dictionary.md（11/16 修訂）。
+// 轉出 PNG（在 docs/figures/ 執行）：dot -Tpng -Gdpi=150 fig3_erd_user_interaction.dot -o fig3_erd_user_interaction.png
+// 字型：英文用 Consolas，中文用 Microsoft JhengHei（Windows 內建）；其他系統請換成有中文字形的字型。
+//
+// 表示法與圖 1 相同：矩形＝實體、雙框矩形＝弱實體、虛線矩形＝畫在其他圖的實體、菱形＝關係、
+// 雙框菱形＝識別關係、橢圓＝屬性、底線＝鍵；雙線＝完全參與；線上的 1、N、M 為基數。
+// 11/16（藍圖 3.0.5 P4-13）：改用 Graphviz 重畫，補上 COMMENT_MODERATION_LOG（R-10：Admin 對留言的
+// 隱藏與恢復）與它的兩個關係 EXECUTES（ADMIN）、ACTS_ON（COMMENT）。MODERATION_LOG 只管理評價（R-10）。
+// 座標以 inputscale 縮為 1/1.3，節點大小不受影響。
+
+graph fig3 {
+    graph [layout=neato, inputscale=1.3, overlap=true, splines=line, bgcolor=white, pad=0.3,
+           fontname="Consolas", outputorder=edgesfirst];
+    node [fontname="Consolas", fontsize=14, penwidth=1.6];
+    edge [fontname="Consolas", fontsize=14, penwidth=1.4];
+
+    // ---- 實體 --------------------------------------------------------------
+    node [shape=box, style=filled, fillcolor="#e8e8e8", width=1.9, height=0.65];
+    USER [label=<<b>USER</b>>, width=1.3, pos="10.5,11!"];
+    ADMIN [label=<<b>ADMIN</b>>, width=1.4, peripheries=2, pos="3.5,11!"];
+    MODERATION_LOG [label=<<b>MODERATION_LOG</b>>, width=2.4, pos="4.6,3.3!"];
+    COMMENT [label=<<b>COMMENT</b>>, width=1.7, pos="17.5,3.3!"];
+    COMMENT_MODERATION_LOG [label=<<b>COMMENT_MODERATION_LOG</b>>, width=3.2, pos="10.5,-1.8!"];
+
+    // 畫在其他圖的實體（圖 2）
+    node [style="filled,dashed", fillcolor=white];
+    REMARK [label=<<b>REMARK</b>>, width=1.4, pos="10.5,4.3!"];
+
+    // ---- 關係 --------------------------------------------------------------
+    node [shape=diamond, style=filled, fillcolor="#d9d9d9", width=1.8, height=0.9];
+    SERVES_AS [label=<<b>SERVES_AS</b>>, width=2.2, peripheries=2, pos="7,11!"];
+    BOOKMARKS [label=<<b>BOOKMARKS</b>>, width=2.2, pos="8.7,7.6!"];
+    LIKES [label=<<b>LIKES</b>>, pos="12.3,7.6!"];
+    POSTS [label=<<b>POSTS</b>>, pos="17.5,7.2!"];
+    PERFORMS [label=<<b>PERFORMS</b>>, width=2.0, pos="4.5,7.4!"];
+    TARGETS [label=<<b>TARGETS</b>>, width=1.8, pos="7.9,3.8!"];
+    RESPONDS_TO [label=<<b>RESPONDS_TO</b>>, width=2.4, pos="13.9,3.8!"];
+    EXECUTES [label=<<b>EXECUTES</b>>, width=2.0, pos="0.9,-0.5!"];
+    ACTS_ON [label=<<b>ACTS_ON</b>>, width=2.0, pos="15,-0.6!"];
+
+    // ---- 屬性 --------------------------------------------------------------
+    node [shape=ellipse, style=solid, fillcolor=white, width=0, height=0.45, margin="0.12,0.04"];
+
+    u_id [label=<<u>user_id</u>>, pos="7.8,13.2!"];
+    u_name [label=<<u>username</u>>, pos="9.3,14.6!"];
+    u_email [label=<<u>email</u>>, pos="11.2,13.8!"];
+    u_password [label="password_hash", pos="13.3,14.6!"];
+    u_status [label="account_status", pos="15.3,13.3!"];
+    u_created [label="created_at", pos="15.4,11.7!"];
+
+    bk_created [label="created_at", pos="6.4,6.4!"];
+    lk_created [label="created_at", pos="14.6,6.6!"];
+
+    m_id [label=<<u>log_id</u>>, pos="7.2,2.3!"];
+    m_action [label="action", pos="3.2,1.5!"];
+    m_reason [label="reason", pos="4.8,1.0!"];
+    m_action_at [label="action_at", pos="6.5,1.3!"];
+
+    c_id [label=<<u>comment_id</u>>, pos="20.0,4.8!"];
+    c_content [label="content", pos="20.4,3.8!"];
+    c_updated [label="updated_at", pos="20.4,2.8!"];
+    c_status [label="status", pos="20.0,1.8!"];
+    c_created [label="created_at", pos="18.6,0.9!"];
+
+    cm_id [label=<<u>log_id</u>>, pos="7.4,-3.2!"];
+    cm_action [label="action", pos="9.4,-3.7!"];
+    cm_reason [label="reason", pos="11.6,-3.7!"];
+    cm_action_at [label="action_at", pos="13.6,-3.2!"];
+
+    // ---- 屬性連線 ----------------------------------------------------------
+    edge [color=black];
+    USER -- {u_id u_name u_email u_password u_status u_created};
+    BOOKMARKS -- bk_created;
+    LIKES -- lk_created;
+    MODERATION_LOG -- {m_id m_action m_reason m_action_at};
+    COMMENT -- {c_id c_content c_updated c_status c_created};
+    COMMENT_MODERATION_LOG -- {cm_id cm_action cm_reason cm_action_at};
+
+    // ---- 關係連線（雙線＝完全參與）----------------------------------------
+    ADMIN -- SERVES_AS [color="black:invis:black", label="1"];
+    SERVES_AS -- USER [label="1"];
+    USER -- BOOKMARKS [label="M"];
+    BOOKMARKS -- REMARK [label="N"];
+    USER -- LIKES [label="M"];
+    LIKES -- REMARK [label="N"];
+    USER -- POSTS [label="1"];
+    POSTS -- COMMENT [color="black:invis:black", label="N"];
+    REMARK -- RESPONDS_TO [label="1"];
+    RESPONDS_TO -- COMMENT [color="black:invis:black", label="N"];
+    ADMIN -- PERFORMS [label="1"];
+    PERFORMS -- MODERATION_LOG [color="black:invis:black", label="N"];
+    MODERATION_LOG -- TARGETS [color="black:invis:black", label="N"];
+    TARGETS -- REMARK [label="1"];
+    ADMIN -- EXECUTES [label="1"];
+    EXECUTES -- COMMENT_MODERATION_LOG [color="black:invis:black", label="N"];
+    COMMENT_MODERATION_LOG -- ACTS_ON [color="black:invis:black", label="N"];
+    ACTS_ON -- COMMENT [label="1"];
+}
