@@ -49,15 +49,22 @@ def configure_output() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
-def target_conninfo(target: str) -> str:
-    """讀取 .env 中 direct 端點的連線字串（pg_dump 與還原都不能走 pooled 端點）。"""
-    sys.path.insert(0, str(REPO_ROOT / "backend"))
-    from app.config import Settings
+def target_conninfo(target: str, env_file: str | None = None) -> str:
+    """讀取設定檔中 direct 端點的連線字串（pg_dump 與還原都不能走 pooled 端點）。
 
-    conninfo = getattr(Settings(), TARGETS[target])
+    `env_file` 為空時用環境變數 NTUCDB_ENV_FILE 或專案根目錄的 .env（app.config）。
+    """
+    sys.path.insert(0, str(REPO_ROOT / "backend"))
+    from app.config import load_settings, resolve_env_file
+
+    try:
+        path = resolve_env_file(env_file)
+    except FileNotFoundError as exc:
+        raise ToolError(str(exc)) from None
+    conninfo = getattr(load_settings(path), TARGETS[target])
     if not conninfo:
         raise ToolError(
-            f"缺少環境變數 {TARGETS[target].upper()}，請依 .env.example 建立專案根目錄的 .env。"
+            f"缺少環境變數 {TARGETS[target].upper()}，請在 {path.name} 填入（格式見 .env.example）。"
         )
     return conninfo
 

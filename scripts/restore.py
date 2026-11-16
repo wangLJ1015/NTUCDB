@@ -52,10 +52,10 @@ def restore_command(psql: str, backup_file: Path) -> list[str]:
     ]
 
 
-def restore(target: str, backup_file: Path) -> None:
+def restore(target: str, backup_file: Path, env_file: str | None = None) -> None:
     if not backup_file.is_file():
         raise pgtools.ToolError(f"找不到備份檔 {backup_file}")
-    conninfo = pgtools.target_conninfo(target)
+    conninfo = pgtools.target_conninfo(target, env_file)
     psql = pgtools.find_tool("psql")
     tables = existing_table_count(conninfo)
     if tables:
@@ -83,9 +83,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="把備份的 SQL 檔還原到空的資料庫")
     parser.add_argument("backup_file", type=Path, help="scripts/backup.py 產生的 SQL 檔")
     parser.add_argument("--target", choices=sorted(pgtools.TARGETS), default="dev")
+    parser.add_argument("--env-file", help="設定檔路徑（預設為專案根目錄的 .env）")
     args = parser.parse_args(argv)
     try:
-        restore(args.target, args.backup_file)
+        restore(args.target, args.backup_file, args.env_file)
     except pgtools.ToolError as exc:
         print(f"還原失敗：{exc}", file=sys.stderr)
         return 1

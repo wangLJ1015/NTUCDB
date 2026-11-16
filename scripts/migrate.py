@@ -5,8 +5,10 @@
 
     uv run --project backend python scripts/migrate.py                # 自己的開發 branch
     uv run --project backend python scripts/migrate.py --target test  # Neon 的 test branch
+    uv run --project backend python scripts/migrate.py --env-file .env.prod   # production（只由 wangLJ1015 執行）
 
 連線走 direct 端點（DATABASE_URL_DIRECT 或 TEST_DATABASE_URL_DIRECT，見 .env.example）。
+`--env-file` 指定讀哪一份設定檔（預設為專案根目錄的 .env；也可以用環境變數 NTUCDB_ENV_FILE）。
 依檔名順序執行每個 `NNNN_*.sql`，一個檔一個交易。每個 migration 都寫成可以重複執行，
 所以這裡不記錄已套用的版本，每次都從頭執行全部的檔案。
 """
@@ -74,16 +76,25 @@ def main(argv: list[str] | None = None) -> int:
         help="dev：DATABASE_URL_DIRECT（預設）；test：TEST_DATABASE_URL_DIRECT",
     )
     parser.add_argument("--schema", help="套用到指定的 schema（預設為連線的 search_path）")
+    parser.add_argument(
+        "--env-file", help="設定檔路徑（預設為專案根目錄的 .env；相對路徑以專案根目錄為準）"
+    )
     args = parser.parse_args(argv)
 
     sys.path.insert(0, str(REPO_ROOT / "backend"))
-    from app.config import Settings
+    from app.config import load_settings, resolve_env_file
 
     env_name = TARGETS[args.target].upper()
-    conninfo = getattr(Settings(), TARGETS[args.target])
-    if not conninfo:
-        print(f"缺少環境變數 {env_name}，請依 .env.example 建立專案根目錄的 .env。")
+    try:
+        env_file = resolve_env_file(args.env_file)
+    except FileNotFoundError as exc:
+        print(exc)
         return 2
+    conninfo = getattr(load_settings(env_file), TARGETS[args.target])
+    if not conninfo:
+        print(f"缺少環境變數 {env_name}，請在 {env_file.name} 填入（格式見 .env.example）。")
+        return 2
+    print(f"設定檔：{env_file.name}")
 
     with psycopg.connect(conninfo, autocommit=True) as conn:
         if args.schema:
