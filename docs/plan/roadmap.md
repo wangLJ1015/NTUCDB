@@ -323,7 +323,7 @@ P4 實作者剖析台大課程網 115-1 的資料（12,024 個班次、6,272 個
 - 需要注意：爬蟲需遵守各網站規範與速率限制，Dcard 可能阻擋自動抓取；抓不到時改用可取得的公開資料或合成資料，並在報告說明來源。
 - 重跑：已存在的站外評價一律不動，只新增（3.0.3 P4-2）。新增站外評價時先鎖住該篇文章的列，或遇到死結（`40P01`）時重試；寫入交易維持 READ COMMITTED（3.0.3 P2-r2 建議 4）。
 - 設定檔：後端、migration 執行腳本與 ETL 支援在啟動時指定設定檔（例如 `.env.prod`），未指定時用 `.env`；`.env.prod` 不進版控（3.0.3 P4-1）。
-- schema 變更（3.0.4 P4-3、P4-4、P4-7、P4-8）：P4 一併負責，以新的 migration 實作（不改已合併的 migration），並更新 P2 的 schema 測試與 P3 的合約：查詢檔檔頭（`-- BEGIN SQL` 與 `-- END SQL` 之間不動）、合約測試與已知答案的測試資料、fake repository、`backend/app/sql/queries/README.md`、`backend/migrations/README.md`，以及 `README.md` 的表數。ERD 圖（`docs/figures/fig1`、`fig5`）不在 P4 範圍。
+- schema 變更（3.0.4 P4-3、P4-4、P4-7、P4-8）：P4 一併負責，以新的 migration 實作（不改已合併的 migration），並更新 P2 的 schema 測試與 P3 的合約：查詢檔檔頭（`-- BEGIN SQL` 與 `-- END SQL` 之間不動）、合約測試與已知答案的測試資料、fake repository、`backend/app/sql/queries/README.md`、`backend/migrations/README.md`，以及 `README.md` 的表數；ERD 圖 `docs/figures/fig1_erd_course_offering.png` 與 `docs/figures/fig5_relational_schema.png` 也要依新的 schema 更新（加入 `COURSE_TERM`，班次拿掉當期課名）。
 - 匯入規則（3.0.4 P4-5～P4-9）：識別碼正規化、校際課程不匯入、教師去重、0 學分只收軍訓與進階英語、沒有教師的班次不匯入；排除的筆數寫入 `data_provenance.md`。
 - 寫入 production：P4 檢查通過後，由 wangLJ1015 用 `.env.prod` 對 production 跑一次 migration 與 ETL，之後組員各自對開發 branch 做 Reset from parent。agent 不對 production 執行任何寫入。
 - 關卡：ETL 可重跑且不產生重複；每個回填的歷史班次都至少被一份評價或成績引用；三種對應情況的筆數與比例寫入資料來源說明；各表筆數達標；約束全部成立；儲存量在 D-07 預算內；輸出 `docs/report/data_provenance.md`（來源與各表筆數）。
