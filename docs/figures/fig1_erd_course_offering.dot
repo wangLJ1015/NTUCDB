@@ -1,5 +1,6 @@
 // 圖 1：課程與開課的 ER Diagram（Chen 表示法）。依 docs/spec/data_dictionary.md（11/16 修訂）。
-// 轉出 PNG：dot -Tpng -Gdpi=150 docs/figures/fig1_erd_course_offering.dot -o docs/figures/fig1_erd_course_offering.png
+// 轉出 PNG（在 docs/figures/ 執行）：dot -Tpng -Gdpi=150 fig1_erd_course_offering.dot -o fig1_erd_course_offering.png
+// 字型：英文用 Consolas，中文用 Microsoft JhengHei（Windows 內建）；其他系統請換成有中文字形的字型。
 //
 // 表示法：矩形＝實體、雙框矩形＝弱實體、菱形＝關係、雙框菱形＝識別關係、橢圓＝屬性，
 // 底線＝鍵；弱實體的部分鍵以文字「部分鍵」標示（Graphviz 畫不出虛線底線）；雙線＝完全參與；線上的 1、N、M 為基數。
@@ -49,10 +50,10 @@ graph fig1 {
     c_summary_at [label="ai_summary_updated_at", pos="13.3,7.8!"];
     c_status [label="status", pos="11.6,7.3!"];
 
-    t_semester [label="semester（部分鍵）", pos="13,5.9!"];
+    t_semester [label=<semester<font face="Microsoft JhengHei">（部分鍵）</font>>, pos="13,5.9!"];
     t_year [label="academic_year", pos="14.8,4.9!"];
     t_term [label="term", pos="12.4,4.6!"];
-    t_name [label="course_name（當期課名）", pos="6.6,5.2!"];
+    t_name [label=<course_name<font face="Microsoft JhengHei">（當期課名）</font>>, pos="6.6,5.2!"];
 
     o_id [label=<<u>offering_id</u>>, pos="13.2,3.3!"];
     o_serial [label="serial_no", pos="13.7,2.5!"];
@@ -75,8 +76,8 @@ graph fig1 {
     OFFERS -- COURSE [color="black:invis:black", label="N"];
     DEPARTMENT -- AFFILIATES [label="1"];
     AFFILIATES -- INSTRUCTOR [label="N"];
-    COURSE -- MERGED_INTO [label="1  新課程", tailport=ne, headport=e];
-    COURSE -- MERGED_INTO [label="舊課程  N", tailport=nw, headport=w];
+    COURSE -- MERGED_INTO [label=<1  <font face="Microsoft JhengHei">新課程</font>>, tailport=ne, headport=e];
+    COURSE -- MERGED_INTO [label=<<font face="Microsoft JhengHei">舊課程</font>  N>, tailport=nw, headport=w];
     COURSE -- HAS_TERM [label="1"];
     HAS_TERM -- COURSE_TERM [color="black:invis:black", label="N"];
     COURSE_TERM -- OPENS [label="1"];
