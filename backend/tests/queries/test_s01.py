@@ -110,7 +110,8 @@ def build() -> tuple[Dataset, dict[str, Any]]:
 
     # ---- 同一時間公開的兩份評價、同一學期的兩個班次（沒有變動，只用 course_code 查）----
     tie_a = course("S610", "同時間的評價與同學期的班次")
-    tie_b = ds.offering("S610", 115, 1, str(next(serial)), [teacher])
+    # 同課同學期的兩班要有不同的分班代碼（3.0.4 P4-4 的 Unique）。
+    tie_b = ds.offering("S610", 115, 1, str(next(serial)), [teacher], class_code="02")
     n["tie_offerings"] = (tie_a, tie_b)
     remark(tie_a, content="先建立的評價")
     remark(tie_b, content="後建立的評價")

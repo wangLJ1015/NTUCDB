@@ -1,0 +1,94 @@
+// 圖 2：評價的 ER Diagram（Chen 表示法）。依 docs/spec/data_dictionary.md（11/16 修訂）。
+// 轉出 PNG（在 docs/figures/ 執行）：dot -Tpng -Gdpi=150 fig2_erd_remark.dot -o fig2_erd_remark.png
+// 字型：英文用 Consolas，中文用 Microsoft JhengHei（Windows 內建）；其他系統請換成有中文字形的字型。
+//
+// 表示法與圖 1 相同：矩形＝實體、虛線矩形＝畫在其他圖的實體、菱形＝關係、橢圓＝屬性、
+// 雙框橢圓＝多值屬性（對應 REMARK_TAG）、虛線橢圓＝衍生屬性（不存欄位）、底線＝鍵；
+// 圓圈 d＝互斥特化（雙線＝完全特化）；雙線＝完全參與；線上的 1、N 為基數。
+// 11/16（藍圖 3.0.5 P4-13）：改用 Graphviz 重畫，REMARK 補上 like_count（11/12 檢查 10 的刻意反正規化）。
+
+graph fig2 {
+    graph [layout=neato, inputscale=1.3, overlap=true, splines=line, bgcolor=white, pad=0.3,
+           fontname="Consolas", outputorder=edgesfirst];
+    node [fontname="Consolas", fontsize=14, penwidth=1.6];
+    edge [fontname="Consolas", fontsize=14, penwidth=1.4];
+
+    // ---- 實體 --------------------------------------------------------------
+    node [shape=box, style=filled, fillcolor="#e8e8e8", width=1.9, height=0.65];
+    REMARK [label=<<b>REMARK</b>>, width=1.6, pos="6.1,10.8!"];
+    INTERNAL_REVIEW [label=<<b>INTERNAL_REVIEW</b>>, width=2.6, pos="2.7,5.1!"];
+    EXTERNAL_REVIEW [label=<<b>EXTERNAL_REVIEW</b>>, width=2.6, pos="9.0,5.1!"];
+    EXTERNAL_ARTICLE [label=<<b>EXTERNAL_ARTICLE</b>>, width=2.7, pos="17.8,5.1!"];
+
+    // 畫在其他圖的實體（圖 1、圖 3）
+    node [style="filled,dashed", fillcolor=white];
+    COURSE_OFFERING [label=<<b>COURSE_OFFERING</b>>, width=2.6, pos="17.1,10.8!"];
+    USER [label=<<b>USER</b>>, width=1.1, pos="2.7,0.8!"];
+
+    // ---- 關係 --------------------------------------------------------------
+    node [shape=diamond, style=filled, fillcolor="#d9d9d9", width=1.8, height=0.9];
+    REVIEWS [label=<<b>REVIEWS</b>>, pos="13.3,10.8!"];
+    DERIVED_FROM [label=<<b>DERIVED_FROM</b>>, width=2.5, pos="13.3,5.1!"];
+    WRITES [label=<<b>WRITES</b>>, pos="2.7,3.0!"];
+
+    // ---- 特化 --------------------------------------------------------------
+    node [shape=circle, style=solid, fillcolor=white, width=0.5, height=0.5, fixedsize=true];
+    d [label=<<b>d</b>>, pos="6.1,7.7!"];
+    node [shape=point, width=0.01, height=0.01, fixedsize=true];
+    sp_mid [pos="6.1,6.75!"];
+    sp_left [pos="2.7,6.75!"];
+    sp_right [pos="9.0,6.75!"];
+
+    // ---- 屬性 --------------------------------------------------------------
+    node [shape=ellipse, style=solid, fillcolor=white, width=0, height=0.45,
+          fixedsize=false, margin="0.12,0.04"];
+
+    r_id [label=<<u>remark_id</u>>, pos="2.3,13.3!"];
+    r_quality [label="quality_score", pos="2.2,12.5!"];
+    r_coolness [label="coolness_score", pos="2.15,11.65!"];
+    r_sweetness [label="sweetness_score", pos="2.15,10.8!"];
+    r_substance [label="substance_score", pos="2.15,9.95!"];
+    r_avg [label="avg_score", style=dashed, pos="2.3,9.1!"];
+    r_source [label="score_source", pos="10,13.5!"];
+    r_status [label="status", pos="10.1,12.75!"];
+    r_created [label="created_at", pos="10.1,12.0!"];
+    r_updated [label="updated_at", pos="10.1,9.7!"];
+    r_published [label="published_at", pos="10.3,8.95!"];
+    r_likes [label="like_count", pos="9.2,7.55!"];
+    r_tags [label="tags", peripheries=2, pos="7.6,8.2!"];
+
+    i_content [label="content", pos="6.2,5.75!"];
+    i_anonymous [label="is_anonymous", pos="6.2,4.45!"];
+
+    a_id [label=<<u>article_id</u>>, pos="14.6,6.95!"];
+    a_platform [label="platform", pos="15.3,8.4!"];
+    a_url [label=<<u>original_url</u>>, pos="18,8.15!"];
+    a_title [label="title", pos="20.1,7.0!"];
+    a_posted [label="posted_at", pos="14.6,3.45!"];
+    a_crawled [label="crawled_at", pos="15.6,2.0!"];
+    a_multi [label="is_multi_course", pos="18.8,1.0!"];
+    a_status [label="status", pos="20.1,3.45!"];
+
+    // ---- 屬性連線 ----------------------------------------------------------
+    edge [color=black];
+    REMARK -- {r_id r_quality r_coolness r_sweetness r_substance r_avg};
+    REMARK -- {r_source r_status r_created r_updated r_published r_likes r_tags};
+    INTERNAL_REVIEW -- {i_content i_anonymous};
+    EXTERNAL_ARTICLE -- {a_id a_platform a_url a_title a_posted a_crawled a_multi a_status};
+
+    // ---- 特化（互斥、完全）--------------------------------------------------
+    REMARK -- d [color="black:invis:black"];
+    d -- sp_mid;
+    sp_mid -- sp_left;
+    sp_mid -- sp_right;
+    sp_left -- INTERNAL_REVIEW;
+    sp_right -- EXTERNAL_REVIEW;
+
+    // ---- 關係連線（雙線＝完全參與）----------------------------------------
+    REMARK -- REVIEWS [color="black:invis:black", label="N"];
+    REVIEWS -- COURSE_OFFERING [label="1"];
+    EXTERNAL_REVIEW -- DERIVED_FROM [color="black:invis:black", label="N"];
+    DERIVED_FROM -- EXTERNAL_ARTICLE [label="1"];
+    INTERNAL_REVIEW -- WRITES [color="black:invis:black", label="N"];
+    WRITES -- USER [label="1"];
+}

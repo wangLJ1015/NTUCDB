@@ -19,7 +19,9 @@
 
 ## 1 Relational schema
 
-共 18 張表。表名與欄位名都是 snake_case 小寫，`USER` 在資料庫中叫 `app_user`。欄位的完整說明見 [`docs/spec/data_dictionary.md`](../../../../docs/spec/data_dictionary.md)，實際的建表語句見 [`backend/migrations/0001_schema.sql`](../../../../backend/migrations/0001_schema.sql)。
+共 19 張表。表名與欄位名都是 snake_case 小寫，`USER` 在資料庫中叫 `app_user`。欄位的完整說明見 [`docs/spec/data_dictionary.md`](../../../../docs/spec/data_dictionary.md)，實際的建表語句見 [`backend/migrations/0001_schema.sql`](../../../../backend/migrations/0001_schema.sql) 與 [`0004_course_term.sql`](../../../../backend/migrations/0004_course_term.sql)。
+
+> 11/16（藍圖 3.0.4）：P4 剖析課程資料後，當期課名從 `course_offering` 移到新表 `course_term`（同課同學期的各班共用一個課名）。查詢回傳的 `offering_course_name` 改由 `course_term.course_name` 取得（`query_catalog.md` 通用要求 15）。
 
 ### 1.1 Schema diagram
 
@@ -62,14 +64,19 @@ erDiagram
         timestamptz ai_summary_updated_at
         varchar status "Active, Deleted"
     }
+    course_term {
+        varchar course_code PK, FK
+        smallint academic_year PK
+        smallint term PK "1, 2, 3"
+        varchar course_name "當期課名"
+    }
     course_offering {
         bigint offering_id PK
-        varchar course_code FK
-        smallint academic_year "UK 之一"
-        smallint term "UK 之一；1, 2, 3"
+        varchar course_code FK "與 academic_year、term 一起參照 course_term"
+        smallint academic_year FK "UK 之一"
+        smallint term FK "UK 之一；1, 2, 3"
         varchar serial_no "UK 之一"
         varchar class_code "可為空"
-        varchar offering_course_name "當期課名"
         varchar schedule_text
         varchar location_text
         varchar status "Active, Cancelled"
@@ -176,7 +183,8 @@ erDiagram
     department |o--o{ instructor : "主要所屬"
     department ||--o{ course : "開設"
     course |o--o{ course : "merged_into"
-    course ||--o{ course_offering : "開課"
+    course ||--o{ course_term : "各學期課名"
+    course_term ||--|{ course_offering : "開課"
     course_offering ||--o{ offering_instructor : "授課"
     instructor ||--o{ offering_instructor : "授課"
     course_offering ||--o{ remark : "被評論"
@@ -211,7 +219,8 @@ erDiagram
 | `department` | (<u>dept_code</u>, dept_name, college_name, status) | 系所 |
 | `instructor` | (<u>instructor_id</u>, instructor_name, dept_code → department, status) | 教師；`dept_code` 是主要所屬系所，可為空 |
 | `course` | (<u>course_code</u>, course_identifier, course_name, credits, dept_code → department, merged_into → course, ai_summary, ai_summary_updated_at, status) | 跨學期的課程。`merged_into` 不為空表示已併入另一門課，可以多層 |
-| `course_offering` | (<u>offering_id</u>, course_code → course, academic_year, term, serial_no, class_code, offering_course_name, schedule_text, location_text, status) | 某學期的一個班次。(`academic_year`, `term`, `serial_no`) 唯一；`term` 為 1、2、3（3 是暑期） |
+| `course_term` | (<u>course_code</u> → course, <u>academic_year</u>, <u>term</u>, course_name) | 一門課在某學期的當期課名，該學期的各班共用 |
+| `course_offering` | (<u>offering_id</u>, (course_code, academic_year, term) → course_term, serial_no, class_code, schedule_text, location_text, status) | 某學期的一個班次。(`academic_year`, `term`, `serial_no`) 唯一，(`course_code`, `academic_year`, `term`, `class_code`) 也唯一；`term` 為 1、2、3（3 是暑期）。當期課名在 `course_term` |
 | `offering_instructor` | (<u>offering_id</u> → course_offering, <u>instructor_id</u> → instructor) | 班次與教師的多對多關係（合授時一班多列） |
 | `remark` | (<u>remark_id</u>, offering_id → course_offering, quality_score, coolness_score, sweetness_score, substance_score, score_source, status, like_count, created_at, updated_at, published_at) | 評價（父類別），四項分數各 1–5 |
 | `remark_tag` | (<u>remark_id</u> → remark, <u>tag</u>) | 評價的標籤，一份評價可以有零到多個 |
@@ -235,7 +244,8 @@ erDiagram
 | `instructor.dept_code` | `department.dept_code` | 教師的主要所屬系所（可為空） |
 | `course.dept_code` | `department.dept_code` | 課程的開設系所 |
 | `course.merged_into` | `course.course_code` | 舊課 → 新課；多層時要一路跟下去 |
-| `course_offering.course_code` | `course.course_code` | 班次 → 目前所屬的課程（整併時班次會改到新課程） |
+| `course_term.course_code` | `course.course_code` | 課程學期 → 課程 |
+| `course_offering`.(`course_code`, `academic_year`, `term`) | `course_term` 的主鍵 | 班次 → 當期課名；`course_offering.course_code` 也就是班次目前所屬的課程（整併時班次會改到新課程） |
 | `offering_instructor.offering_id`、`.instructor_id` | `course_offering`、`instructor` | 班次 ↔ 教師 |
 | `remark.offering_id` | `course_offering.offering_id` | 評價 → 班次 → 課程 |
 | `remark_tag.remark_id` | `remark.remark_id` | 評價的標籤 |
@@ -257,6 +267,7 @@ erDiagram
 | 已公開評價 | `remark.status = 'Published'` |
 | 站內評價／站外評價（`kind` 為 `internal`／`external`） | 該 `remark_id` 出現在 `internal_review` 或 `external_review`。每份評價恰好出現在其中一張 |
 | 課程的評價 | 評論該課程**目前**所有班次的評價：`remark` → `course_offering`（`course_code` 等於該課）。不需要跟隨併入鏈 |
+| 班次的當期課名（`offering_course_name`） | `course_term.course_name`：以班次的 (`course_code`, `academic_year`, `term`) 連到 `course_term`（通用要求 15）。`course_term` 中沒有任何班次的列不算任何班次的當期課名 |
 | 班次的教師、教師授課的班次 | 經 `offering_instructor`；合授的班次有多列 |
 | 最終課程 | 沿 `merged_into` 一路跟到 `merged_into` 為空的那門課。只有一層時一次連接就夠，但規格允許多層，所以要用遞迴 |
 | 併入本課的課程（含多層） | 反方向：所有沿 `merged_into` 最後會走到本課的課程 |
@@ -273,7 +284,7 @@ erDiagram
 
 ## 3 共通的陷阱
 
-這些都會被測試抓到，寫之前先看一遍。完整的 14 條通用要求在 `query_catalog.md` 第 1 節。
+這些都會被測試抓到，寫之前先看一遍。完整的 15 條通用要求在 `query_catalog.md` 第 1 節。
 
 1. **計數被放大。** 同時連接標籤、按讚、留言、教師時，一份評價會變成好幾列，再計數或加總就會算錯。做法是先在子查詢或 CTE 裡把每一種東西各自彙總到「一份評價一列」或「一個班次一列」，再連接起來。
 2. **沒有資料的也要出現。** 「沒有課程的系所計數為 0」「沒有評價的班次分數為空值」這類要求要用外部連接。外部連接後，把右邊表的篩選條件寫在 `WHERE` 會讓左邊沒有對應的列消失；條件要放在連接條件裡，或先在子查詢中篩好。另外，數「對到幾列」時要數右邊表的欄位，數 `*` 會把沒有對應的那一列也算成 1。
@@ -316,7 +327,7 @@ erDiagram
 
 #### B01 待審評價佇列（T2，中等）
 
-- **用到的表**：`remark`、`internal_review`、`external_review`、`external_article`、`course_offering`、`course`、`offering_instructor`、`instructor`、`remark_tag`、`comment`、`remark_like`、`bookmark`、`app_user`、`moderation_log`
+- **用到的表**：`remark`、`internal_review`、`external_review`、`external_article`、`course_offering`、`course_term`、`course`、`offering_instructor`、`instructor`、`remark_tag`、`comment`、`remark_like`、`bookmark`、`app_user`、`moderation_log`
 - **題目**：給定狀態 `status`（例如 `Pending`），列出所有該狀態的評價（站內與站外都要）；`kind`、`course_code` 有值時再篩選。每列包含 U04 的全部欄位，其中 `liked_by_me`、`bookmarked_by_me`、`is_mine` 以 `viewer_user_id` 計算；另外加上評價的 `status`、`created_at`、`is_own`（站內評價的作者是 `viewer_user_id`），以及該評價最近一筆管理紀錄的動作、時間與理由（沒有紀錄時為空值）。`Pending` 時依 `updated_at` 由舊到新（先送先審），其他狀態由新到舊，最後依 `remark_id`。
 - **提示**：
   - U04 的欄位怎麼組，先讀 U04 的題目與提示；這題是 MC-Chiang-777 的 U04 加上狀態篩選與管理紀錄。
@@ -326,7 +337,7 @@ erDiagram
 
 #### B03 待審成績與現有資料比對（T2，中等）
 
-- **用到的表**：`grade_report`、`course_offering`、`course`、`offering_instructor`、`instructor`、`app_user`
+- **用到的表**：`grade_report`、`course_offering`、`course_term`、`course`、`offering_instructor`、`instructor`、`app_user`
 - **題目**：給定狀態 `status`，列出所有該狀態的成績資料，每列除了這份成績本身（十個比例、人數、投稿者 username、送出時間）與班次資訊之外，再附上「同一班次中，排除這份本身之後的最新一份 Published 成績」的代號、人數與十個比例（`current_*`，沒有時全為空值）、兩份在十個等第中比例差距絕對值的最大值 `max_abs_diff`（空白比例當 0；沒有 `current` 時為空值），以及同一班次排除這份本身後的 Published 份數。`is_system_submitter` 表示投稿者是 `system`，`is_own` 表示投稿者是 `viewer_user_id`。依 `submitted_at` 由舊到新、再依 `report_id`。
 - **提示**：
   - 這題和作業二 2(b)「找出各部門薪水第二高的員工」是同一類問題：對每一列，到同一群組裡找「除了自己以外排第一」的那一列。可以用相關子查詢、lateral join，或先排名再連接，但記得要排除自己。
@@ -347,7 +358,7 @@ erDiagram
 
 #### B05 課程整併影響範圍預覽（T2，中等）
 
-- **用到的表**：`course`、`course_offering`、`offering_instructor`、`instructor`、`remark`、`internal_review`、`external_review`、`grade_report`、`comment`
+- **用到的表**：`course`、`course_offering`、`course_term`、`offering_instructor`、`instructor`、`remark`、`internal_review`、`external_review`、`grade_report`、`comment`
 - **題目**：準備把課程 `from_course_code` 併入 `into_course_code`。對來源課程目前的每個班次，列出班次資訊與教師，以及該班次上的站內評價數、站外評價數（都含所有狀態）、其中 Published 的評價數、成績資料數（所有狀態）、這些評價的 Visible 留言數，以及這些評價的讚數加總。目標課程不存在時回傳 0 列。依學年度由新到舊、學期由大到小、`serial_no` 排序。
 - **提示**：
   - 這題的重點是第 3 節第 1 點：評價、成績、留言是三種不同的子表，全部直接連接在一起會互相放大。每一種先各自彙總到「一個班次一列」再連接。
@@ -410,7 +421,7 @@ erDiagram
 
 #### U01 課程搜尋（T2，困難）
 
-- **用到的表**：`course`、`department`、`course_offering`、`offering_instructor`、`remark`、`internal_review`、`external_review`、`remark_tag`
+- **用到的表**：`course`、`department`、`course_offering`、`course_term`、`offering_instructor`、`remark`、`internal_review`、`external_review`、`remark_tag`
 - **題目**：多條件搜尋最終課程（Active、`merged_into` 為空）。`q` 可以命中課號、課程識別碼、目前課名、任一班次的當期課名，或任何併入本課的舊課程（含多層）的課名；只因舊課名或當期課名命中時，回傳命中的名稱（多個時取字串最小者）。其他條件：開設系所、某位教師曾在 Active 班次授課、某學期有 Active 班次、帶有全部指定標籤、各項平均不低於門檻。每門課列出基本資料、四項平均與總平均、站內與站外評價數、最常見的最多 5 個標籤，以及最近一次開課的學期。依 `sort` 與 `order_desc` 排序並分頁。
 - **提示**：
   - 舊課名要找「所有最終會併入本課的課程」，層數不固定，要用遞迴 CTE。可以先做 U02，再回來寫這題。
@@ -430,7 +441,7 @@ erDiagram
 
 #### U03 歷年開課班次與教師（T2，中等）
 
-- **用到的表**：`course_offering`、`offering_instructor`、`instructor`、`remark`、`grade_report`
+- **用到的表**：`course_offering`、`course_term`、`offering_instructor`、`instructor`、`remark`、`grade_report`
 - **題目**：給定課號，列出目前屬於該課程的所有班次（Active 與 Cancelled 都要），每列包含班次資訊、教師代號與姓名陣列、該班次的已公開評價數與平均分數，以及是否有 Published 的成績。依學年度由新到舊、學期由大到小、`class_code`（空值在前）、`serial_no` 排序。
 - **提示**：
   - 合授的班次有多位教師，評價數不能被教師數放大（第 3 節第 1 點）。
@@ -481,7 +492,7 @@ erDiagram
 
 #### M03 學期、課程、教師對應到班次（T1，簡單）
 
-- **用到的表**：`course_offering`、`course`、`offering_instructor`、`instructor`
+- **用到的表**：`course_offering`、`course_term`、`course`、`offering_instructor`、`instructor`
 - **題目**：給定學年度與學期，列出該學期 Active、且所屬課程為 Active 的班次。`course_code`、`instructor_id`、`q`（目前課名或當期課名的部分比對）有值時同時篩選。每列包含班次資訊、課程名稱，以及該班次全部教師的代號與姓名陣列。依課號、`class_code`（空值在前）、`serial_no` 排序，取前 `limit` 筆。
 - **提示**：
   - 用 `instructor_id` 篩選時，陣列仍要列出該班次的**全部**教師。如果直接用教師條件過濾連接後的列，其他教師就不見了；篩選與組陣列要分開做（例如用「存在」條件篩班次）。
@@ -490,7 +501,7 @@ erDiagram
 
 #### U04 評價列表（T2，困難）
 
-- **用到的表**：`remark`、`internal_review`、`external_review`、`external_article`、`course_offering`、`course`、`offering_instructor`、`instructor`、`remark_tag`、`comment`、`remark_like`、`bookmark`、`app_user`
+- **用到的表**：`remark`、`internal_review`、`external_review`、`external_article`、`course_offering`、`course_term`、`course`、`offering_instructor`、`instructor`、`remark_tag`、`comment`、`remark_like`、`bookmark`、`app_user`
 - **題目**：給定課號，列出該課程的已公開評價。`kind`、`offering_id`、`instructor_id`、`tag` 有值時同時篩選。每列包含評價的種類、所屬班次與課程、班次的教師陣列、四項分數與平均分數、分數來源、標籤陣列、讚數、Visible 留言數、目前的使用者（`viewer_id`）是否按讚、是否收藏、是否為作者、公開與修改時間、作者顯示名稱；站內評價另有內文，站外評價另有文章的代號、平台、標題、網址、發文時間與狀態。依 `sort` 指定的方式排序並分頁。
 - **提示**：
   - 建議分成幾個 CTE：教師陣列（一個班次一列）、標籤陣列（一份評價一列）、留言數（一份評價一列），最後再和評價連接，計數就不會被放大。
@@ -512,7 +523,7 @@ erDiagram
 
 #### U06 各班次成績分布（T2，中等）
 
-- **用到的表**：`grade_report`、`course_offering`、`offering_instructor`、`instructor`
+- **用到的表**：`grade_report`、`course_offering`、`course_term`、`offering_instructor`、`instructor`
 - **題目**：給定課號（`offering_id` 有值時只看該班次），列出該課程每一份 Published 的成績資料，附上班次資訊與教師陣列，並標出每個班次中哪一份是最新一份（`is_latest`，每個班次恰好一份為真）。不要把多份成績合併或加總。班次依學年度由新到舊、學期由大到小、`offering_id`；同一班次內最新一份在前，其餘依 `submitted_at`、`report_id` 由新到舊。
 - **提示**：
   - 「每個班次中排第一的那份」是 window function 的典型用法：在每個班次內依時間編號，編號 1 就是最新一份。

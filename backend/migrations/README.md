@@ -4,9 +4,10 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `0001_schema.sql` | 18 張資料表、值域 `CHECK`、外鍵動作、外鍵基本索引 |
+| `0001_schema.sql` | 原本的 18 張資料表、值域 `CHECK`、外鍵動作、外鍵基本索引 |
 | `0002_triggers.sql` | G-01（互斥且完全特化）、G-10（同文章同班次唯一）、G-12（併入不可成環） |
 | `0003_seed.sql` | 種子資料：`system` 使用者與兩位 Admin（`admin1`、`admin2`） |
+| `0004_course_term.sql` | P4 資料剖析後的變更（藍圖 3.0.4）：新增 `course_term` 並把當期課名搬過去、班次改參照 `course_term`、(`course_code`, `academic_year`, `term`, `class_code`) 唯一（NULLS NOT DISTINCT）、`credits` ≥ 0、`schedule_text` 放寬為 varchar(100) |
 
 ## 執行
 

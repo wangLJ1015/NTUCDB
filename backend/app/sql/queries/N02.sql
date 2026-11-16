@@ -33,7 +33,7 @@
 -- test points:
 --   舊課號的瀏覽併到新課程；不存在的課號被忽略；評價數為 0 的課程；陣列長度不一致時由 API 擋下（422）。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_n02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

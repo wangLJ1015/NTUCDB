@@ -62,7 +62,7 @@
 -- test points:
 --   沒有現有成績；有多份 Published 時取最新一份；空白比例當 0；查 Published 時排除自己。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_b03.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

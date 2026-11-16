@@ -28,6 +28,7 @@ COUNT_SQL = {
     "department": "SELECT count(*) FROM department",
     "instructor": "SELECT count(*) FROM instructor",
     "course": "SELECT count(*) FROM course",
+    "course_term": "SELECT count(*) FROM course_term",
     "course_offering": "SELECT count(*) FROM course_offering",
     "offering_instructor": "SELECT count(*) FROM offering_instructor",
     "remark": "SELECT count(*) FROM remark",

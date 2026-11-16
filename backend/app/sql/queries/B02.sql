@@ -33,7 +33,7 @@
 -- test points:
 --   多課文章已建立部分評價時不再是待處理；評價全被刪除後回到待處理；Removed 的文章不是待處理；計數不被班次放大。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_b02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

@@ -33,7 +33,7 @@
 -- test points:
 --   期間外的班次不計入；各計數不互相放大（同一份評價同時有讚、留言、收藏）；同值同名次；學院篩選。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_x03.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

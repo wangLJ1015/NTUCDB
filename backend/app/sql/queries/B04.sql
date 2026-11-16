@@ -36,7 +36,7 @@
 -- test points:
 --   兩種紀錄合併後的順序（同一時間時依 `target_type`、`log_id`）；`target_type`、`comment_id`、`action` 的篩選；兩張表 `log_id` 相同時都出現且不互相覆蓋；時間邊界；整併後以新課程查得到舊紀錄。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_b04.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

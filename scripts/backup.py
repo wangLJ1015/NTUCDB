@@ -6,6 +6,7 @@
     uv run --project backend python scripts/backup.py                     # 開發 branch
     uv run --project backend python scripts/backup.py --target test
     uv run --project backend python scripts/backup.py --output data/backups/final.sql
+    uv run --project backend python scripts/backup.py --env-file .env.prod   # production
 
 預設輸出到 data/backups/ntucdb_<UTC 時間>.sql（data/ 下的檔案不進版控）。
 備份內容是整個資料庫的結構與資料（自動測試用的 schema_test* 除外），不含擁有者與權限
@@ -51,8 +52,8 @@ def dump_command(pg_dump: str, output: Path) -> list[str]:
     ]
 
 
-def backup(target: str, output: Path) -> Path:
-    conninfo = pgtools.target_conninfo(target)
+def backup(target: str, output: Path, env_file: str | None = None) -> Path:
+    conninfo = pgtools.target_conninfo(target, env_file)
     pg_dump = pgtools.find_tool("pg_dump")
     tool_version = pgtools.tool_major_version(pg_dump)
     server_version = server_major_version(conninfo)
@@ -84,9 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="把資料庫備份成純文字的 SQL 檔")
     parser.add_argument("--target", choices=sorted(pgtools.TARGETS), default="dev")
     parser.add_argument("--output", type=Path, help="輸出檔，預設 data/backups/ntucdb_<時間>.sql")
+    parser.add_argument("--env-file", help="設定檔路徑（預設為專案根目錄的 .env）")
     args = parser.parse_args(argv)
     try:
-        output = backup(args.target, args.output or default_output())
+        output = backup(args.target, args.output or default_output(), args.env_file)
     except pgtools.ToolError as exc:
         print(f"備份失敗：{exc}", file=sys.stderr)
         return 1

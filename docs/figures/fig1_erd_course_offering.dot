@@ -1,0 +1,87 @@
+// 圖 1：課程與開課的 ER Diagram（Chen 表示法）。依 docs/spec/data_dictionary.md（11/16 修訂）。
+// 轉出 PNG（在 docs/figures/ 執行）：dot -Tpng -Gdpi=150 fig1_erd_course_offering.dot -o fig1_erd_course_offering.png
+// 字型：英文用 Consolas，中文用 Microsoft JhengHei（Windows 內建）；其他系統請換成有中文字形的字型。
+//
+// 表示法：矩形＝實體、雙框矩形＝弱實體、菱形＝關係、雙框菱形＝識別關係、橢圓＝屬性，
+// 底線＝鍵；弱實體的部分鍵以文字「部分鍵」標示（Graphviz 畫不出虛線底線）；雙線＝完全參與；線上的 1、N、M 為基數。
+// 11/16（藍圖 3.0.4）：當期課名從班次移到弱實體 COURSE_TERM（課程在某學期的課名），
+// 主檔加上 status，COURSE 加上 ai_summary_updated_at。
+
+graph fig1 {
+    graph [layout=neato, overlap=false, splines=line, bgcolor=white, pad=0.3,
+           fontname="Consolas", outputorder=edgesfirst];
+    node [fontname="Consolas", fontsize=14, penwidth=1.6];
+    edge [fontname="Consolas", fontsize=14, penwidth=1.4];
+
+    // ---- 實體 --------------------------------------------------------------
+    node [shape=box, style=filled, fillcolor="#e8e8e8", width=1.9, height=0.65];
+    DEPARTMENT [label=<<b>DEPARTMENT</b>>, pos="2.5,9!"];
+    INSTRUCTOR [label=<<b>INSTRUCTOR</b>>, pos="2.5,1.5!"];
+    COURSE [label=<<b>COURSE</b>>, pos="9.5,9!"];
+    COURSE_TERM [label=<<b>COURSE_TERM</b>>, peripheries=2, pos="9.5,5.2!"];
+    COURSE_OFFERING [label=<<b>COURSE_OFFERING</b>>, width=2.4, pos="9.5,1.5!"];
+
+    // ---- 關係 --------------------------------------------------------------
+    node [shape=diamond, style=filled, fillcolor="#d9d9d9", width=1.8, height=0.9];
+    OFFERS [label=<<b>OFFERS</b>>, pos="6,9!"];
+    AFFILIATES [label=<<b>AFFILIATES</b>>, width=2.2, pos="2.5,5.2!"];
+    MERGED_INTO [label=<<b>MERGED_INTO</b>>, width=2.4, pos="9.5,11.8!"];
+    HAS_TERM [label=<<b>HAS_TERM</b>>, peripheries=2, width=2.0, pos="9.5,7.1!"];
+    OPENS [label=<<b>OPENS</b>>, pos="9.5,3.35!"];
+    TAUGHT_BY [label=<<b>TAUGHT_BY</b>>, width=2.1, pos="6,1.5!"];
+
+    // ---- 屬性 --------------------------------------------------------------
+    node [shape=ellipse, style=solid, fillcolor=white, width=0, height=0.45, margin="0.12,0.04"];
+
+    d_code [label=<<u>dept_code</u>>, pos="0.6,10.7!"];
+    d_name [label=<<u>dept_name</u>>, pos="3.6,10.7!"];
+    d_college [label="college_name", pos="0.5,7.4!"];
+    d_status [label="status", pos="4.3,7.6!"];
+
+    i_id [label=<<u>instructor_id</u>>, pos="0.9,0!"];
+    i_name [label="instructor_name", pos="3.9,0!"];
+    i_status [label="status", pos="0.4,3!"];
+
+    c_code [label=<<u>course_code</u>>, pos="7,7.6!"];
+    c_ident [label=<<u>course_identifier</u>>, pos="13.3,11!"];
+    c_name [label="course_name", pos="13.6,10.2!"];
+    c_credits [label="credits", pos="13.8,9.4!"];
+    c_summary [label="ai_summary", pos="13.7,8.6!"];
+    c_summary_at [label="ai_summary_updated_at", pos="13.3,7.8!"];
+    c_status [label="status", pos="11.6,7.3!"];
+
+    t_semester [label=<semester<font face="Microsoft JhengHei">（部分鍵）</font>>, pos="13,5.9!"];
+    t_year [label="academic_year", pos="14.8,4.9!"];
+    t_term [label="term", pos="12.4,4.6!"];
+    t_name [label=<course_name<font face="Microsoft JhengHei">（當期課名）</font>>, pos="6.6,5.2!"];
+
+    o_id [label=<<u>offering_id</u>>, pos="13.2,3.3!"];
+    o_serial [label="serial_no", pos="13.7,2.5!"];
+    o_class [label="class_code", pos="13.8,1.7!"];
+    o_status [label="status", pos="13.6,0.9!"];
+    o_schedule [label="schedule_text", pos="7.6,0!"];
+    o_location [label="location_text", pos="11,0!"];
+
+    // ---- 屬性連線 ----------------------------------------------------------
+    edge [color=black];
+    DEPARTMENT -- {d_code d_name d_college d_status};
+    INSTRUCTOR -- {i_id i_name i_status};
+    COURSE -- {c_code c_ident c_name c_credits c_summary c_summary_at c_status};
+    COURSE_TERM -- {t_semester t_name};
+    t_semester -- {t_year t_term};
+    COURSE_OFFERING -- {o_id o_serial o_class o_status o_schedule o_location};
+
+    // ---- 關係連線（雙線＝完全參與）----------------------------------------
+    DEPARTMENT -- OFFERS [headlabel="", label="1"];
+    OFFERS -- COURSE [color="black:invis:black", label="N"];
+    DEPARTMENT -- AFFILIATES [label="1"];
+    AFFILIATES -- INSTRUCTOR [label="N"];
+    COURSE -- MERGED_INTO [label=<1  <font face="Microsoft JhengHei">新課程</font>>, tailport=ne, headport=e];
+    COURSE -- MERGED_INTO [label=<<font face="Microsoft JhengHei">舊課程</font>  N>, tailport=nw, headport=w];
+    COURSE -- HAS_TERM [label="1"];
+    HAS_TERM -- COURSE_TERM [color="black:invis:black", label="N"];
+    COURSE_TERM -- OPENS [label="1"];
+    OPENS -- COURSE_OFFERING [color="black:invis:black", label="N"];
+    INSTRUCTOR -- TAUGHT_BY [label="N"];
+    TAUGHT_BY -- COURSE_OFFERING [color="black:invis:black", label="M"];
+}

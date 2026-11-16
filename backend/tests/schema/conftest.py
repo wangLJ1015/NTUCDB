@@ -33,7 +33,7 @@ CREATE SCHEMA schema_test;
 # 清空所有表並重新寫入種子資料，讓其他測試看到的仍是剛 migration 完的狀態。
 TRUNCATE_ALL_SQL = """
 TRUNCATE TABLE
-    app_user, admin, department, instructor, course, course_offering,
+    app_user, admin, department, instructor, course, course_term, course_offering,
     offering_instructor, remark, remark_tag, internal_review, external_article,
     external_review, comment, bookmark, remark_like, moderation_log,
     comment_moderation_log, grade_report

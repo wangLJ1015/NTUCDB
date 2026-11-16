@@ -62,7 +62,7 @@
 -- test points:
 --   匿名評價的任何欄位都沒有作者資訊；Pending、Hidden、Deleted 不出現；`like_count` 與 `REMARK_LIKE` 列數一致；留言數不被標籤數或教師數放大；三種排序與同分時的順序；`viewer_id` 不同時布林欄位正確。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_u04.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

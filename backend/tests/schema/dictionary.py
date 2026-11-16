@@ -54,6 +54,11 @@ class Column:
         return "Unique*" in self._constraint_parts
 
     @property
+    def unique_group2(self) -> bool:
+        """第二組組合唯一（`Unique**`，例如 COURSE_OFFERING 的註 **）。"""
+        return "Unique**" in self._constraint_parts
+
+    @property
     def _domain_set(self) -> list[str] | None:
         match = re.fullmatch(r"\{(.+)\}", self.domain)
         return [value.strip() for value in match.group(1).split(",")] if match else None
@@ -110,10 +115,15 @@ class Column:
 
 @dataclass(frozen=True)
 class ForeignKey:
-    column: str
+    columns: tuple[str, ...]  # 複合外鍵寫成 `(a, b, c)`，依資料字典的順序
     ref_table: str
     on_delete: str  # pg_constraint 的代碼：c、r、n
     on_update: str
+
+    @property
+    def column(self) -> str:
+        """第一個欄位（外鍵基本索引的開頭欄位）。"""
+        return self.columns[0]
 
 
 @dataclass
@@ -132,9 +142,12 @@ class Table:
     @property
     def unique_sets(self) -> list[tuple[str, ...]]:
         sets = [(c.name,) for c in self.columns if c.unique_alone]
-        group = tuple(c.name for c in self.columns if c.unique_group)
-        if group:
-            sets.append(group)
+        for group in (
+            tuple(c.name for c in self.columns if c.unique_group),
+            tuple(c.name for c in self.columns if c.unique_group2),
+        ):
+            if group:
+                sets.append(group)
         return sets
 
 
@@ -188,7 +201,8 @@ def load_dictionary() -> dict[str, Table]:
             if len(cells) != len(FK_HEADER):
                 raise ValueError(f"外鍵列的格數不對：{raw}")
             column, ref, on_delete, on_update = (_clean(c) for c in cells)
+            columns = tuple(part.strip() for part in column.strip("()").split(","))
             current.foreign_keys.append(
-                ForeignKey(column, ref.lower(), ACTIONS[on_delete], ACTIONS[on_update])
+                ForeignKey(columns, ref.lower(), ACTIONS[on_delete], ACTIONS[on_update])
             )
     return tables

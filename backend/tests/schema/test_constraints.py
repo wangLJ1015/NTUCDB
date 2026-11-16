@@ -71,11 +71,18 @@ KEY_CASES: list[tuple[str, str, tuple[str, ...]]] = [
     ("pk_instructor", "instructor", ("instructor_id",)),
     ("pk_course", "course", ("course_code",)),
     ("uq_course_course_identifier", "course", ("course_identifier",)),
+    ("pk_course_term", "course_term", ("course_code", "academic_year", "term")),
     ("pk_course_offering", "course_offering", ("offering_id",)),
     (
         "uq_course_offering_year_term_serial",
         "course_offering",
         ("academic_year", "term", "serial_no"),
+    ),
+    # 單班課程（class_code 為空）也算重複：NULLS NOT DISTINCT（3.0.4 P4-4）。
+    (
+        "uq_course_offering_course_year_term_class",
+        "course_offering",
+        ("course_code", "academic_year", "term", "class_code"),
     ),
     ("pk_offering_instructor", "offering_instructor", ("offering_id", "instructor_id")),
     ("pk_remark", "remark", ("remark_id",)),
@@ -119,6 +126,18 @@ def test_offering_unique_allows_same_serial_in_another_term(factory: Factory) ->
     factory.insert("course_offering", academic_year=114, serial_no=first["serial_no"])
 
 
+def test_offering_class_code_unique_within_course_and_term(factory: Factory) -> None:
+    """同課同學期的分班代碼不能重複；不同分班代碼、或另一個學期都可以（3.0.4 P4-4）。"""
+    first = factory.insert("course_offering", class_code="01")
+    code = first["course_code"]
+    factory.insert("course_offering", course_code=code, class_code="02")
+    factory.insert("course_offering", course_code=code, class_code=None)
+    factory.insert("course_offering", course_code=code, term=2, class_code="01")
+    with pytest.raises(errors.UniqueViolation) as excinfo:
+        factory.insert("course_offering", course_code=code, class_code="01")
+    assert excinfo.value.diag.constraint_name == "uq_course_offering_course_year_term_class"
+
+
 def test_deleted_account_still_occupies_username_and_email(factory: Factory, db) -> None:
     """BR-48：帳號刪除後 username、email 仍佔用唯一值。"""
     user = factory.insert("app_user", account_status="Deleted")
@@ -139,7 +158,15 @@ FK_CASES: list[tuple[str, str, str, str, str]] = [
     ("fk_instructor_dept_code", "instructor", "dept_code", "department", "set null"),
     ("fk_course_dept_code", "course", "dept_code", "department", "restrict"),
     ("fk_course_merged_into", "course", "merged_into", "course", "restrict"),
-    ("fk_course_offering_course_code", "course_offering", "course_code", "course", "restrict"),
+    ("fk_course_term_course_code", "course_term", "course_code", "course", "restrict"),
+    # 複合外鍵 (course_code, academic_year, term)；這裡以第一個欄位代表（3.0.4 P4-3）。
+    (
+        "fk_course_offering_course_term",
+        "course_offering",
+        "course_code",
+        "course_term",
+        "restrict",
+    ),
     (
         "fk_offering_instructor_offering_id",
         "offering_instructor",
@@ -199,6 +226,8 @@ PARENT_KEY = {
     "department": "dept_code",
     "instructor": "instructor_id",
     "course": "course_code",
+    # 複合主鍵：測試只改 course_code，學年與學期沿用 factory 的預設值（115-1）。
+    "course_term": "course_code",
     "course_offering": "offering_id",
     "remark": "remark_id",
     "external_article": "article_id",
@@ -211,6 +240,7 @@ DELETE_PARENT = {
     "department": "DELETE FROM department WHERE dept_code = %(key)s",
     "instructor": "DELETE FROM instructor WHERE instructor_id = %(key)s",
     "course": "DELETE FROM course WHERE course_code = %(key)s",
+    "course_term": "DELETE FROM course_term WHERE course_code = %(key)s",
     "course_offering": "DELETE FROM course_offering WHERE offering_id = %(key)s",
     "remark": "DELETE FROM remark WHERE remark_id = %(key)s",
     "external_article": "DELETE FROM external_article WHERE article_id = %(key)s",
@@ -340,6 +370,7 @@ def test_on_update_cascade_follows_natural_key(factory: Factory, db) -> None:
 
 
 def test_on_update_cascade_follows_course_code(factory: Factory, db) -> None:
+    """課號改變時，併入關係、課程學期與班次都跟著改（班次經由 COURSE_TERM 連鎖）。"""
     target = factory.insert("course")
     source = factory.insert("course", merged_into=target["course_code"])
     offering = factory.insert("course_offering", course_code=target["course_code"])
@@ -352,9 +383,43 @@ def test_on_update_cascade_follows_course_code(factory: Factory, db) -> None:
         {"code": source["course_code"]},
     ).fetchone() == {"merged_into": "NEWCODE"}
     assert db.execute(
+        "SELECT count(*) AS n FROM course_term WHERE course_code = 'NEWCODE'"
+    ).fetchone() == {"n": 1}
+    assert db.execute(
         "SELECT course_code FROM course_offering WHERE offering_id = %(id)s",
         {"id": offering["offering_id"]},
     ).fetchone() == {"course_code": "NEWCODE"}
+
+
+def test_on_update_cascade_moves_offerings_with_their_course_term(factory: Factory, db) -> None:
+    """W-23：把課程學期改到目標課號，班次經由外鍵的 On Update Cascade 一起改掛。"""
+    source = factory.insert("course")
+    target = factory.insert("course")
+    offering = factory.insert("course_offering", course_code=source["course_code"])
+    db.execute(
+        "UPDATE course_term SET course_code = %(target)s WHERE course_code = %(source)s",
+        {"target": target["course_code"], "source": source["course_code"]},
+    )
+    assert db.execute(
+        "SELECT course_code FROM course_offering WHERE offering_id = %(id)s",
+        {"id": offering["offering_id"]},
+    ).fetchone() == {"course_code": target["course_code"]}
+
+
+def test_offering_term_must_exist_for_the_same_course(factory: Factory, db) -> None:
+    """班次的學期必須是該課已有的課程學期，課程本身存在也不行（3.0.4 P4-3）。"""
+    term = factory.insert("course_term", academic_year=115, term=1)
+    with pytest.raises(errors.ForeignKeyViolation) as excinfo:
+        db.execute(
+            """
+            INSERT INTO course_offering
+                (course_code, academic_year, term, serial_no, class_code,
+                 schedule_text, location_text, status)
+            VALUES (%(code)s, 115, 2, 'NOTERM', NULL, NULL, NULL, 'Active')
+            """,
+            {"code": term["course_code"]},
+        )
+    assert excinfo.value.diag.constraint_name == "fk_course_offering_course_term"
 
 
 # ---------------------------------------------------------------------------
@@ -369,10 +434,12 @@ CHECK_CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("ck_app_user_account_status", "app_user", {"account_status": "active"}),
     ("ck_department_status", "department", {"status": "Cancelled"}),
     ("ck_instructor_status", "instructor", {"status": "Suspended"}),
-    ("ck_course_credits", "course", {"credits": 0}),
+    # 3.0.4 P4-7：值域改為 ≥ 0，0 學分是合法的值（下界另有接受測試）。
     ("ck_course_credits", "course", {"credits": -1}),
     ("ck_course_merged_into", "course", {"course_code": "SELF01", "merged_into": "SELF01"}),
     ("ck_course_status", "course", {"status": "Cancelled"}),
+    ("ck_course_term_term", "course_term", {"term": 0}),
+    ("ck_course_term_term", "course_term", {"term": 4}),
     ("ck_course_offering_term", "course_offering", {"term": 0}),
     ("ck_course_offering_term", "course_offering", {"term": 4}),
     ("ck_course_offering_status", "course_offering", {"status": "Deleted"}),
@@ -506,6 +573,14 @@ def test_course_may_merge_into_another_course(factory: Factory) -> None:
 def test_varchar_length_is_enforced(factory: Factory) -> None:
     with pytest.raises(errors.StringDataRightTruncation):
         factory.insert("app_user", username="x" * 31)
+
+
+def test_schedule_text_allows_100_characters(factory: Factory) -> None:
+    """3.0.4 P4-8：上課時間放寬為 varchar(100)。"""
+    row = factory.insert("course_offering", schedule_text="一" * 100)
+    assert len(row["schedule_text"]) == 100
+    with pytest.raises(errors.StringDataRightTruncation):
+        factory.insert("course_offering", schedule_text="一" * 101)
 
 
 def test_decimal_precision_is_enforced(factory: Factory) -> None:

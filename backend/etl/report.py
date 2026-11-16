@@ -1,0 +1,186 @@
+"""ETL 之後的檢查與統計（`docs/report/data_provenance.md` 的數字來源）。
+
+只做資料建置的驗證：各表筆數、儲存量、時間順序、衍生欄位一致、回填的班次都有被引用。
+這些都不是 `query_catalog.md` 中任何查詢的功能（`transactions.md` 4.1）。
+"""
+
+from __future__ import annotations
+
+import psycopg
+
+TABLES = (
+    "app_user",
+    "admin",
+    "department",
+    "instructor",
+    "course",
+    "course_term",
+    "course_offering",
+    "offering_instructor",
+    "remark",
+    "remark_tag",
+    "internal_review",
+    "external_article",
+    "external_review",
+    "comment",
+    "bookmark",
+    "remark_like",
+    "moderation_log",
+    "comment_moderation_log",
+    "grade_report",
+)
+
+# 每條檢查都應該回傳 0（違反的列數）。
+CHECKS = {
+    "like_count 與 remark_like 列數不一致的評價": """
+        SELECT count(*) FROM remark AS r
+        WHERE r.like_count <> (
+            SELECT count(*) FROM remark_like AS l WHERE l.remark_id = r.remark_id
+        )
+    """,
+    "按讚早於評價公開或使用者註冊": """
+        SELECT count(*) FROM remark_like AS l
+        JOIN remark AS r ON r.remark_id = l.remark_id
+        JOIN app_user AS u ON u.user_id = l.user_id
+        WHERE r.published_at IS NULL OR l.created_at < r.published_at OR l.created_at < u.created_at
+    """,
+    "收藏早於評價公開或使用者註冊": """
+        SELECT count(*) FROM bookmark AS b
+        JOIN remark AS r ON r.remark_id = b.remark_id
+        JOIN app_user AS u ON u.user_id = b.user_id
+        WHERE r.published_at IS NULL OR b.created_at < r.published_at OR b.created_at < u.created_at
+    """,
+    "留言早於評價公開或使用者註冊": """
+        SELECT count(*) FROM comment AS c
+        JOIN remark AS r ON r.remark_id = c.remark_id
+        JOIN app_user AS u ON u.user_id = c.user_id
+        WHERE r.published_at IS NULL OR c.created_at < r.published_at OR c.created_at < u.created_at
+    """,
+    "站內評價早於作者註冊": """
+        SELECT count(*) FROM internal_review AS i
+        JOIN remark AS r ON r.remark_id = i.remark_id
+        JOIN app_user AS u ON u.user_id = i.author_id
+        WHERE r.created_at < u.created_at
+    """,
+    "公開或修改早於建立": """
+        SELECT count(*) FROM remark
+        WHERE published_at < created_at OR updated_at < created_at
+    """,
+    "管理紀錄早於評價建立": """
+        SELECT count(*) FROM moderation_log AS m
+        JOIN remark AS r ON r.remark_id = m.remark_id
+        WHERE m.action_at < r.created_at
+    """,
+    "Admin 核准自己的站內評價": """
+        SELECT count(*) FROM moderation_log AS m
+        JOIN admin AS a ON a.admin_id = m.admin_id
+        JOIN internal_review AS i ON i.remark_id = m.remark_id
+        WHERE m.action IN ('Approve', 'Reject') AND i.author_id = a.user_id
+    """,
+    "已公開的站內評價沒有核准紀錄": """
+        SELECT count(*) FROM remark AS r
+        JOIN internal_review AS i ON i.remark_id = r.remark_id
+        WHERE r.published_at IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM moderation_log AS m
+              WHERE m.remark_id = r.remark_id AND m.action = 'Approve'
+          )
+    """,
+    # R-07：審核者對應的使用者就是投稿者，表示 Admin 自己投稿（直接公開）；核准與退回的審核者
+    # 一定不是投稿者（R-13）。合成資料沒有 Admin 投稿，所以這項應為 0，不以 reviewed_at 判斷。
+    "審核者是投稿者本人的成績（R-07：Admin 投稿；合成資料沒有）": """
+        SELECT count(*) FROM grade_report AS g
+        JOIN admin AS a ON a.admin_id = g.reviewer_id
+        WHERE a.user_id = g.submitter_id
+    """,
+    "成績投稿早於學期結束（以學期開始後四個月估計）": """
+        SELECT count(*) FROM grade_report AS g
+        JOIN course_offering AS o ON o.offering_id = g.offering_id
+        WHERE g.submitted_at < make_date(o.academic_year + 1911 + (o.term > 1)::int,
+                                         CASE o.term WHEN 1 THEN 12 WHEN 2 THEN 5 ELSE 8 END, 1)
+    """,
+    "沒有任何教師的班次": """
+        SELECT count(*) FROM course_offering AS o
+        WHERE NOT EXISTS (
+            SELECT 1 FROM offering_instructor AS t WHERE t.offering_id = o.offering_id
+        )
+    """,
+    "沒有被任何評價或成績引用的歷史班次": """
+        SELECT count(*) FROM course_offering AS o
+        WHERE (o.academic_year, o.term) <> (%(year)s, %(term)s)
+          AND NOT EXISTS (SELECT 1 FROM remark AS r WHERE r.offering_id = o.offering_id)
+          AND NOT EXISTS (SELECT 1 FROM grade_report AS g WHERE g.offering_id = o.offering_id)
+    """,
+    # 站外評價的分數來自 AI，或 Admin 改過（BR-18、BR-29）；不會是使用者自填。
+    "站外評價的分數來源是使用者自填": """
+        SELECT count(*) FROM external_review AS e
+        JOIN remark AS r ON r.remark_id = e.remark_id
+        WHERE r.score_source = 'User'
+    """,
+    "站內評價的分數來源不是使用者自填": """
+        SELECT count(*) FROM internal_review AS i
+        JOIN remark AS r ON r.remark_id = i.remark_id
+        WHERE r.score_source <> 'User'
+    """,
+}
+
+
+def collect(conn: psycopg.Connection, *, current: tuple[int, int] = (115, 1)) -> dict:
+    counts = {t: conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+    sizes = {
+        t: conn.execute("SELECT pg_total_relation_size(%(t)s::regclass)", {"t": t}).fetchone()[0]
+        for t in TABLES
+    }
+    params = {"year": current[0], "term": current[1]}
+    checks = {name: conn.execute(sql, params).fetchone()[0] for name, sql in CHECKS.items()}
+    semesters = conn.execute(
+        "SELECT academic_year, term, count(*) FROM course_offering "
+        "GROUP BY academic_year, term ORDER BY academic_year, term"
+    ).fetchall()
+    split = {
+        "synthetic_users": conn.execute(
+            "SELECT count(*) FROM app_user WHERE username LIKE 'syn\\_%%'"
+        ).fetchone()[0],
+        "ai_remarks": conn.execute(
+            "SELECT count(*) FROM remark WHERE score_source = 'AI'"
+        ).fetchone()[0],
+        "user_remarks": conn.execute(
+            "SELECT count(*) FROM remark WHERE score_source = 'User'"
+        ).fetchone()[0],
+        "multi_course_articles": conn.execute(
+            "SELECT count(*) FROM external_article WHERE is_multi_course"
+        ).fetchone()[0],
+        # 站內（合成）與站外（PTT＋AI）分開統計（P4-r1 問題 2）
+        "internal_review_status": dict(
+            conn.execute(
+                "SELECT r.status, count(*) FROM remark AS r "
+                "JOIN internal_review AS i ON i.remark_id = r.remark_id "
+                "GROUP BY r.status ORDER BY r.status"
+            )
+        ),
+        "external_review_status": dict(
+            conn.execute(
+                "SELECT r.status, count(*) FROM remark AS r "
+                "JOIN external_review AS e ON e.remark_id = r.remark_id "
+                "GROUP BY r.status ORDER BY r.status"
+            )
+        ),
+        "comment_status": dict(
+            conn.execute("SELECT status, count(*) FROM comment GROUP BY status ORDER BY status")
+        ),
+        "grade_status": dict(
+            conn.execute(
+                "SELECT status, count(*) FROM grade_report GROUP BY status ORDER BY status"
+            )
+        ),
+    }
+    database_size = conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
+    conn.rollback()
+    return {
+        "counts": counts,
+        "table_bytes": sizes,
+        "database_bytes": database_size,
+        "offerings_by_semester": [f"{y}-{t}: {n}" for y, t, n in semesters],
+        "split": split,
+        "checks": checks,
+    }

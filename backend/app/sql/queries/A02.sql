@@ -22,7 +22,7 @@
 -- test points:
 --   一般使用者、Admin、停權、不存在、回傳欄位中沒有密碼雜湊。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_a02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

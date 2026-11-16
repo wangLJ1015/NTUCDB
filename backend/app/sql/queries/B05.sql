@@ -30,7 +30,7 @@
 -- test points:
 --   各計數不互相放大；加總與實際整併後的 `Move` 紀錄數相同；來源沒有班次時回傳 0 列。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_b05.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
