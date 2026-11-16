@@ -56,7 +56,7 @@ def build() -> tuple[Dataset, dict[str, int]]:
     term("XC1", 114, 2, [q, p], [4, 2])  # 合授
     # 同課同學期的另一班，分班代碼不同（3.0.4 P4-4 的 Unique）。
     term("XC1", 114, 1, [q], [5, 5, 5], class_code="02")
-    term("XC2", 114, 1, [r], [1, 1])
+    term("XC2", 114, 1, [r], [1, 1], class_code="02")
     return ds, {"p": p, "q": q, "r": r}
 
 
