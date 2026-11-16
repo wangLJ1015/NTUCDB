@@ -1,9 +1,10 @@
 # Data Dictionary
 
-> 來源：期末專案計畫書 2.3 節（原 17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決與 3.0.2 節的 P0 補充修訂（R-01～R-10）修訂。目前共 18 張表（R-10 新增 `COMMENT_MODERATION_LOG`）。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
+> 來源：期末專案計畫書 2.3 節（原 17 張資料表），2026-11-11 依開發藍圖 3.0 節修訂，2026-11-12 依 3.0.1 節的 P0 裁決與 3.0.2 節的 P0 補充修訂（R-01～R-10）修訂，2026-11-16 依 3.0.4 節的 P4 剖析裁決修訂。目前共 19 張表（R-10 新增 `COMMENT_MODERATION_LOG`，3.0.4 新增 `COURSE_TERM`）。實作時以本檔為準；若要改欄位，請先經 wangLJ1015 同意（AGENTS.md H-07），並同步更新 ERD 與本檔。
 > 11/11 的 schema 變更只有：`MODERATION_LOG.action` 值域（G-02、G-03）、`COURSE.ai_summary_updated_at`（G-13）、`USER` 表名改為 `app_user` 與型態約定（G-16）。G-01、G-10、G-12 以 trigger 實作，不新增欄位，寫在對應表下方。
 > 11/12 的 schema 變更只有：`GRADE_REPORT` 比例加總的 `CHECK`（Q-05）、`REMARK.like_count`（檢查 10）。Q-09 的 `MODERATION_LOG.comment_id` 與 Q-10 的兩項約束已由 R-10 撤銷並取代（見下一行）。
 > 11/12 補充修訂的 schema 變更只有：`DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING` 新增 `status`（R-01）；新增 `COMMENT_MODERATION_LOG`，`MODERATION_LOG` 拿掉 `comment_id` 與值域 `HideComment`、`RestoreComment`，撤銷 Q-10 的留言動作 `CHECK`、複合外鍵與 `COMMENT` 的 (`comment_id`, `remark_id`) Unique（R-10，取代 R-02 與 Q-10）。
+> 11/16 的 schema 變更只有（藍圖 3.0.4 節，P4 資料剖析後裁決）：新增 `COURSE_TERM`，當期課名從 `COURSE_OFFERING.offering_course_name` 移到 `COURSE_TERM.course_name`（R-06 成立後拆表）；`COURSE_OFFERING` 的外鍵改為 (`course_code`, `academic_year`, `term`) 參照 `COURSE_TERM`，並新增 (`course_code`, `academic_year`, `term`, `class_code`) 組合唯一（NULLS NOT DISTINCT）；`COURSE.credits` 值域改為 ≥ 0；`COURSE_OFFERING.schedule_text` 放寬為 varchar(100)。
 > 鍵的選擇、正規式分析、跨表的衍生資料與每個可為空欄位的理由，見 [`design_rationale.md`](design_rationale.md)。
 
 ## Relational schema（底線＝主鍵，→ 為外部鍵參照）
@@ -13,7 +14,8 @@
 - **DEPARTMENT**(<u>dept_code</u>, dept_name, college_name, status)
 - **INSTRUCTOR**(<u>instructor_id</u>, instructor_name, dept_code → DEPARTMENT, status)
 - **COURSE**(<u>course_code</u>, course_identifier, course_name, credits, dept_code → DEPARTMENT, merged_into → COURSE, ai_summary, ai_summary_updated_at, status)
-- **COURSE_OFFERING**(<u>offering_id</u>, course_code → COURSE, academic_year, term, serial_no, class_code, offering_course_name, schedule_text, location_text, status)
+- **COURSE_TERM**(<u>course_code</u> → COURSE, <u>academic_year</u>, <u>term</u>, course_name)
+- **COURSE_OFFERING**(<u>offering_id</u>, (course_code, academic_year, term) → COURSE_TERM, serial_no, class_code, schedule_text, location_text, status)
 - **OFFERING_INSTRUCTOR**(<u>offering_id</u> → COURSE_OFFERING, <u>instructor_id</u> → INSTRUCTOR)
 - **REMARK**(<u>remark_id</u>, offering_id → COURSE_OFFERING, quality_score, coolness_score, sweetness_score, substance_score, score_source, status, like_count, created_at, updated_at, published_at)
 - **REMARK_TAG**(<u>remark_id</u> → REMARK, <u>tag</u>)
@@ -29,12 +31,12 @@
 
 ## 共通約定
 
-- **軟刪除（11/11 改，G-04；11/12 補充修訂，R-01）**：主檔以狀態欄位軟刪除：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}，`COURSE_OFFERING` 的 `status` 為 {Active, Cancelled}（停開）。評價（`REMARK.status`）、留言（`COMMENT.status`）、站外文章（`EXTERNAL_ARTICLE.status`）、成績資料（`GRADE_REPORT.status`）與帳號（`app_user.account_status`）也以狀態欄位處理刪除。這些表都不執行 `DELETE`（BR-44、BR-49）。`MODERATION_LOG`、`COMMENT_MODERATION_LOG` 只新增、不修改也不刪除。政策與理由見 `design_rationale.md` 第 3 節。
+- **軟刪除（11/11 改，G-04；11/12 補充修訂，R-01）**：主檔以狀態欄位軟刪除：`DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}，`COURSE_OFFERING` 的 `status` 為 {Active, Cancelled}（停開）。評價（`REMARK.status`）、留言（`COMMENT.status`）、站外文章（`EXTERNAL_ARTICLE.status`）、成績資料（`GRADE_REPORT.status`）與帳號（`app_user.account_status`）也以狀態欄位處理刪除。這些表都不執行 `DELETE`（BR-44、BR-49）。`COURSE_TERM` 沒有狀態欄位，也不刪列：班次停開或改學期後，原本的課程學期列照常保留（11/16，3.0.4）。`MODERATION_LOG`、`COMMENT_MODERATION_LOG` 只新增、不修改也不刪除。政策與理由見 `design_rationale.md` 第 3 節。
 - **允許 `DELETE` 的表**：只有取消收藏（`BOOKMARK`）、取消按讚（`REMARK_LIKE`）、覆寫標籤（`REMARK_TAG`）與修改授課教師（`OFFERING_INSTRUCTOR`）會刪列；這些列只表示目前的關係，離開所屬的資料就沒有意義。按讚與收藏的歷史另寫入 MongoDB 的行為紀錄（R-03，`nosql_spec.md` 2.3）。
 - **Cascade 核准名單**：`ADMIN.user_id`、`OFFERING_INSTRUCTOR.offering_id`、`REMARK_TAG.remark_id`、`INTERNAL_REVIEW.remark_id`、`EXTERNAL_REVIEW.remark_id`、`BOOKMARK` 與 `REMARK_LIKE` 的兩個外鍵。其餘外鍵的 On Delete 一律為 Restrict 或 Set Null（以各表下方為準）。On Update 一律 Cascade。
 - Referential triggers 寫在每張表下方，格式為 On Delete / On Update。
 - `Unique*` 表示與同表其他標 `*` 的欄位組合唯一。
-- **跨表的衍生資料冗餘（11/12 新增，檢查 10；R-10 改寫）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。`COURSE.ai_summary` 也是由其他表衍生的資料。兩者都是跨表的冗餘，不違反單表的正規式；每張表都達到 BCNF 與 4NF（R-06 待 P4 驗證），分析與取捨見 `design_rationale.md` 第 5、6 節，報告的正規化分析需說明。
+- **跨表的衍生資料冗餘（11/12 新增，檢查 10；R-10 改寫）**：`REMARK.like_count` 是 `REMARK_LIKE` 筆數的冗餘副本，用來讓評價列表依讚數排序時不必即時計數。兩者只能在同一交易一起改（`transactions.md` T-01）；批次匯入按讚（P4 的合成資料、P11 的 `perf` branch）後必須重算 `like_count`。`COURSE.ai_summary` 也是由其他表衍生的資料。兩者都是跨表的冗餘，不違反單表的正規式；每張表都達到 BCNF 與 4NF（R-06 在 P4 剖析後以拆出 `COURSE_TERM` 處理，3.0.4），分析與取捨見 `design_rationale.md` 第 5、6 節，報告的正規化分析需說明。
 
 ### 實作約定（11/11 新增，G-16）
 
@@ -109,7 +111,7 @@
 | `course_code` | 課號 | varchar(10) | PK | Not Null |  |
 | `course_identifier` | 課程識別碼 | varchar(12) |  | Not Null, Unique |  |
 | `course_name` | 目前課名 | varchar(100) |  | Not Null |  |
-| `credits` | 學分數 | smallint |  | Not Null | ≥ 1 |
+| `credits` | 學分數 | smallint |  | Not Null | ≥ 0 |
 | `dept_code` | 開設系所 | varchar(10) | FK: DEPARTMENT | Not Null |  |
 | `merged_into` | 併入的新課程 | varchar(10) | FK: COURSE | ≠ course_code |  |
 | `ai_summary` | AI 摘要內容 | text |  |  |  |
@@ -122,30 +124,53 @@
 | `merged_into` | COURSE | Restrict | Cascade |
 
 > 註：
+> - `credits`（11/16 改，3.0.4）：學校有 0 學分的課（例如全民國防教育軍事訓練、進階英語），值域由 ≥ 1 改為 ≥ 0。
 > - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。從未生成過摘要時為空；課程已沒有任何公開資料時，批次把 `ai_summary` 清為空值，但這一欄仍記錄當次的時間。寫入交易讓摘要失效時，`ai_summary` 設為空值、這一欄設為 `clock_timestamp()`（`transactions.md` 第 5 節）。這一欄同時是摘要的樂觀鎖版本：批次寫回時要求它仍等於讀取當下的值，所以只有讀取之後另一個摘要工作的寫回，或一次摘要失效，會讓那次寫回被拒絕；一般的資料寫入（例如新評價公開）不改變這一欄，由 S01 要求 3 的時間比對在下一輪偵測（BR-41、`transactions.md` T-07，11/12 裁決）。
 > - `status`（11/12 新增，R-01）：`Deleted` 表示誤建的課程，只有沒有任何班次、沒有併入他課、也沒有其他課程併入的課程可以刪除（`state_machines.md` 第 7 節）。停開的課程不是 `Deleted`：曾經開過的課程一直保留課程頁（BR-51）。
 > - **Trigger：併入不可成環（11/11 新增，G-12）**。在 `COURSE` 新增或修改 `merged_into` 時，沿 `merged_into` 鏈往下走，若會回到這一列的 `course_code` 就拒絕（以自訂 SQLSTATE 回報，`transactions.md` 對應為 HTTP 409 `merge_cycle`）。併行的整併由 W-23 的交易層級 advisory lock 依序執行，避免兩個交易同時通過檢查。鏈可以多層；查詢端用遞迴跟隨到最末端（U02、U01）。
+
+## COURSE_TERM
+
+（11/16 新增，藍圖 3.0.4 節）一門課在某一學期的當期課名。
+
+| Column | Meaning | Type | Key | Constraint | Domain |
+|---|---|---|---|---|---|
+| `course_code` | 課號 | varchar(10) | PK, FK: COURSE | Not Null |  |
+| `academic_year` | 學年度 | smallint | PK | Not Null |  |
+| `term` | 學期 | smallint | PK | Not Null | {1, 2, 3} |
+| `course_name` | 當期課名 | varchar(100) |  | Not Null |  |
+
+| FK | References | On Delete | On Update |
+|---|---|---|---|
+| `course_code` | COURSE | Restrict | Cascade |
+
+> 註：
+> - 由來（R-06）：P4 剖析 115-1 的 6,272 個課號，(`course_code`, `academic_year`, `term`) → 當期課名沒有任何反例，當期課名若留在 `COURSE_OFFERING` 會違反 2NF。拆成本表後，同課同學期的各班共用一個當期課名（BR-09）。
+> - 新增時機：ETL 匯入或 Admin 新增班次（API-55）時，若該課該學期還沒有列就同時新增；修改班次的當期課名（API-56）改的是本表的列，套用到同課同學期的所有班次（`transactions.md` W-24）。
+> - 課程整併（W-23）把來源課程的列改為目標課號，班次經由外鍵的 On Update Cascade 一起改掛；兩門課在同一學期都有列時整併回 409 `term_conflict`（BR-43）。
+> - 本表沒有狀態欄位，也不刪列（共通約定的軟刪除）。
 
 ## COURSE_OFFERING
 
 | Column | Meaning | Type | Key | Constraint | Domain |
 |---|---|---|---|---|---|
 | `offering_id` | 開課班次代號 | bigint | PK | Not Null |  |
-| `course_code` | 課號 | varchar(10) | FK: COURSE | Not Null |  |
-| `academic_year` | 學年度 | smallint |  | Not Null, Unique* |  |
-| `term` | 學期 | smallint |  | Not Null, Unique* | {1, 2, 3} |
+| `course_code` | 課號 | varchar(10) | FK: COURSE_TERM | Not Null, Unique** |  |
+| `academic_year` | 學年度 | smallint | FK: COURSE_TERM | Not Null, Unique*, Unique** |  |
+| `term` | 學期 | smallint | FK: COURSE_TERM | Not Null, Unique*, Unique** | {1, 2, 3} |
 | `serial_no` | 流水號 | varchar(10) |  | Not Null, Unique* |  |
-| `class_code` | 分班代碼 | varchar(10) |  |  |  |
-| `offering_course_name` | 當期課名 | varchar(100) |  | Not Null |  |
-| `schedule_text` | 上課時間 | varchar(50) |  |  |  |
+| `class_code` | 分班代碼 | varchar(10) |  | Unique** |  |
+| `schedule_text` | 上課時間 | varchar(100) |  |  |  |
 | `location_text` | 上課地點 | varchar(50) |  |  |  |
 | `status` | 班次狀態 | varchar(10) |  | Not Null | {Active, Cancelled} |
 
 | FK | References | On Delete | On Update |
 |---|---|---|---|
-| `course_code` | COURSE | Restrict | Cascade |
+| (`course_code`, `academic_year`, `term`) | COURSE_TERM | Restrict | Cascade |
 
 > 註 \*：(`academic_year`, `term`, `serial_no`) 組合唯一；term 的 1、2、3 分別為上、下學期與暑期。
+> 註 \*\*（11/16 新增，3.0.4）：(`course_code`, `academic_year`, `term`, `class_code`) 組合唯一，以 `UNIQUE NULLS NOT DISTINCT` 實作：單班課程沒有分班代碼，同一門課同一學期最多一個這樣的班次。P4 剖析 115-1 的 12,024 個班次沒有反例。
+> 註（11/16，3.0.4）：當期課名移到 `COURSE_TERM.course_name`；查詢回傳的 `offering_course_name` 欄位改由它取得（`query_catalog.md`）。`course_code` 不再單獨參照 `COURSE`，由 `COURSE_TERM` 的外鍵間接保證課程存在。
 > 「至少一位授課教師」（BR-10，G-04）在建立與修改班次的交易中檢查，不以 schema 約束實作。
 > 註（11/12 新增，R-01）：`Cancelled` 表示停開的班次。它仍出現在歷年班次並標示「已停開」，原有的評價與成績照常顯示；但不能再在這個班次上發表評價、建立站外評價、投稿成績或移入評價（BR-59）。
 

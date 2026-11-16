@@ -1,6 +1,6 @@
 # 查詢目錄
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10、R-13）修訂。2026-11-15 定案 U01 的比對方式（G-18），並依 P3 第一輪檢查（`docs/reviews/P3-r1.md` 建議 4、7）寫明原本沒寫死的計算與排序方式。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-07、R-10、R-13）修訂。2026-11-15 定案 U01 的比對方式（G-18），並依 P3 第一輪檢查（`docs/reviews/P3-r1.md` 建議 4、7）寫明原本沒寫死的計算與排序方式。依開發藍圖第 4、7 節與 `CONTRIBUTING.md` 的分工。共 26 個查詢。 2026-11-16 依 3.0.4 節新增通用要求 15（當期課名改存 `COURSE_TERM`）。
 > **本檔只寫要求，不寫 SQL 或 MongoDB 查詢本身（AGENTS.md H-01）。** P3 依本檔建立 `backend/app/sql/queries/<ID>.sql` 的空白查詢檔，檔頭的 `params`、`returns`、`requirements` 由本檔抄錄；組員只在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫。
 > 回傳欄位名稱與 `api_spec.md` 的回應欄位一致，API 只做改名與組裝（例如把 `quality_score` 組成 `scores.quality`）。
 
@@ -22,6 +22,7 @@
 12. 評價的讚數一律取 `REMARK.like_count`（與 `REMARK_LIKE` 的列數一致，`transactions.md` T-01）；`REMARK_LIKE` 只用來判斷某位使用者是否按過讚（`liked_by_me`）。
 13. 計數不得因多表連接而重複計算（例如同時連接按讚、標籤、留言時，讚數被標籤數放大）。每個含計數的查詢都有對應的測試。
 14. 主檔狀態（11/12 補充修訂，R-01、BR-59）：除非該查詢另有規定，系所、教師、課程只取 `status = Active` 的列。班次的 `Cancelled`（已停開）只影響「有沒有開課」的判斷：M03 的可選班次、U01 的學期與教師篩選和 `last_offered_*`、U02 的 `last_offered_*`、X03 的開課期間都只算 Active 的班次；已停開班次上的評價與成績照常計入分數、計數與分析。已刪除的課程不會有班次（`state_machines.md` M6），所以不影響評價與成績的統計。
+15. 當期課名（11/16，藍圖 3.0.4 節，P4-3）：當期課名存在 `COURSE_TERM.course_name`，班次以 (`course_code`, `academic_year`, `term`) 對應到它；`COURSE_OFFERING` 沒有課名欄位。回傳欄位 `offering_course_name` 就是班次對應的這個值。要求中的「班次的當期課名」都指這個值；`COURSE_TERM` 中沒有任何班次對應的列不算任何班次的當期課名。
 
 ### 1.1 效能量測方式
 

@@ -1,6 +1,6 @@
 # API 規格
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08、R-10～R-13）修訂，2026-11-16 依 3.0.3 節（P4-2）修訂第 9 節。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01、R-03、R-05、R-08、R-10～R-13）修訂，2026-11-16 依 3.0.3 節（P4-2）修訂第 9 節、依 3.0.4 節（P4-3，`COURSE_TERM`）修訂 1.3、API-48、API-55、API-56。依開發藍圖 3.0 節（D-08、D-10）、`business_rules.md`、`state_machines.md`、`transactions.md`、`query_catalog.md`。
 > 每個讀取端點對應一個主要查詢代號（`query_catalog.md`）；需要另一個查詢判斷 404 時，在該端點的「查詢」寫明。每個寫入端點對應一個寫入動作 W-xx（`transactions.md`）。程式中不得有這兩份文件以外的讀取（AGENTS.md H-03）。
 
 ## 1 共通約定
@@ -57,8 +57,10 @@
 | 404 | `not_found` | 資源不存在，或該身分看不到（例如訪客讀取未公開的評價），不透露資源是否存在 |
 | 409 | `state_conflict` | 目前狀態不允許這個操作（`state_machines.md` 沒有這條轉移），包括兩位 Admin 同時審核時輸的一方（T-02） |
 | 409 | `stale_version` | 請求帶的 `expected_updated_at` 與目前值不同（T-04） |
-| 409 | `duplicate` | 違反唯一性：username、email、文章網址、同文章同班次（BR-54）、已是 Admin |
+| 409 | `duplicate` | 違反唯一性：username、email、文章網址、同文章同班次（BR-54）、已是 Admin、同課同學期的分班代碼（11/16） |
 | 409 | `merge_cycle` | 整併會讓併入關係成環（BR-50） |
+| 409 | `term_conflict` | 整併的兩門課在同一學期都有課程學期，`details` 列出衝突的學期（BR-43，11/16） |
+| 409 | `name_conflict` | 新增班次時，該課該學期已有當期課名，且與請求的 `offering_course_name` 不同（BR-09，11/16） |
 | 409 | `concurrent_conflict` | 死結或序列化失敗，自動重試 3 次後仍失敗 |
 | 422 | `validation_error` | 欄位格式、範圍、必填檢查失敗，或違反 CHECK／外鍵；`details` 列出 `[{"field": "...", "message": "..."}]` |
 | 501 | `query_not_implemented` | 對應的查詢檔仍是空白；`query_id` 填查詢代號（藍圖第 4 節） |
@@ -489,7 +491,7 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：管
 - 請求：`into`、`reason`（必填）
 - 回應：`200` `{from, into, moved_offering_count, logged_remark_count}`
-- 錯誤：404；409 `state_conflict`（來源課程已併入他課，或來源課程已刪除，R-12）；409 `merge_cycle`；422（兩者相同，或目標課程已刪除：參照到非使用中的主檔，R-12）
+- 錯誤：404；409 `state_conflict`（來源課程已併入他課，或來源課程已刪除，R-12）；409 `merge_cycle`；409 `term_conflict`（兩門課在同一學期都有課程學期，BR-43）；422（兩者相同，或目標課程已刪除：參照到非使用中的主檔，R-12）
 - 寫入：W-23（T-05、T-06）　BR：BR-43、BR-45、BR-50
 
 ### 7.6 主檔維護
@@ -504,8 +506,8 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 | API-52 | `PATCH /api/admin/instructors/{instructor_id}` | 同上 | `200` `{instructor_id}` | 404；422 | W-24 | BR-11、BR-49 |
 | API-53 | `POST /api/admin/courses` | `course_code`、`course_identifier`、`course_name`、`credits`、`dept_code` | `201` `{course_code}` | 409 `duplicate`（課號或識別碼）；422 | W-24 | BR-07、BR-49 |
 | API-54 | `PATCH /api/admin/courses/{course_code}` | `course_name`、`credits`、`dept_code`（不含 `merged_into`，整併走 API-48） | `200` `{course_code}` | 404；422 | W-24 | BR-07、BR-43、BR-49 |
-| API-55 | `POST /api/admin/offerings` | `course_code`、`academic_year`、`term`、`serial_no`、`class_code`、`offering_course_name`、`schedule_text`、`location_text`、`instructor_ids`（至少一個） | `201` `{offering_id}` | 409 `duplicate`（學期＋流水號）；422（沒有教師、課程或教師不存在） | W-24 | BR-08～BR-10、BR-12、BR-49 |
-| API-56 | `PATCH /api/admin/offerings/{offering_id}` | 上列除 `course_code` 外的欄位；`instructor_ids` 有給時整批取代（至少一個） | `200` `{offering_id}` | 404；409 `duplicate`；422 | W-24 | BR-10、BR-49 |
+| API-55 | `POST /api/admin/offerings` | `course_code`、`academic_year`、`term`、`serial_no`、`class_code`、`offering_course_name`（該課該學期還沒有課程學期時必填；已有時可省略）、`schedule_text`、`location_text`、`instructor_ids`（至少一個） | `201` `{offering_id}` | 409 `duplicate`（學期＋流水號，或同課同學期的分班代碼）；409 `name_conflict`（已有的當期課名與請求不同）；422（沒有教師、課程或教師不存在、需要時沒給課名） | W-24 | BR-08～BR-10、BR-12、BR-49 |
+| API-56 | `PATCH /api/admin/offerings/{offering_id}` | 上列除 `course_code` 外的欄位；`instructor_ids` 有給時整批取代（至少一個）；`offering_course_name` 改的是課程學期的課名，同課同學期的所有班次一起改（BR-09） | `200` `{offering_id}` | 404；409 `duplicate`；422 | W-24 | BR-10、BR-49 |
 | API-64 | `PUT /api/admin/departments/{dept_code}/status` | `status`（`Active` 或 `Deleted`） | `200` `{dept_code, status}` | 404；409 `state_conflict`（已是該狀態，或不符合刪除前提：仍有 Active 的課程） | W-30（M2、M3） | BR-49、BR-59 |
 | API-65 | `PUT /api/admin/instructors/{instructor_id}/status` | `status`（`Active` 或 `Deleted`） | `200` `{instructor_id, status}` | 404；409 `state_conflict`（已是該狀態；刪除時仍參與班次；恢復時系所已刪除） | W-30（M4、M5） | BR-49、BR-59 |
 | API-66 | `PUT /api/admin/courses/{course_code}/status` | `status`（`Active` 或 `Deleted`） | `200` `{course_code, status}` | 404；409 `state_conflict`（已是該狀態；刪除時仍有班次、已併入他課或有課程併入；恢復時系所已刪除） | W-30（M6、M7） | BR-43、BR-49、BR-59 |

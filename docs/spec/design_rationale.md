@@ -1,6 +1,6 @@
 # 設計說明
 
-> 2026-11-12 新增，依開發藍圖 3.0.2 節（R-04、R-06、R-09、R-10；R-02 已由 R-10 取代）。說明 `data_dictionary.md` 的設計理由，概念與定義以課程簡報為準：DB2-02（資料模型）、DB2-03（正規化）、DB2-04（交易與併行控制）、DB2-05（實作）。本檔只標出簡報的檔名與頁碼，不轉載內容。
+> 2026-11-12 新增，依開發藍圖 3.0.2 節（R-04、R-06、R-09、R-10；R-02 已由 R-10 取代）；2026-11-16 依 3.0.4 節（R-06 成立，拆出 `COURSE_TERM`）修訂。說明 `data_dictionary.md` 的設計理由，概念與定義以課程簡報為準：DB2-02（資料模型）、DB2-03（正規化）、DB2-04（交易與併行控制）、DB2-05（實作）。本檔只標出簡報的檔名與頁碼，不轉載內容。
 > 欄位、型態與約束以 `data_dictionary.md` 為準；本檔與資料字典不一致時，以資料字典為準並回報。
 
 ## 1 鍵的選擇
@@ -12,6 +12,7 @@
 | `DEPARTMENT` | `dept_code` | 自然鍵 | 學校給的系所代碼，穩定、短，溝通時本來就用它 |
 | `COURSE` | `course_code` | 自然鍵 | 官方課號穩定、唯一（BR-07）；課號真的改變時以整併處理（BR-43），不修改主鍵，避開自然鍵「不能改」的缺點 |
 | `INSTRUCTOR` | `instructor_id` | 代理鍵（自動遞增） | 主檔，但沒有可取得的穩定自然鍵：學校公開資料沒有教師代碼，姓名會重複（BR-11） |
+| `COURSE_TERM` | (`course_code`, `academic_year`, `term`) | 複合自然鍵 | R-06 拆表的結果（第 11 節）；三欄都是學校資料本來就有的值，只被 `COURSE_OFFERING` 參照，而班次本來就存這三欄，不會讓其他表變寬 |
 | `COURSE_OFFERING` | `offering_id` | 代理鍵（自動遞增） | 有自然鍵 (`academic_year`, `term`, `serial_no`)，但它被 `REMARK`、`GRADE_REPORT`、`OFFERING_INSTRUCTOR` 參照，三欄的外鍵會讓這些表變寬、連接變慢（DB2-02 p33 自然鍵「欄位太多」的缺點）。自然鍵保留為 Unique |
 | `app_user` | `user_id` | 代理鍵（自動遞增） | `username`、`email` 都是候選鍵，但被大量交易檔參照，用短整數比較有效率，也保留日後讓使用者改名稱或信箱的彈性 |
 | `ADMIN` | `admin_id` | 代理鍵（自動遞增） | ERD 中是依附 `USER` 的弱實體；給自己的代號，讓管理紀錄與成績審核參照「業務經營者」而不是任何使用者（CLAUDE.md 已定案的決策） |
@@ -27,7 +28,7 @@
 
 | 類型 | 表 | 說明 |
 |---|---|---|
-| 主檔 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_OFFERING` | 對應真實的系所、教師、課程與班次；偶爾新增與修改，很少刪除 |
+| 主檔 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE`、`COURSE_TERM`、`COURSE_OFFERING` | 對應真實的系所、教師、課程、課程的各學期與班次；偶爾新增與修改，很少刪除 |
 | 主檔（帳號） | `app_user`、`ADMIN` | 對應使用者與業務經營者身分 |
 | 主檔（外部來源） | `EXTERNAL_ARTICLE` | 對應站外的一篇文章；收錄後只改連結狀態 |
 | 交易檔 | `REMARK`（含兩個子類別與 `REMARK_TAG`）、`COMMENT`、`GRADE_REPORT`、`MODERATION_LOG`、`COMMENT_MODERATION_LOG` | 使用者與 Admin 的營運紀錄，新增頻繁 |
@@ -44,6 +45,7 @@
 | 對象 | 做法 | 理由 |
 |---|---|---|
 | 主檔 | `DEPARTMENT`、`INSTRUCTOR`、`COURSE` 的 `status` 為 {Active, Deleted}；`COURSE_OFFERING` 為 {Active, Cancelled}（R-01） | 依簡報為主檔加狀態欄位；班次的狀態不只是刪除，而是業務上的「停開」（簡報提到狀態可以不只「已刪除」）。刪除有前提，避免歷史資料指向不顯示的主檔（`state_machines.md` 第 7 節） |
+| 課程學期（`COURSE_TERM`） | 沒有狀態欄位，也不刪除（11/16，3.0.4） | 只記一門課在某學期的課名，是 R-06 分解出來的表；班次停開由班次的 `status` 表示，課程學期列保留，課名照常顯示 |
 | 帳號 | `account_status` 為 {Active, Suspended, Deleted} | 使用者刪除帳號後，評價與留言仍要保留（課程說明的註腳正是這個例子） |
 | 業務經營者（`ADMIN`） | 沒有狀態欄位，也不刪除 | 本期不提供解除 Admin（BR-46），需要時把該帳號停權，由 `account_status` 處理；`ADMIN` 被管理紀錄與成績以 Restrict 參照，本來就不能刪除（`data_dictionary.md` ADMIN 註） |
 | 評價、留言、成績、站外文章 | 各自的 `status` | 這些狀態是業務流程（待審、公開、隱藏、退回、下架），刪除只是其中一個狀態 |
@@ -64,7 +66,8 @@
 | `DEPARTMENT` | {`dept_code`}、{`dept_name`} | 無 | 系所名稱唯一；`college_name` 由系所決定，不決定其他屬性 |
 | `INSTRUCTOR` | {`instructor_id`} | 無 | 姓名不唯一（BR-11） |
 | `COURSE` | {`course_code`}、{`course_identifier`} | 無 | 兩者皆唯一（BR-07）。`ai_summary` 由其他表的資料生成，是跨表的衍生資料（第 6 節），不是表內的函數相依 |
-| `COURSE_OFFERING` | {`offering_id`}、{`academic_year`, `term`, `serial_no`}；待驗證：{`course_code`, `academic_year`, `term`, `class_code`}（第 11 節） | 待驗證：{`course_code`, `academic_year`, `term`} → {`offering_course_name`}（第 11 節） | 流水號在一個學期內唯一（BR-08） |
+| `COURSE_TERM` | {`course_code`, `academic_year`, `term`} | 無 | 一門課一個學期一個當期課名（BR-09，第 11 節） |
+| `COURSE_OFFERING` | {`offering_id`}、{`academic_year`, `term`, `serial_no`}、{`course_code`, `academic_year`, `term`, `class_code`}（第 11 節） | 無 | 流水號在一個學期內唯一（BR-08）；同課同學期的分班代碼不重複，空值視為同一個值（NULLS NOT DISTINCT）。當期課名已移到 `COURSE_TERM`，本表不再有 R-06 的相依 |
 | `OFFERING_INSTRUCTOR` | {`offering_id`, `instructor_id`} | 無 | 全鍵關係 |
 | `REMARK` | {`remark_id`} | 無 | `like_count` 是 `REMARK_LIKE` 的計數，跨表衍生（第 6 節）；`avg_score` 不存（BR-16） |
 | `REMARK_TAG` | {`remark_id`, `tag`} | 無 | 全鍵關係 |
@@ -84,10 +87,11 @@
 
 | 表 | 最高正規式 | 判斷 |
 |---|---|---|
-| `COURSE_OFFERING` | BCNF（待驗證） | 目前已知的函數相依左邊都是候選鍵，達 BCNF；沒有多值相依，也達 4NF。若第 11 節的函數相依成立，左邊 {`course_code`, `academic_year`, `term`} 不是超鍵、右邊不是主要屬性，會違反 3NF；若第 11 節的候選鍵也成立，這個左邊就是候選鍵的真子集，會進一步違反 2NF（局部相依，DB2-03 p38） |
-| 其餘 17 張表 | 4NF | 所有非平凡函數相依的左邊都是超鍵（BCNF）。多值屬性已各自拆成表（`REMARK_TAG`、`OFFERING_INSTRUCTOR`），沒有一張表同時放兩組互相獨立的多值資料，所以沒有非平凡的多值相依（4NF；對照 DB2-03 p54–56 的反例） |
+| 19 張表 | 4NF | 所有非平凡函數相依的左邊都是超鍵（BCNF）。多值屬性已各自拆成表（`REMARK_TAG`、`OFFERING_INSTRUCTOR`），沒有一張表同時放兩組互相獨立的多值資料，所以沒有非平凡的多值相依（4NF；對照 DB2-03 p54–56 的反例） |
 
-結論：18 張表都達到 BCNF 與 4NF，其中 `COURSE_OFFERING` 待 P4 驗證第 11 節的函數相依，因此整個 schema 是 BCNF 與 4NF（R-06 待驗證）。
+結論：19 張表都達到 BCNF 與 4NF，整個 schema 是 BCNF 與 4NF。
+
+**R-06 的分解（11/16，3.0.4）。** P4 剖析證實當期課名由 {`course_code`, `academic_year`, `term`} 決定，而且 {`course_code`, `academic_year`, `term`, `class_code`} 是 `COURSE_OFFERING` 的候選鍵；當期課名若留在班次表，就是候選鍵真子集決定非主要屬性的局部相依，違反 2NF（DB2-03 p38），同一門課同一學期開幾班就重複存幾次課名。依 DB2-03 p40–42 的做法，把這個相依拆成 `COURSE_TERM`，班次以 (`course_code`, `academic_year`, `term`) 參照它。代價是查詢當期課名要多連接一張表，以及課程整併多一條限制：兩門課在同一學期都有列時不能整併（BR-43，回 409 `term_conflict`），否則同一個鍵會有兩個課名。
 
 **R-10 的分解。** Q-09 曾讓 `MODERATION_LOG` 加入可為空的 `comment_id`，R-02 再把它列為刻意的反正規化：留言的紀錄同時存 `comment_id` 與 `remark_id`，而 {`comment_id`} → {`remark_id`} 的左邊不是超鍵、右邊不是主要屬性，違反 3NF，`MODERATION_LOG` 只達 2NF，整個 schema 也因此只有 2NF。R-10 依 DB2-03 p40–42 的做法分解：把留言的紀錄拆成 `COMMENT_MODERATION_LOG`，只存 `comment_id`，留言所屬的評價由 `COMMENT` 取得；`MODERATION_LOG` 只記評價的動作。分解後兩張表都只有由候選鍵出發的函數相依，也不再需要 Q-10 的 `CHECK` 與複合外鍵。代價是 B04 要合併兩張表查詢（`query_catalog.md` B04）。
 
@@ -119,7 +123,7 @@ R-02 曾把 `MODERATION_LOG` 的 `comment_id → remark_id` 列為第二處刻�
 | `COURSE.merged_into` | 不適用：課程沒有併入他課 | 大多數課程為空，照簡報的建議本可另建一張「併入關係」表；但併入是一對至多一的自身關係，放在 `COURSE` 讓遞迴跟隨（U01、U02）只需一張表，成環檢查（G-12）也只需在同一張表上做。這是取捨，計畫書的 ERD 與 schema 已採用 |
 | `COURSE.ai_summary` | 未知：尚未生成，或摘要失效等待重新生成，或課程沒有可摘要的資料 | 摘要是非同步生成的衍生資料（第 6 節），新課程一定先經過沒有摘要的階段 |
 | `COURSE.ai_summary_updated_at` | 不適用：從未生成過摘要 | 與 `ai_summary` 一起表示摘要的版本；從未生成與已失效需要區分（`query_catalog.md` S01 要求 3） |
-| `COURSE_OFFERING.class_code` | 不適用：只有一個班的課程沒有分班代碼（BR-08） | 學校資料本來就沒有值 |
+| `COURSE_OFFERING.class_code` | 不適用：只有一個班的課程沒有分班代碼（BR-08） | 學校資料本來就沒有值。它也在候選鍵 {`course_code`, `academic_year`, `term`, `class_code`} 中，唯一性以 NULLS NOT DISTINCT 把空值視為同一個值，所以同課同學期最多一個沒有分班代碼的班次（第 11 節） |
 | `COURSE_OFFERING.schedule_text`、`location_text` | 未知或不適用：時間地點未定、不定時，或回填的歷史班次查不到 | 學校資料與 P4 回填的歷史班次可能缺這兩項；它們只用於顯示，不參與計算 |
 | `REMARK.published_at` | 不適用：從未公開過 | 待審與被退回的評價沒有公開時間；用 NULL 而不是預設值，才能區分「從未公開」 |
 | `EXTERNAL_ARTICLE.posted_at` | 未知：爬蟲無法解析發文時間，或手動收錄時沒有提供 | 只有少數文章缺；不影響收錄與對應 |
@@ -156,11 +160,15 @@ R-02 曾把 `MODERATION_LOG` 的 `comment_id → remark_id` 列為第二處刻�
 - bcrypt 只使用密碼的前 72 bytes，API 以 UTF-8 的 72 bytes 為長度上限（`api_spec.md` API-01）。
 - 硬體進步時可以提高 cost；舊雜湊仍可驗證，使用者下次登入時可重新雜湊（P5 決定是否實作）。
 
-## 11 待驗證的函數相依（R-06）
+## 11 P4 驗證的函數相依與假設（R-06、G-17）
 
-| 函數相依 | 若成立的影響 | 處理 |
+R-06 原本列為待驗證，由 P4 以台大課程網 115-1 的資料（12,024 個班次、6,272 個課號）剖析，結果與處理如下（藍圖 3.0.4 節）。
+
+| 待驗證的項目 | 剖析結果 | 處理 |
 |---|---|---|
-| {`course_code`, `academic_year`, `term`} → {`offering_course_name`}：同一門課在同一學期的各班，當期課名都相同 | `COURSE_OFFERING` 中左邊不是超鍵、右邊不是主要屬性，違反 3NF，同一學期各班重複存放相同課名 | P4 以真實課程資料剖析確認。若成立，P4 回報 wangLJ1015 決定處理方式（例如拆出「課程學期」表，或保留並列為刻意反正規化），不由實作者自行改 schema |
-| {`course_code`, `academic_year`, `term`, `class_code`} 是候選鍵：同一門課在同一學期的各班，分班代碼都不同 | 多一組候選鍵，`class_code` 成為主要屬性；不改變本表其他結論，但會讓上一列的函數相依變成局部相依（違反 2NF）。`class_code` 可為空（單班課程），只有在單班課程每學期最多一班時才成立 | P4 一併剖析；若成立，記入第 4 節並回報，是否加 Unique 由 wangLJ1015 決定 |
+| {`course_code`, `academic_year`, `term`} → {當期課名}：同一門課在同一學期的各班，當期課名都相同 | 成立，沒有反例 | 拆出 `COURSE_TERM`（第 5 節「R-06 的分解」） |
+| {`course_code`, `academic_year`, `term`, `class_code`} 是 `COURSE_OFFERING` 的候選鍵 | 成立，沒有反例；分班代碼為空的單班課，每門課每學期最多一班 | 加上組合唯一，以 `UNIQUE NULLS NOT DISTINCT` 實作（第 4 節） |
+| BR-07 課號與識別碼一對一 | 196 個課號各有兩個識別碼，只差在第 4 個字元是空白或 `E`；5 個識別碼對到多個課號，都是校際課程 | ETL 把識別碼第 4 個字元的 `E` 正規化為空白，校際課程不匯入；處理後一對一，約束不變 |
+| BR-11 教師去重 | 學校的教師代號有共用值，不能當去重鍵 | ETL 以（姓名, 所屬系所）去重，schema 不變 |
 
-P4 剖析時也一併確認 BR-07 的「課號與識別碼一對一」與教師去重的假設（G-17）。
+剖析也發現 0 學分的課與超過 50 字的上課時間，分別放寬 `COURSE.credits` 與 `COURSE_OFFERING.schedule_text`（`data_dictionary.md` 11/16 的變更）。

@@ -101,6 +101,21 @@ J10（#12）留言列出的開工前事項，由 wangLJ1015 裁決如下：
 | P4-2 ETL 重跑與既有站外評價 | 已存在的站外評價（包括 Admin 依 BR-29 改過分數或標籤的）重跑時一律不動，ETL 只新增（`api_spec.md` 第 9 節） |
 | P2-r2 建議 4（11/14 裁決） | ETL 與爬蟲新增站外評價時，寫入前先鎖住該篇文章的列，或在遇到死結（`40P01`）時重試。G-10 的檢查只在 READ COMMITTED 下成立，寫入交易不得改用 REPEATABLE READ |
 
+### 3.0.4 P4 資料剖析裁決（11/16）
+
+P4 實作者剖析台大課程網 115-1 的資料（12,024 個班次、6,272 個課號），R-06 成立，G-17 的假設也有違反，依規定停下來回報。wangLJ1015 裁決如下。schema 變更都已核准（H-07），規格已同步修改：`data_dictionary.md`、`design_rationale.md` 第 3、4、5、7、11 節、`business_rules.md`（BR-07、BR-09、BR-11、BR-12、BR-43）、`transactions.md`（W-23、W-24、AL-20、AL-21）、`api_spec.md`（1.3、API-48、API-55、API-56）、`query_catalog.md` 通用要求 15、`pages.md`、`traceability.md`。
+
+| 項目 | 結果 |
+|---|---|
+| P4-3 R-06 拆表 | (`course_code`, `academic_year`, `term`) → 當期課名沒有反例。新增 `COURSE_TERM`(<u>course_code</u>, <u>academic_year</u>, <u>term</u>, course_name)，`COURSE_OFFERING` 拿掉 `offering_course_name`，改以 (`course_code`, `academic_year`, `term`) 參照 `COURSE_TERM`。課程整併時兩門課在同一學期都有 `COURSE_TERM` 列回 409 `term_conflict`。新增班次時該課該學期已有課名且與請求不同回 409 `name_conflict`；修改班次的課名改的是 `COURSE_TERM`，同課同學期的各班一起改。整個 schema 為 19 張表，都達 BCNF 與 4NF。schema 變更，已核准 |
+| P4-4 班次的第二組候選鍵 | (`course_code`, `academic_year`, `term`, `class_code`) 沒有反例，加上 `UNIQUE NULLS NOT DISTINCT`。schema 變更，已核准 |
+| P4-5 課號與識別碼 | 識別碼第 4 個字元的 `E` 正規化為空白；校際課程（`TA*`、`TB*`）不匯入。處理後一對一，BR-07 的約束不變 |
+| P4-6 教師去重 | 以（姓名, 所屬系所）去重；所屬系所取學校教師代號的前 3 碼加 `0`，共用代號 `000001` 與對不到的設為空。schema 不變 |
+| P4-7 0 學分的課 | `COURSE.credits` 值域改為 ≥ 0。0 學分的課只匯入全民國防教育軍事訓練（`MilTr*`）與進階英語（`AdvEng*`）；碩博士論文、專題討論等其餘 0 學分的課不匯入。schema 變更，已核准 |
+| P4-8 上課時間長度 | `COURSE_OFFERING.schedule_text` 放寬為 varchar(100)。schema 變更，已核准 |
+| P4-9 沒有教師的班次 | BR-10 不變，沒有列出教師的班次不匯入。這是 D-06「最新一學期全部匯入」的例外，P4-5、P4-7、P4-9 排除的筆數都寫入 `data_provenance.md` |
+| 記錄 | Dcard 回 403（Cloudflare 阻擋），不繞過，本期只有 PTT 文章；找不到可合法取得的公開成績分布，成績改用合成資料，由合成使用者以站內投稿送出並在 `data_provenance.md` 標明 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -308,6 +323,8 @@ J10（#12）留言列出的開工前事項，由 wangLJ1015 裁決如下：
 - 需要注意：爬蟲需遵守各網站規範與速率限制，Dcard 可能阻擋自動抓取；抓不到時改用可取得的公開資料或合成資料，並在報告說明來源。
 - 重跑：已存在的站外評價一律不動，只新增（3.0.3 P4-2）。新增站外評價時先鎖住該篇文章的列，或遇到死結（`40P01`）時重試；寫入交易維持 READ COMMITTED（3.0.3 P2-r2 建議 4）。
 - 設定檔：後端、migration 執行腳本與 ETL 支援在啟動時指定設定檔（例如 `.env.prod`），未指定時用 `.env`；`.env.prod` 不進版控（3.0.3 P4-1）。
+- schema 變更（3.0.4 P4-3、P4-4、P4-7、P4-8）：P4 一併負責，以新的 migration 實作（不改已合併的 migration），並更新 P2 的 schema 測試與 P3 的合約：查詢檔檔頭（`-- BEGIN SQL` 與 `-- END SQL` 之間不動）、合約測試與已知答案的測試資料、fake repository、`backend/app/sql/queries/README.md`、`backend/migrations/README.md`，以及 `README.md` 的表數。ERD 圖（`docs/figures/fig1`、`fig5`）不在 P4 範圍。
+- 匯入規則（3.0.4 P4-5～P4-9）：識別碼正規化、校際課程不匯入、教師去重、0 學分只收軍訓與進階英語、沒有教師的班次不匯入；排除的筆數寫入 `data_provenance.md`。
 - 寫入 production：P4 檢查通過後，由 wangLJ1015 用 `.env.prod` 對 production 跑一次 migration 與 ETL，之後組員各自對開發 branch 做 Reset from parent。agent 不對 production 執行任何寫入。
 - 關卡：ETL 可重跑且不產生重複；每個回填的歷史班次都至少被一份評價或成績引用；三種對應情況的筆數與比例寫入資料來源說明；各表筆數達標；約束全部成立；儲存量在 D-07 預算內；輸出 `docs/report/data_provenance.md`（來源與各表筆數）。
 - 人工標註：抽約 50 篇 PTT 文章，由人工判讀四項分數、標籤與對應的班次，用來檢驗 Gemini 抽取和文章對應的準確度。原則上由沒有 agent 的組員負責，其他組員可分擔。其中約 10 篇由兩人各自標註，用來檢查標註是否一致。agent 提供標註表與判讀準則，再把準確度寫進資料來源說明。

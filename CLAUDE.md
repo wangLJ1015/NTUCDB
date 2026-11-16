@@ -12,7 +12,7 @@
 - 計畫書已於 11/4 繳交，資料庫設計以 `docs/spec/` 為準（P0 已依決策更新，與計畫書不同處以 `docs/spec/` 為準）。
 - 進度看 GitHub Issues；任務依賴未完成前不得開始（H-12）。規格有疑義時列出選項與取捨，讓使用者決定。
 - 技術棧已定：前端 React（Vite + TypeScript）、後端 Python（FastAPI、psycopg 3，不用 ORM）、關聯式資料庫 Neon（PostgreSQL）、NoSQL 用 MongoDB Atlas。
-- 開發藍圖見 `docs/plan/roadmap.md`；決策紀錄在其 3.0～3.0.3 節。
+- 開發藍圖見 `docs/plan/roadmap.md`；決策紀錄在其 3.0～3.0.4 節。
 - 查詢類 SQL 由組員撰寫：agent 只留空並寫明要求，不得代寫。實作與檢查分由兩個 session 負責，檢查者只讀文件和程式碼。
 - 回覆使用繁體中文。
 
@@ -25,7 +25,7 @@
 | `docs/roles/*.md` | 各角色的職責與限制（協調者、實作者、檢查者、交叉審查者、學習助手） |
 | `docs/plan/tasks.md` | 任務拆分 J01～J31：負責人、日期、依賴、完成條件；進度以 GitHub Issues 為準 |
 | `docs/plan/roadmap.md` | 開發藍圖：決策清單、規格缺口、SQL 分工、雙 session 流程、各階段 workflow（11/11 定案） |
-| `docs/spec/data_dictionary.md` | 18 張資料表的欄位、型態、鍵、限制、值域、trigger 與 referential triggers（實作的主要依據） |
+| `docs/spec/data_dictionary.md` | 19 張資料表的欄位、型態、鍵、限制、值域、trigger 與 referential triggers（實作的主要依據） |
 | `docs/spec/business_rules.md` | 業務規則（含 11/3、11/11 修訂紀錄） |
 | `docs/spec/api_spec.md`、`query_catalog.md`、`state_machines.md`、`transactions.md`、`nosql_spec.md`、`pages.md` | API、查詢要求、狀態轉移、交易與併行、MongoDB、前端頁面 |
 | `docs/spec/traceability.md` | 業務規則與課程要求對應到的規格位置 |
@@ -57,7 +57,7 @@
 - 業務經營者（Admin）：由後臺把註冊使用者設定為 Admin；審核與管理評價、管理站外文章、整併課程、審核與匯入成績、維護主檔。
 
 **核心資料**
-- 課程 `COURSE`（跨學期，課號與課程識別碼皆唯一）→ 開課班次 `COURSE_OFFERING`（某學期的一班，多位教師）。
+- 課程 `COURSE`（跨學期，課號與課程識別碼皆唯一）→ 課程學期 `COURSE_TERM`（某學期的當期課名）→ 開課班次 `COURSE_OFFERING`（某學期的一班，多位教師）。
 - 評價 `REMARK` 互斥特化為站內 `INTERNAL_REVIEW` 與站外 `EXTERNAL_REVIEW`；兩者都評論一個開課班次，共用四項分數（品質、涼度、甜度、扎實度，各 1–5）、標籤、狀態、收藏、按讚、留言。
 - 站外評價來自 `EXTERNAL_ARTICLE`（只存超連結與標題等，不存全文）；一篇文章可評論多個班次。
 - 成績 `GRADE_REPORT`：對應一個開課班次，存十個等第的比例（不可全空、加總 ≤ 102）與上課人數（可空）；每班次第一份與 Admin 的投稿直接公開，其餘須審核。
@@ -67,14 +67,14 @@
 ## 已定案的設計決策（改動前請先討論）
 
 - 主檔用自然鍵（`dept_code`、`course_code`），交易檔與教師用自動遞增代理鍵。
-- `COURSE_OFFERING` 用代理鍵 `offering_id`；(`academic_year`, `term`, `serial_no`) 設為唯一。
+- `COURSE_OFFERING` 用代理鍵 `offering_id`；(`academic_year`, `term`, `serial_no`) 與 (`course_code`, `academic_year`, `term`, `class_code`) 設為唯一。`COURSE_TERM` 用複合自然鍵 (`course_code`, `academic_year`, `term`)。
 - `ADMIN` 在 ERD 是依附 `USER` 的弱實體，實作時給代理鍵 `admin_id`，並以唯一的 `user_id` 參照 `USER`。管理紀錄與成績審核參照 `ADMIN.admin_id`。
 - 特化採父類別與子類別各一張表，子類別以 `remark_id` 同時作為主鍵與外部鍵。
 - 平均分數 `avg_score` 是衍生屬性，不存欄位，查詢時計算。
 - 讚數例外：`REMARK.like_count` 是刻意的反正規化，與 `REMARK_LIKE` 在同一交易中更新。
 - 軟刪除：主檔（系所、教師、課程、班次）、評價、留言、帳號都用狀態欄位；主檔只有在沒有歷史資料參照時才能標為刪除，班次以停開表示（R-01、R-11）。只有離開所屬資料就沒有意義的列（`ADMIN`、`REMARK_TAG`、收藏、按讚、評價子類別、`OFFERING_INSTRUCTOR`）設 Cascade。
-- 除 R-06 待 P4 驗證外，各表都達到 BCNF 與 4NF（`docs/spec/design_rationale.md`）。`like_count`、`ai_summary` 是跨表的衍生資料冗餘，不違反單表正規式。
+- 各表都達到 BCNF 與 4NF（`docs/spec/design_rationale.md`）；R-06 經 P4 剖析成立後拆出 `COURSE_TERM`（roadmap 3.0.4）。`like_count`、`ai_summary` 是跨表的衍生資料冗餘，不違反單表正規式。
 
 ## 待討論事項
 
-目前沒有。決策見 `docs/plan/roadmap.md` 3.0～3.0.3 節。之後若有新的待討論事項，記在這裡。
+目前沒有。決策見 `docs/plan/roadmap.md` 3.0～3.0.4 節。之後若有新的待討論事項，記在這裡。
