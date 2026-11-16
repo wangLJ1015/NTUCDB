@@ -1,6 +1,6 @@
 # 追溯表
 
-> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01～R-13）修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
+> 2026-11-11 新增，2026-11-12 依藍圖 3.0.1 節的 P0 裁決與 3.0.2 節的補充修訂（R-01～R-13）修訂，2026-11-16 依 3.0.4 節（P4 剖析裁決）修訂，供 P0 查核「每條 BR 都能對應到 API、約束或查詢」與「課程要求對照沒有空缺」。
 > 簡寫：DD＝`data_dictionary.md`、API＝`api_spec.md`、QC＝`query_catalog.md`、SM＝`state_machines.md`、TX＝`transactions.md`、NS＝`nosql_spec.md`、PG＝`pages.md`、DR＝`design_rationale.md`。
 
 ## 1 業務規則
@@ -15,7 +15,7 @@
 | BR-06 只能改自己的 | `INTERNAL_REVIEW.author_id`、`COMMENT.user_id` | API-17、18、24、25 回 403 | U07 | TX AL-02、AL-04；SM 3 投稿不能修改 |
 | BR-07 課號與識別碼唯一 | `COURSE` PK、`course_identifier` Unique | API-53 回 409 | M01、U02 | |
 | BR-08 班次以學期＋流水號識別 | `COURSE_OFFERING` Unique* | API-55 回 409 | M03、U03 | |
-| BR-09 當期課名 | `offering_course_name` Not Null | API-55、56 | U01 要求 2、U03 | |
+| BR-09 當期課名 | `COURSE_TERM.course_name` Not Null；`COURSE_OFFERING` 以複合外鍵參照 `COURSE_TERM` | API-55、56（409 `name_conflict`） | QC 通用要求 15；U01 要求 2、U03 | TX W-24、AL-21 |
 | BR-10 至少一位教師 | 交易內檢查（DD COURSE_OFFERING 註） | API-55、56 回 422 | M03、U03 | TX W-24 |
 | BR-11 教師系所可空、姓名不唯一 | `INSTRUCTOR.dept_code` 可空、Set Null | API-51、52 | M02 | |
 | BR-12 學期表示 | `term` CHECK {1, 2, 3} | API 1.1 | X02 要求 2 | |
@@ -49,7 +49,7 @@
 | BR-40 AI 摘要 | `ai_summary` | API-11、59 | S01 | API 9 |
 | BR-41 只存最新、依版本時間覆寫、失效後重新生成 | `ai_summary_updated_at` | API-59 | S01 要求 1、3 | TX T-07、W-27、第 5 節（摘要失效） |
 | BR-42 Admin 管理評價 | `action` 含 `Move` | API-29～37、42 | B01 | SM 1、2 |
-| BR-43 課程整併與舊課名導向 | `merged_into` | API-11 `redirect_to`、API-47、48 | U01 要求 2、3；U02；B05 | TX T-05、W-23 |
+| BR-43 課程整併與舊課名導向 | `merged_into`；`COURSE_TERM` 主鍵 | API-11 `redirect_to`、API-47、48（409 `term_conflict`） | U01 要求 2、3；U02；B05 | TX T-05、W-23、AL-20 |
 | BR-44 軟刪除、Cascade 限核准名單 | DD 共通約定 | 沒有硬刪除的端點（主檔以 API-64～67 變更狀態） | — | AGENTS.md H-06；DR 3 |
 | BR-45 管理紀錄 | `MODERATION_LOG`（評價）、`COMMENT_MODERATION_LOG`（留言）、兩者的 `action` CHECK（R-10） | 7.1～7.2 節的寫入端點 | B04（合併兩張紀錄表）、X04 | TX T-06 |
 | BR-46 不解除 Admin | 不提供 `ADMIN` 刪除 | API-57 停權 | A02 | SM U2 |
@@ -76,7 +76,7 @@
 | 圖形介面（網站），前後端分離、透過 API 溝通，client-server 架構 | API 全文；PG 全文；AGENTS.md 技術棧 | P5、P8 |
 | 至少兩個前端連同一個後端，展示資料同步與併行控制 | API 8（SSE）；TX 2（T-01～T-07）；PG 5 | P10 |
 | 至少一個關聯式資料庫（交易資料）與一個 NoSQL 資料庫（行為資料，至少被一項分析使用） | DD 全文；NS 1、2；QC N01、N02 | P2、P6 |
-| 關聯式資料庫至少 10 張表、至少一張表上萬筆 | DD 18 張表（R-10 新增 `COMMENT_MODERATION_LOG`）；藍圖 P4 關卡（各表筆數達標）、D-07（`REMARK_LIKE`） | P2、P4 |
+| 關聯式資料庫至少 10 張表、至少一張表上萬筆 | DD 19 張表（R-10 新增 `COMMENT_MODERATION_LOG`，3.0.4 新增 `COURSE_TERM`）；藍圖 P4 關卡（各表筆數達標）、D-07（`REMARK_LIKE`） | P2、P4 |
 | 盡量使用真實資料，取不到就生成合理資料；效能分析放大量資料 | BR-55、BR-56；NS 6（合成資料）；QC 1.1（perf branch）；藍圖 P4、P11 | P4、P6、P11 |
 | 建立索引 | DD 實作約定（索引）；NS 5；QC 1.1 | P2、P6、P11 |
 | 交易管理與併行控制 | TX 全文（2.1、3.1 節防止的併行異常，第 6 節讀取交易）；DR 8 | P5、P10 |
@@ -154,7 +154,7 @@ wangLJ1015 依課程簡報檢視凍結後的規格，裁決的補充修訂 R-01�
 | R-03 按讚與收藏的歷史 | 目前狀態存關聯式資料庫，事件存 MongoDB | NS 1、2.3、4、5、6；API-19～22；TX 1（廣播）；BR-33、BR-34；DR 3 |
 | R-04 空值 | 每個可為空欄位的理由 | DR 7 |
 | R-05 隔離等級 | 每個情境防止的併行異常；多查詢的讀取端點用 `REPEATABLE READ READ ONLY` | TX 1、2.1、3.1、第 6 節；API 1.1（讀取交易）；DR 8 |
-| R-06 待驗證的函數相依 | (`course_code`, `academic_year`, `term`) → `offering_course_name` 由 P4 確認 | DR 4、5、11 |
+| R-06 待驗證的函數相依 | (`course_code`, `academic_year`, `term`) → 當期課名，P4 剖析證實成立，11/16 拆出 `COURSE_TERM`（藍圖 3.0.4 節 P4-3） | DD COURSE_TERM、COURSE_OFFERING；BR-09、BR-43；DR 4、5、11；TX W-23、W-24 |
 | R-07 Admin 直接公開的辨識 | 以審核者的 `user_id` 等於 `submitter_id` 辨識 | DD GRADE_REPORT 註；QC X04 要求 3、6 |
 | R-08 密碼雜湊 | bcrypt | API 1.2、API-01、API-05；BR-04；DR 10 |
 | R-09 設計說明 | 新增 `design_rationale.md` | DR 全文 |
