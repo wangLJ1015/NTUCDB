@@ -12,7 +12,7 @@
 - 計畫書已於 11/4 繳交，資料庫設計以 `docs/spec/` 為準（P0 已依決策更新，與計畫書不同處以 `docs/spec/` 為準）。
 - 進度看 GitHub Issues；任務依賴未完成前不得開始（H-12）。規格有疑義時列出選項與取捨，讓使用者決定。
 - 技術棧已定：前端 React（Vite + TypeScript）、後端 Python（FastAPI、psycopg 3，不用 ORM）、關聯式資料庫 Neon（PostgreSQL）、NoSQL 用 MongoDB Atlas。
-- 開發藍圖見 `docs/plan/roadmap.md`；決策紀錄在其 3.0、3.0.1 與 3.0.2 節。
+- 開發藍圖見 `docs/plan/roadmap.md`；決策紀錄在其 3.0～3.0.3 節。
 - 查詢類 SQL 由組員撰寫：agent 只留空並寫明要求，不得代寫。實作與檢查分由兩個 session 負責，檢查者只讀文件和程式碼。
 - 回覆使用繁體中文。
 
@@ -77,4 +77,4 @@
 
 ## 待討論事項
 
-目前沒有。決策見 `docs/plan/roadmap.md` 3.0、3.0.1 與 3.0.2 節。之後若有新的待討論事項，記在這裡。
+目前沒有。決策見 `docs/plan/roadmap.md` 3.0～3.0.3 節。之後若有新的待討論事項，記在這裡。
