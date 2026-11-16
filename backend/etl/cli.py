@@ -13,6 +13,8 @@
 連線走 direct 端點（DATABASE_URL_DIRECT；`--target test` 改用 TEST_DATABASE_URL_DIRECT）。
 每個步驟都可以重跑：已存在的資料不動，只新增（藍圖 3.0.3 P4-2）。
 中間產物（課程網快取、Gemini 抽取結果、每篇文章的對應結果）放在 `data/`，不進版控。
+寫入資料庫的步驟，輸出檔名都帶設定檔與目標（例：`article_outcomes_env-prod_dev.csv`），
+production 與開發 branch 的紀錄不會混在一起（P4-r1 建議 7）。
 """
 
 from __future__ import annotations
@@ -58,6 +60,19 @@ def _connect(args: argparse.Namespace) -> psycopg.Connection:
     return conn
 
 
+def run_label(env_file: Path, target: str) -> str:
+    """輸出檔名用的標記：設定檔名去掉開頭的點、其餘的點換成 `-`，再接目標。
+
+    `.env` + dev → `env_dev`；`.env.prod` + dev → `env-prod_dev`。
+    """
+    name = env_file.name.lstrip(".").replace(".", "-") or "env"
+    return f"{name}_{target}"
+
+
+def _label(args: argparse.Namespace) -> str:
+    return run_label(resolve_env_file(args.env_file), args.target)
+
+
 def _settings(args: argparse.Namespace):
     return load_settings(resolve_env_file(args.env_file))
 
@@ -83,7 +98,9 @@ def cmd_profile(args: argparse.Namespace) -> None:
     from etl.profile import profile_semester
 
     nol = _nol()
-    report = profile_semester(nol.semester_offerings(args.semester), nol.departments())
+    report = profile_semester(
+        nol.semester_offerings(args.semester), nol.departments(), nol.programs()
+    )
     path = _write_json(f"profile_{args.semester}.json", report)
     print(json.dumps(report["summary"], ensure_ascii=False, indent=2))
     print(f"已寫入 {path.relative_to(REPO_ROOT)}")
@@ -93,9 +110,8 @@ def cmd_courses(args: argparse.Namespace) -> None:
     from etl.courses import load_plan, plan_offerings
 
     nol = _nol()
-    departments = nol.departments()
     offerings = nol.semester_offerings(args.semester)
-    plan = plan_offerings(offerings, departments)
+    plan = plan_offerings(offerings, nol.departments(), programs=nol.programs())
     with _connect(args) as conn:
         result = load_plan(conn, plan)
         conn.commit()
@@ -113,8 +129,12 @@ def cmd_courses(args: argparse.Namespace) -> None:
         "new_offerings": result.new_offerings,
         "new_instructors": result.new_instructors,
         "skipped_conflicts": result.skipped_conflicts,
+        # 同課同學期課名不同：課程網內部（plan）與資料庫已有的（result），都保留先寫入的課名
+        "term_name_conflicts": [
+            vars(c) for c in plan.term_name_conflicts + result.term_name_conflicts
+        ],
     }
-    _write_json(f"courses_{args.semester}.json", summary)
+    _write_json(f"courses_{_label(args)}_{args.semester}.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
@@ -136,7 +156,7 @@ def cmd_articles(args: argparse.Namespace) -> None:
     nol = _nol()
     gemini = GeminiClient(settings.gemini_api_key, CACHE_DIR / "gemini", model=args.gemini_model)
     since = datetime.fromisoformat(args.since).replace(tzinfo=UTC)
-    log = OUTPUT_DIR / f"article_outcomes_{args.target}.csv"
+    log = OUTPUT_DIR / f"article_outcomes_{_label(args)}.csv"
     stopped = None
     with _connect(args) as conn:
         pipeline = ArticlePipeline(
@@ -145,6 +165,7 @@ def cmd_articles(args: argparse.Namespace) -> None:
             PttClient(Fetcher(delay=1.5)),
             gemini,
             nol.departments(),
+            programs=nol.programs(),
             latest_semester=args.semester,
             known_urls=known_outcome_urls(log),
         )
@@ -171,7 +192,7 @@ def cmd_articles(args: argparse.Namespace) -> None:
         "all_runs": summarize_outcomes(log),
         "outcome_file": str(log.relative_to(REPO_ROOT)),
     }
-    _write_json(f"articles_{args.target}.json", summary)
+    _write_json(f"articles_{_label(args)}.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
@@ -188,7 +209,7 @@ def cmd_synthetic(args: argparse.Namespace) -> None:
         print("已經有合成資料（syn_ 開頭的使用者），略過。")
         return
     summary = {"as_of": as_of.isoformat(), "rows": dict(result.counts)}
-    _write_json("synthetic.json", summary)
+    _write_json(f"synthetic_{_label(args)}.json", summary)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
@@ -197,7 +218,7 @@ def cmd_report(args: argparse.Namespace) -> None:
 
     with _connect(args) as conn:
         report = collect(conn)
-    path = _write_json("report.json", report)
+    path = _write_json(f"report_{_label(args)}.json", report)
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     print(f"已寫入 {path.relative_to(REPO_ROOT)}")
 
@@ -215,7 +236,7 @@ def cmd_annotation_score(args: argparse.Namespace) -> None:
 
     with _connect(args) as conn:
         report = score(conn, ANNOTATION_DIR / "sheet.csv", [Path(p) for p in args.files])
-    path = _write_json("annotation_score.json", report)
+    path = _write_json(f"annotation_score_{_label(args)}.json", report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     print(f"已寫入 {path.relative_to(REPO_ROOT)}")
 

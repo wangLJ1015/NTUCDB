@@ -26,7 +26,11 @@ def _examples(groups: dict, limit: int = 5) -> list:
     return [[str(k), sorted(map(str, v))] for k, v in list(groups.items())[:limit]]
 
 
-def profile_semester(offerings: list[NolOffering], departments: dict[str, str]) -> dict:
+def profile_semester(
+    offerings: list[NolOffering],
+    departments: dict[str, str],
+    programs: dict[str, str] | None = None,
+) -> dict:
     total = len(offerings)
     names = defaultdict(set)
     for o in offerings:
@@ -61,7 +65,7 @@ def profile_semester(offerings: list[NolOffering], departments: dict[str, str]) 
         "over": sum(len(n) > 50 for n in teacher_names),
     }
 
-    plan = plan_offerings(offerings, departments)
+    plan = plan_offerings(offerings, departments, programs=programs)
     summary = {
         "source_offerings": total,
         "course_codes": len({o.course_code for o in offerings}),

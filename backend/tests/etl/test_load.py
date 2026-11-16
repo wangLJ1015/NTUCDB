@@ -291,6 +291,63 @@ def test_cancelled_offering_gets_no_new_review(conn: psycopg.Connection) -> None
     assert count(conn, "external_article") == 7
 
 
+PROGRAMS = {"P010": "中等學校教育學程"}
+
+
+def test_program_courses_get_a_department_row(conn: psycopg.Connection) -> None:
+    """3.0.5 P4-10：識別碼對不到系所的學程課，以課程網的學程名稱建立系所列後匯入。"""
+    plan = courses.plan_offerings(
+        [nol("60001", code="EduTch5102", name="教育哲學", ident="P01 U0010")],
+        DEPTS,
+        programs=PROGRAMS,
+    )
+    courses.load_plan(conn, plan)
+    conn.commit()
+    row = conn.execute(
+        "SELECT d.dept_name, d.college_name FROM course AS c "
+        "JOIN department AS d ON d.dept_code = c.dept_code WHERE c.course_code = 'EduTch5102'"
+    ).fetchone()
+    conn.rollback()
+    assert row == ("中等學校教育學程", courses.NO_COLLEGE)
+
+
+def test_backfill_that_breaks_an_import_rule_is_recorded(conn: psycopg.Connection) -> None:
+    """情況 1 卻無法回填時，對應紀錄寫明原因（P4-r1 建議 3）；文章照常只存文章。"""
+    HISTORY["112-1"].append(
+        nol("50005", semester="112-1", code="MD&PH5007", name="醫學與生活", ident="405 50900",
+            teacher=("401001", "錢七"))
+    )  # fmt: skip
+    try:
+        ptt = FakePtt({url(9): ("[評價] 112-1 錢七 醫學與生活", "內文九")})
+        stats = run(pipeline(conn, ptt, FakeGemini()), datetime(2020, 1, 1, tzinfo=UTC))
+    finally:
+        HISTORY["112-1"].pop()
+    [outcome] = stats.rows
+    assert (outcome.case, outcome.outcome) == (1, OUTCOME_PENDING)
+    assert outcome.detail.endswith("無法回填：" + courses.EXCLUDE_NO_DEPT)
+    assert count(conn, "external_article") == 8
+
+
+def test_term_name_conflicts_keep_the_stored_name(conn: psycopg.Connection) -> None:
+    """P4-r1 建議 11：同課同學期的另一班課名不同時，保留資料庫中的課名並記錄差異。"""
+    plan = courses.plan_offerings(
+        [nol("50009", semester="112-1", code="CSIE1212", name="資料結構（英語授課）",
+             ident="902 10760", teacher=("902001", "王五"), class_code="02")],
+        DEPTS,
+    )  # fmt: skip
+    result = courses.load_plan(conn, plan)
+    conn.rollback()  # 不留下沒有被引用的歷史班次（第 7 節的檢查）
+    assert result.term_name_conflicts == [
+        courses.TermNameConflict("CSIE1212", 112, 1, "資料結構", "資料結構（英語授課）")
+    ]
+    name = conn.execute(
+        "SELECT course_name FROM course_term WHERE course_code = 'CSIE1212' "
+        "AND academic_year = 112 AND term = 1"
+    ).fetchone()[0]
+    conn.rollback()
+    assert name == "資料結構"
+
+
 # ---- 合成資料與檢查 ---------------------------------------------------------
 
 

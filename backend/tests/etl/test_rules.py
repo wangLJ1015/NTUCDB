@@ -331,3 +331,122 @@ def test_outcome_log_survives_interruptions(tmp_path) -> None:
     assert summary["articles"] == 2
     assert summary["cases"] == {"1": 1, "3": 1}
     assert summary["details_case_2_3"] == {"3：S 查不到": 1}
+    assert summary["case_1_outcomes"] == {articles.OUTCOME_REVIEW: 1}
+
+
+def test_case_1_outcomes_name_the_backfill_failure(tmp_path) -> None:
+    """P4-r1 建議 3：情況 1 卻沒有建立評價的文章，單獨列出原因。"""
+    from datetime import UTC, datetime
+
+    from etl import articles
+
+    log = tmp_path / "outcomes.csv"
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    failed = articles.BACKFILL_FAILED + courses.EXCLUDE_NO_DEPT
+    articles.append_outcomes(
+        log,
+        [
+            articles.ArticleOutcome("u1", "t", now, 1, articles.OUTCOME_REVIEW),
+            articles.ArticleOutcome("u2", "t", now, 1, articles.OUTCOME_PENDING, failed),
+            articles.ArticleOutcome("u3", "t", now, 1, articles.OUTCOME_MULTI, "Gemini 判斷"),
+            articles.ArticleOutcome("u4", "t", now, 1, articles.OUTCOME_EXISTING, "補記對應情況"),
+        ],
+    )
+    assert articles.summarize_outcomes(log)["case_1_outcomes"] == {
+        articles.OUTCOME_REVIEW: 1,
+        f"{articles.OUTCOME_PENDING}（{failed}）": 1,
+        articles.OUTCOME_MULTI: 1,
+        "已收錄，補記對應情況（本次未寫入）": 1,
+    }
+
+
+# ---- 3.0.5 P4-10、P4-11 與 P4-r1 建議 ----------------------------------------
+
+PROGRAMS = {"P010": "中等學校教育學程", "P370": "創意創業學程"}
+
+
+def test_program_course_gets_a_program_department() -> None:
+    """P4-10：識別碼對不到系所時改對學程，學院記為「未隸屬學院」。"""
+    plan = courses.plan_offerings(
+        [offering(code="EduTch5102", ident="P01 U0010", teachers=[Teacher("P01001", "某老師")])],
+        DEPTS,
+        programs=PROGRAMS,
+    )
+    assert plan.courses["EduTch5102"]["dept_code"] == "P010"
+    assert plan.departments == {"P010": ("中等學校教育學程", courses.NO_COLLEGE)}
+    # 教師的所屬系所仍只對系所（P4-6），不對學程
+    assert plan.instructors == {courses.InstructorKey("某老師", None)}
+
+
+def test_unit_without_a_name_on_the_course_site_is_excluded() -> None:
+    """系所與學程都查不到單位名稱（例：405）時才不匯入。"""
+    plan = courses.plan_offerings([offering(ident="405 50900")], DEPTS, programs=PROGRAMS)
+    assert plan.offerings == []
+    assert plan.excluded == {courses.EXCLUDE_NO_DEPT: 1}
+
+
+def test_identifier_that_belongs_to_another_course_code_is_excluded() -> None:
+    """P4-11：同一個課號在後面的班次換了識別碼，衝突的班次不匯入。"""
+    plan = courses.plan_offerings([offering("1"), offering("2", ident="201 99999")], DEPTS)
+    assert len(plan.offerings) == 1
+    assert plan.excluded == {courses.EXCLUDE_CONFLICT: 1}
+
+
+def test_different_names_for_one_course_term_are_recorded() -> None:
+    """P4-r1 建議 11：保留第一個課名，差異記在 term_name_conflicts。"""
+    plan = courses.plan_offerings(
+        [offering("1", class_code="01"), offering("2", class_code="02", name="微積分甲")], DEPTS
+    )
+    assert plan.terms == {("MATH1211", 115, 1): "微積分一"}
+    assert plan.term_name_conflicts == [
+        courses.TermNameConflict("MATH1211", 115, 1, "微積分一", "微積分甲")
+    ]
+
+
+def test_output_files_are_named_after_the_env_file() -> None:
+    """P4-r1 建議 7：production 與開發 branch 的對應紀錄分開。"""
+    from pathlib import Path
+
+    from etl.cli import run_label
+
+    assert run_label(Path(".env"), "dev") == "env_dev"
+    assert run_label(Path(".env.prod"), "dev") == "env-prod_dev"
+    assert run_label(Path("/x/.env"), "test") == "env_test"
+
+
+class _FakeSheetConn:
+    def __init__(self, with_review: int, without: int) -> None:
+        self.results = [
+            [(f"https://r/{i:03d}", f"有評價 {i}") for i in range(with_review)],
+            [(f"https://n/{i:03d}", f"只存文章 {i}") for i in range(without)],
+        ]
+
+    def execute(self, sql: str):
+        rows = self.results.pop(0)
+
+        class _Cursor:
+            def fetchall(self):
+                return rows
+
+        return _Cursor()
+
+    def rollback(self) -> None:
+        pass
+
+
+def test_annotation_sheet_does_not_reveal_the_group(tmp_path) -> None:
+    """P4-r1 建議 6：洗牌後才編號；雙人標註兩組都有。"""
+    import csv
+
+    from etl import annotation
+
+    path = annotation.write_sheet(_FakeSheetConn(100, 30), tmp_path)
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert [r["sample_id"] for r in rows] == [f"S{i:02d}" for i in range(1, 51)]
+    doubles = [r for r in rows if r["double"] == "是"]
+    assert rows[: len(doubles)] == doubles  # 雙人的放最前面
+    assert sum(r["url"].startswith("https://r/") for r in doubles) == 8
+    assert sum(r["url"].startswith("https://n/") for r in doubles) == 2
+    without = [i for i, r in enumerate(rows) if r["url"].startswith("https://n/")]
+    assert len(without) == 10 and without != list(range(40, 50))  # 不是集中在最後 10 個編號

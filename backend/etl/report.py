@@ -86,10 +86,12 @@ CHECKS = {
               WHERE m.remark_id = r.remark_id AND m.action = 'Approve'
           )
     """,
-    "成績的審核者是投稿者本人（審核與退回）": """
+    # R-07：審核者對應的使用者就是投稿者，表示 Admin 自己投稿（直接公開）；核准與退回的審核者
+    # 一定不是投稿者（R-13）。合成資料沒有 Admin 投稿，所以這項應為 0，不以 reviewed_at 判斷。
+    "審核者是投稿者本人的成績（R-07：Admin 投稿；合成資料沒有）": """
         SELECT count(*) FROM grade_report AS g
         JOIN admin AS a ON a.admin_id = g.reviewer_id
-        WHERE a.user_id = g.submitter_id AND g.reviewed_at <> g.submitted_at
+        WHERE a.user_id = g.submitter_id
     """,
     "成績投稿早於學期結束（以學期開始後四個月估計）": """
         SELECT count(*) FROM grade_report AS g
@@ -148,8 +150,20 @@ def collect(conn: psycopg.Connection, *, current: tuple[int, int] = (115, 1)) ->
         "multi_course_articles": conn.execute(
             "SELECT count(*) FROM external_article WHERE is_multi_course"
         ).fetchone()[0],
-        "remark_status": dict(
-            conn.execute("SELECT status, count(*) FROM remark GROUP BY status ORDER BY status")
+        # 站內（合成）與站外（PTT＋AI）分開統計（P4-r1 問題 2）
+        "internal_review_status": dict(
+            conn.execute(
+                "SELECT r.status, count(*) FROM remark AS r "
+                "JOIN internal_review AS i ON i.remark_id = r.remark_id "
+                "GROUP BY r.status ORDER BY r.status"
+            )
+        ),
+        "external_review_status": dict(
+            conn.execute(
+                "SELECT r.status, count(*) FROM remark AS r "
+                "JOIN external_review AS e ON e.remark_id = r.remark_id "
+                "GROUP BY r.status ORDER BY r.status"
+            )
         ),
         "comment_status": dict(
             conn.execute("SELECT status, count(*) FROM comment GROUP BY status ORDER BY status")

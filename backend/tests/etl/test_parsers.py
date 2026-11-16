@@ -131,3 +131,37 @@ def test_article_title_falls_back_to_the_list_item() -> None:
         "https://www.ptt.cc/bbs/NTUcourse/M.1.A.AAA.html", "列表標題", datetime.now(UTC)
     )
     assert parse_article("<html>沒有 main-content</html>", item).title == "列表標題"
+
+
+def test_program_options_without_a_space() -> None:
+    """「各學程」頁的選項：代碼與名稱之間沒有空白，名稱在下一行。"""
+    page = (
+        '<option value="P010" selected>\n      P010中等學校教育學程          </option>\n'
+        '<option value="P370" >\n      P370創意創業學程     </option>'
+    )
+    assert parse_departments(page) == {"P010": "中等學校教育學程", "P370": "創意創業學程"}
+
+
+def test_several_teachers_in_one_cell_and_across_rows() -> None:
+    """班次授課教師是多對多：同一格的多位教師、同一班次不同列的教師都保留。
+
+    課程網的結果頁目前每列只列一位主授教師（合授教師只寫在備註），見 data_provenance.md
+    的已知限制；這個測試確保結果頁若列出多位，解析與合併不會漏掉。
+    """
+    from etl.nol import NolRow, Teacher, parse_teachers
+
+    cell = (
+        '<A HREF="teacher.php?op=s2&td=201249">郭孝豪</A>、'
+        '<A HREF="teacher.php?op=s2&td=201250">李四</A>'
+    )
+    assert parse_teachers(cell) == [Teacher("201249", "郭孝豪"), Teacher("201250", "李四")]
+    assert parse_teachers("王五、趙六") == [Teacher(None, "王五"), Teacher(None, "趙六")]
+
+    def row(teacher: Teacher, audience: str) -> NolRow:
+        return NolRow("115-1", "10001", audience, None, "MATH1211", "", "微積分一", "3.0",
+                      "201 49570", [teacher], "二6,7", "新204")  # fmt: skip
+
+    [merged] = group_offerings(
+        [row(Teacher("201249", "郭孝豪"), "數學系"), row(Teacher("201250", "李四"), "物理系")]
+    )
+    assert merged.teachers == [Teacher("201249", "郭孝豪"), Teacher("201250", "李四")]

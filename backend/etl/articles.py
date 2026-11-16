@@ -28,7 +28,7 @@ from pathlib import Path
 import psycopg
 from psycopg import errors
 
-from etl.courses import load_plan, plan_offerings
+from etl.courses import EXCLUDE_CONFLICT, load_plan, plan_offerings
 from etl.gemini import Extraction, GeminiClient
 from etl.matching import (
     CASE_MATCHED,
@@ -87,6 +87,11 @@ OUTCOME_PENDING = "只存文章，進待處理清單"
 OUTCOME_CANCELLED = "班次已停開，只存文章"
 OUTCOME_EXISTING = "已收錄，略過"
 OUTCOME_FAILED = "處理失敗，下次重跑"
+
+# 情況 1 卻沒有建立評價時，`detail` 以這個字首記下無法回填的原因（P4-r1 建議 3）。
+BACKFILL_FAILED = "無法回填："
+BACKFILL_DUPLICATE_CLASS = "同課同學期同分班代碼的班次已存在"
+TERM_NAME_KEPT = "課名與既有的課程學期不同，保留既有課名"
 
 
 @dataclass
@@ -187,6 +192,7 @@ class ArticlePipeline:
         gemini: GeminiClient,
         departments: dict[str, str],
         *,
+        programs: dict[str, str] | None = None,
         latest_semester: str,
         known_urls: set[str] | None = None,
         fallback_semesters: list[str] | None = None,
@@ -196,6 +202,7 @@ class ArticlePipeline:
         self.ptt = ptt
         self.gemini = gemini
         self.departments = departments
+        self.programs = programs or {}
         self.latest_semester = latest_semester
         # 已經記錄過對應結果的網址；已收錄但沒有紀錄的文章會重新對應一次（不寫入）。
         self.known_urls = known_urls if known_urls is not None else set()
@@ -231,16 +238,18 @@ class ArticlePipeline:
         multi: bool,
         offering: NolOffering | None,
         extraction: Extraction | None,
-    ) -> str:
-        """一個交易；回傳結果分類。呼叫端處理死結重試。"""
+    ) -> tuple[str, str]:
+        """一個交易；回傳（結果分類, 補充說明）。呼叫端處理死結重試。"""
         conn = self.conn
+        note = ""
         with conn.transaction():
             offering_id = None
             pending_outcome = OUTCOME_PENDING
             if offering is not None and extraction is not None:
-                plan = plan_offerings([offering], self.departments)
-                if plan.offerings:
-                    load_plan(conn, plan)
+                plan = plan_offerings([offering], self.departments, programs=self.programs)
+                loaded = load_plan(conn, plan) if plan.offerings else None
+                if loaded is not None and loaded.term_name_conflicts:
+                    note = TERM_NAME_KEPT
                 key = {
                     "year": offering.academic_year,
                     "term": offering.term,
@@ -248,7 +257,15 @@ class ArticlePipeline:
                 }
                 status = conn.execute(LOCK_OFFERING, key).fetchone()
                 if status is None:
-                    offering = None  # 依匯入規則無法回填
+                    # 依匯入規則無法回填（P4-5～P4-11），記下原因
+                    if plan.excluded:
+                        reason = next(iter(plan.excluded))
+                    elif loaded is not None and loaded.skipped_conflicts:
+                        reason = EXCLUDE_CONFLICT
+                    else:
+                        reason = BACKFILL_DUPLICATE_CLASS
+                    note = BACKFILL_FAILED + reason
+                    offering = None
                 elif status[0] != "Active":
                     pending_outcome = OUTCOME_CANCELLED
                 else:
@@ -268,8 +285,8 @@ class ArticlePipeline:
             article_id = row[0]
             if offering_id is None or extraction is None:
                 if multi:
-                    return OUTCOME_MULTI
-                return pending_outcome
+                    return OUTCOME_MULTI, note
+                return pending_outcome, note
             conn.execute(LOCK_ARTICLE, {"id": article_id})
             q, c, s, u = extraction.scores
             remark_id = conn.execute(
@@ -278,10 +295,10 @@ class ArticlePipeline:
             conn.execute(INSERT_EXTERNAL_REVIEW, {"remark_id": remark_id, "article_id": article_id})
             for tag in extraction.tags:
                 conn.execute(INSERT_TAG, {"remark_id": remark_id, "tag": tag})
-            return OUTCOME_REVIEW
-        return OUTCOME_EXISTING
+            return OUTCOME_REVIEW, note
+        return OUTCOME_EXISTING, ""
 
-    def write(self, article, multi, offering, extraction) -> str:
+    def write(self, article, multi, offering, extraction) -> tuple[str, str]:
         for attempt in range(MAX_RETRIES):
             try:
                 return self._write(article, multi, offering, extraction)
@@ -326,9 +343,11 @@ class ArticlePipeline:
                 outcome.serial_no = offering.serial_no
                 outcome.course_code = offering.course_code
                 outcome.semester = offering.semester
-            outcome.outcome = self.write(
+            outcome.outcome, note = self.write(
                 article, multi, offering if not multi else None, extraction
             )
+            if note:
+                outcome.detail = "；".join(x for x in (outcome.detail, note) if x)
             return outcome
         finally:
             article.body = ""  # 內文用完即丟（H-14）
@@ -422,6 +441,16 @@ def _detail_kind(detail: str) -> str:
     return re.sub(r"\d+ 個", "N 個", re.sub(r"\d{2,3}-\d", "S", detail))
 
 
+def _case_1_kind(row: dict[str, str]) -> str:
+    """情況 1 的文章沒有建立評價時，區分原因（P4-r1 建議 3）。"""
+    if row["outcome"] == OUTCOME_EXISTING:
+        return "已收錄，補記對應情況（本次未寫入）"
+    for part in row["detail"].split("；"):
+        if part.startswith(BACKFILL_FAILED):
+            return f"{row['outcome']}（{part}）"
+    return row["outcome"]
+
+
 def summarize_outcomes(path: Path) -> dict:
     """依網址彙整紀錄：每篇取最後一筆有結果的紀錄。"""
     latest: dict[str, dict[str, str]] = {}
@@ -436,6 +465,10 @@ def summarize_outcomes(path: Path) -> dict:
         "cases": dict(sorted(Counter(r["case"] or "未對應" for r in rows).items())),
         "outcomes": dict(Counter(r["outcome"] for r in rows)),
         "multi_by_case": dict(Counter(r["case"] for r in rows if r["outcome"] == OUTCOME_MULTI)),
+        # 情況 1（對得上唯一班次）各自的結果：建立評價、多課、無法回填（附原因）、補記
+        "case_1_outcomes": dict(
+            Counter(_case_1_kind(r) for r in rows if r["case"] == "1").most_common()
+        ),
         "details_case_2_3": dict(
             Counter(
                 f"{r['case']}：{_detail_kind(r['detail'])}" for r in rows if r["case"] in ("2", "3")

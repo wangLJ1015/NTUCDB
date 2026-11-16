@@ -7,11 +7,16 @@
   `000001` 與對不到系所的設為空。
 * P4-7：0 學分的課只匯入全民國防教育軍事訓練（`MilTr*`）與進階英語（`AdvEng*`）。
 * P4-9：沒有列出教師的班次不匯入（BR-10）。
-* 課程的開設系所取識別碼前 3 碼加 `0`；對不到系所代碼的課不匯入（學程等，`COURSE.dept_code`
-  不可為空）。
-* 學分不是整數的課不匯入（`credits` 是 smallint）。
+
+匯入規則（藍圖 3.0.5）：
+
+* P4-10：課程的開設系所取識別碼前 3 碼加 `0`。對不到系所的學程等單位，以課程網「各學程」
+  頁的單位名稱建立系所列（學院記為「未隸屬學院」）；兩邊都查不到單位名稱時才不匯入。
+* P4-11：學分不是整數的課（`credits` 為整數）、課號或識別碼與已匯入的課程衝突的課不匯入。
 
 排除的筆數依原因記在 `SemesterPlan.excluded`，寫進 `docs/report/data_provenance.md`。
+同課同學期的另一個班次在課程網的課名不同時，課程學期保留先寫入的課名，差異記在
+`term_name_conflicts`（P4-r1 建議 11）。
 
 寫入時可以重跑：已存在的列一律不動（`ON CONFLICT DO NOTHING`），只新增；既有班次的授課
 教師也不改（Admin 可能已經修改過）。新增 COURSE_TERM 前先以 `FOR SHARE` 鎖住課程列
@@ -38,8 +43,19 @@ EXCLUDE_CROSS_SCHOOL = "校際課程（TA*、TB*）"
 EXCLUDE_NO_TEACHER = "沒有列出教師"
 EXCLUDE_ZERO_CREDIT = "0 學分（軍訓與進階英語以外）"
 EXCLUDE_FRACTIONAL = "學分不是整數"
-EXCLUDE_NO_DEPT = "識別碼對不到開設系所"
+EXCLUDE_NO_DEPT = "識別碼對不到系所或學程（課程網查不到單位名稱）"
 EXCLUDE_CONFLICT = "課號或識別碼與已匯入的課程衝突"
+
+
+@dataclass(frozen=True)
+class TermNameConflict:
+    """同一個課程學期出現兩個課名：保留 `kept`，`ignored` 沒有寫入。"""
+
+    course_code: str
+    academic_year: int
+    term: int
+    kept: str
+    ignored: str
 
 
 def normalize_identifier(identifier: str) -> str:
@@ -50,9 +66,12 @@ def normalize_identifier(identifier: str) -> str:
     return identifier
 
 
-def owner_dept_code(identifier: str, departments: dict[str, str]) -> str | None:
+def owner_dept_code(
+    identifier: str, departments: dict[str, str], programs: dict[str, str] | None = None
+) -> str | None:
+    """P4-10：識別碼前 3 碼加 0，先對系所、再對學程；都對不到為空。"""
     code = identifier[:3] + "0"
-    return code if code in departments else None
+    return code if code in departments or code in (programs or {}) else None
 
 
 def teacher_dept_code(source_id: str | None, departments: dict[str, str]) -> str | None:
@@ -106,9 +125,12 @@ class SemesterPlan:
     instructors: set[InstructorKey] = field(default_factory=set)
     excluded: Counter = field(default_factory=Counter)
     source_offerings: int = 0
+    term_name_conflicts: list[TermNameConflict] = field(default_factory=list)
 
 
-def exclusion_reason(offering: NolOffering, departments: dict[str, str]) -> str | None:
+def exclusion_reason(
+    offering: NolOffering, departments: dict[str, str], programs: dict[str, str] | None = None
+) -> str | None:
     if offering.course_identifier.startswith(CROSS_SCHOOL_PREFIXES):
         return EXCLUDE_CROSS_SCHOOL
     if not offering.teachers:
@@ -118,7 +140,8 @@ def exclusion_reason(offering: NolOffering, departments: dict[str, str]) -> str 
         return EXCLUDE_FRACTIONAL
     if credits == 0 and not offering.course_code.startswith(ZERO_CREDIT_PREFIXES):
         return EXCLUDE_ZERO_CREDIT
-    if owner_dept_code(normalize_identifier(offering.course_identifier), departments) is None:
+    identifier = normalize_identifier(offering.course_identifier)
+    if owner_dept_code(identifier, departments, programs) is None:
         return EXCLUDE_NO_DEPT
     return None
 
@@ -134,21 +157,30 @@ def plan_offerings(
     offerings: Iterable[NolOffering],
     departments: dict[str, str],
     plan: SemesterPlan | None = None,
+    *,
+    programs: dict[str, str] | None = None,
 ) -> SemesterPlan:
     """把課程網的班次依匯入規則轉成要寫入的列（不碰資料庫）。
 
+    `departments` 是系所查詢頁的系所與學院，`programs` 是「各學程」頁的學程（P4-10）。
+    教師的所屬系所只對系所（P4-6），課程的開設系所先對系所、再對學程。
     同一個課號只取第一次看到的課名、學分與系所；識別碼對到兩個課號時，後到的課號整門排除。
     """
     plan = plan or SemesterPlan()
+    programs = programs or {}
     identifier_owner = {c["course_identifier"]: code for code, c in plan.courses.items()}
 
     def add_dept(code: str | None) -> None:
-        if code and code not in plan.departments:
+        if not code or code in plan.departments:
+            return
+        if code in departments:
             plan.departments[code] = (departments[code], college_of(code, departments))
+        else:
+            plan.departments[code] = (programs[code], NO_COLLEGE)
 
     for off in offerings:
         plan.source_offerings += 1
-        reason = exclusion_reason(off, departments)
+        reason = exclusion_reason(off, departments, programs)
         identifier = normalize_identifier(off.course_identifier)
         owner = identifier_owner.get(identifier)
         if reason is None and owner is not None and owner != off.course_code:
@@ -160,7 +192,7 @@ def plan_offerings(
             plan.excluded[reason] += 1
             continue
 
-        dept = owner_dept_code(identifier, departments)
+        dept = owner_dept_code(identifier, departments, programs)
         assert dept is not None
         add_dept(dept)
         if existing is None:
@@ -172,7 +204,12 @@ def plan_offerings(
                 "dept_code": dept,
             }
             identifier_owner[identifier] = off.course_code
-        plan.terms.setdefault((off.course_code, off.academic_year, off.term), off.course_name)
+        term_key = (off.course_code, off.academic_year, off.term)
+        kept = plan.terms.setdefault(term_key, off.course_name)
+        if kept != off.course_name:
+            conflict = TermNameConflict(*term_key, kept=kept, ignored=off.course_name)
+            if conflict not in plan.term_name_conflicts:
+                plan.term_name_conflicts.append(conflict)
 
         keys = []
         for teacher in off.teachers:
@@ -226,6 +263,13 @@ INSERT_COURSE_TERM = """
     VALUES (%(course_code)s, %(academic_year)s, %(term)s, %(course_name)s)
     ON CONFLICT DO NOTHING"""
 
+EXISTING_TERM_NAMES = """
+    SELECT course_code, academic_year, term, course_name
+    FROM course_term
+    WHERE (course_code, academic_year, term) IN (
+        SELECT * FROM unnest(%(codes)s::varchar[], %(years)s::smallint[], %(terms)s::smallint[])
+    )"""
+
 EXISTING_SERIALS = """
     SELECT academic_year, term, serial_no, offering_id
     FROM course_offering
@@ -265,6 +309,8 @@ class LoadResult:
     new_instructors: int = 0
     offering_ids: dict[tuple[int, int, str], int] = field(default_factory=dict)
     skipped_conflicts: int = 0
+    # 資料庫中已有這個課程學期、課名卻不同（保留資料庫中的課名）
+    term_name_conflicts: list[TermNameConflict] = field(default_factory=list)
 
 
 def instructor_index(conn: psycopg.Connection) -> dict[InstructorKey, int]:
@@ -317,6 +363,23 @@ def load_plan(conn: psycopg.Connection, plan: SemesterPlan) -> LoadResult:
             for (c, y, t), name in sorted(plan.terms.items())
             if c in usable
         ]
+        stored = {
+            (c, y, t): name
+            for c, y, t, name in cur.execute(
+                EXISTING_TERM_NAMES,
+                {
+                    "codes": [r["course_code"] for r in terms],
+                    "years": [r["academic_year"] for r in terms],
+                    "terms": [r["term"] for r in terms],
+                },
+            )
+        }
+        for r in terms:
+            key = (r["course_code"], r["academic_year"], r["term"])
+            if key in stored and stored[key] != r["course_name"]:
+                result.term_name_conflicts.append(
+                    TermNameConflict(*key, kept=stored[key], ignored=r["course_name"])
+                )
         before = cur.execute("SELECT count(*) FROM course_term").fetchone()[0]
         cur.executemany(INSERT_COURSE_TERM, terms)
         result.new_terms = cur.execute("SELECT count(*) FROM course_term").fetchone()[0] - before

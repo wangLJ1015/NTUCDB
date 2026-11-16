@@ -4,7 +4,9 @@
 程式只負責抽樣與比對。網址是跨資料庫穩定的鍵（production 重跑後代號會不同）。
 
 * 抽樣：已建立站外評價的文章 40 篇、只存文章（多課或對不上）的 10 篇，共 50 篇；其中 10 篇
-  （有站外評價的前 10 篇）標為「雙人」，由第二位標註者另外標註，用來檢查一致性。
+  （有站外評價的 8 篇、只存文章的 2 篇）標為「雙人」，由第二位標註者另外標註，用來檢查一致性。
+  兩組混在一起洗牌後才依順序編號，標註者不能由 `sample_id` 推知系統是否建立了評價
+  （P4-r1 建議 6）。
 * 比對：班次（學期＋流水號）是否相同、四項分數完全相同與相差不超過 1 的比例、平均絕對誤差、
   標籤的 Jaccard 相似度；雙人標註另外比較兩位標註者之間的一致程度。
 """
@@ -24,7 +26,8 @@ from etl.gemini import TAG_VOCABULARY
 SAMPLE_SEED = 1118
 WITH_REVIEW = 40
 WITHOUT_REVIEW = 10
-DOUBLE = 10
+DOUBLE_WITH_REVIEW = 8
+DOUBLE_WITHOUT_REVIEW = 2
 
 SHEET_COLUMNS = [
     "sample_id",
@@ -80,18 +83,17 @@ def write_sheet(conn: psycopg.Connection, directory: Path) -> Path:
     conn.rollback()
     picked = rng.sample(with_review, min(WITH_REVIEW, len(with_review)))
     picked_without = rng.sample(without, min(WITHOUT_REVIEW, len(without)))
-    rows = []
-    for index, (url, title) in enumerate(picked + picked_without, start=1):
-        rows.append(
-            {
-                "sample_id": f"S{index:02d}",
-                "double": "是" if index <= DOUBLE else "",
-                "url": url,
-                "title": title,
-            }
-        )
+    rows = [
+        {"double": "是" if i < DOUBLE_WITH_REVIEW else "", "url": url, "title": title}
+        for i, (url, title) in enumerate(picked)
+    ] + [
+        {"double": "是" if i < DOUBLE_WITHOUT_REVIEW else "", "url": url, "title": title}
+        for i, (url, title) in enumerate(picked_without)
+    ]
     rng.shuffle(rows)
     rows.sort(key=lambda r: r["double"] != "是")  # 雙人的 10 篇放最前面，方便第二位標註者
+    for index, row in enumerate(rows, start=1):  # 洗牌後才編號
+        row["sample_id"] = f"S{index:02d}"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "sheet.csv"
     with path.open("w", encoding="utf-8-sig", newline="") as f:

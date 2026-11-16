@@ -21,6 +21,7 @@ from etl.fetch import Fetcher
 
 BASE_URL = "https://nol.ntu.edu.tw/nol/coursesearch/search_result.php"
 DEPT_PAGE_URL = "https://nol.ntu.edu.tw/nol/coursesearch/search_for_02_dpt.php"
+PROGRAM_PAGE_URL = "https://nol.ntu.edu.tw/nol/coursesearch/search_for_05_ec.php"  # 各學程
 PAGE_SIZE = 150  # 結果頁每頁最多 150 列
 
 CSTYPE_COURSE_NAME = "1"
@@ -36,7 +37,8 @@ _PRINT_LINK_RE = re.compile(r'print_table\.php\?([^"\']+)"', re.I)
 _SLOT_RE = re.compile(r"([一二三四五六日])\s*((?:10|[0-9A-D])(?:\s*,\s*(?:10|[0-9A-D]))*)")
 _ROOM_RE = re.compile(r"\(([^()]+)\)")
 _WEEKS_RE = re.compile(r"第\s*([0-9,\s\-]+?)\s*週")
-_OPTION_RE = re.compile(r"<option[^>]*value=\"?([0-9A-Z]{4})\"?[^>]*>\s*\1\s+([^<]+?)\s*(?=<|$)")
+# 選項文字是「代碼 名稱」；學程頁的代碼與名稱之間沒有空白（「P010中等學校教育學程」）。
+_OPTION_RE = re.compile(r"<option[^>]*value=\"?([0-9A-Z]{4})\"?[^>]*>\s*\1\s*([^<]+?)\s*(?=<|$)")
 
 
 @dataclass(frozen=True)
@@ -236,6 +238,14 @@ class NolClient:
     def departments(self) -> dict[str, str]:
         """系所代碼 → 名稱（系所查詢頁的選單；學院代碼為 X000）。"""
         page = self.fetcher.get(DEPT_PAGE_URL, cache_path=self.cache_dir / "departments.html")
+        return parse_departments(page)
+
+    def programs(self) -> dict[str, str]:
+        """學程代碼 → 名稱（「各學程」查詢頁的選單，例：P010 中等學校教育學程）。
+
+        藍圖 3.0.5 P4-10：識別碼前 3 碼加 `0` 對不到系所的課，以這裡的單位名稱建立系所列。
+        """
+        page = self.fetcher.get(PROGRAM_PAGE_URL, cache_path=self.cache_dir / "programs.html")
         return parse_departments(page)
 
 

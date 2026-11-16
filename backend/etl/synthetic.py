@@ -476,8 +476,10 @@ def generate(
     result.counts["comment"] = len(comment_rows)
     result.counts["comment_moderation_log"] = len(comment_logs)
 
-    # ---- 成績投稿（只在已結束的學期）---------------------------------
-    finished = [o for o in offerings if term_end(o.academic_year, o.term) < as_of]
+    # ---- 成績投稿（只在已結束的學期、未停開的班次，BR-59）----------------
+    finished = [
+        o for o in offerings if o.status == "Active" and term_end(o.academic_year, o.term) < as_of
+    ]
     rng.shuffle(finished)
     chosen = finished[: int(len(finished) * volumes.grade_offering_share)]
     admin_user = {a: u for a, u in admins}
