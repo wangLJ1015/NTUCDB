@@ -28,7 +28,7 @@
 -- test points:
 --   每對只出現一次；lift 與 Python 計算一致；沒有標籤的評價不在母體；`kind` 篩選同時影響母體與計數。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_x05.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

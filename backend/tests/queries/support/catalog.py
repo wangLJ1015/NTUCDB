@@ -34,7 +34,7 @@ GRADE_COLUMNS = (
     "pct_c_minus",
     "pct_f",
 )
-GENERAL_REQUIREMENT_COUNT = 14
+GENERAL_REQUIREMENT_COUNT = 15
 
 _HEADING_RE = re.compile(r"^### ([A-Z]\d{2}) (.+)$")
 _ROW_RE = re.compile(r"^\| (.+?) \| (.+) \|$")

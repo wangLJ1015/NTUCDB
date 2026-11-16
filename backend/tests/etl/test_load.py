@@ -1,0 +1,370 @@
+"""ETL 寫入資料庫（Neon test branch，名稱隨機的專用 schema，結束時刪除）。
+
+藍圖 P4 關卡：ETL 可重跑且不產生重複；每個回填的歷史班次都至少被一份評價或成績引用；
+約束全部成立。另外確認 3.0.3 的裁決：已存在的站外評價不動、只新增；只在 Active 的班次上
+建立站外評價。外部服務（課程網、PTT、Gemini）以假物件取代，不連網。
+"""
+
+from __future__ import annotations
+
+import secrets
+import sys
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import psycopg
+import pytest
+from etl import courses, report, synthetic
+from etl.articles import (
+    OUTCOME_CANCELLED,
+    OUTCOME_EXISTING,
+    OUTCOME_MULTI,
+    OUTCOME_PENDING,
+    OUTCOME_REVIEW,
+    ArticlePipeline,
+    run,
+)
+from etl.gemini import Extraction
+from etl.nol import NolOffering, Teacher
+from etl.ptt import ListItem, PttArticle
+
+from app.config import Settings
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+
+import migrate  # noqa: E402
+
+DEPTS = {"2000": "理學院", "2010": "數學系", "9000": "電機資訊學院", "9020": "資訊工程學系"}
+
+
+@pytest.fixture(scope="module")
+def conn() -> Iterator[psycopg.Connection]:
+    url = Settings().test_database_url_direct
+    if not url:
+        pytest.fail("缺少環境變數 TEST_DATABASE_URL_DIRECT。", pytrace=False)
+    schema = f"schema_test_etl_{secrets.token_hex(4)}"
+    with psycopg.connect(url, autocommit=True, connect_timeout=15) as admin:
+        admin.execute(f"CREATE SCHEMA {schema}")
+    connection = psycopg.connect(url, connect_timeout=15)
+    try:
+        migrate.use_schema(connection, schema)
+        connection.commit()
+        connection.autocommit = True
+        migrate.apply_migrations(connection)
+        connection.autocommit = False
+        yield connection
+    finally:
+        connection.close()
+        with psycopg.connect(url, autocommit=True, connect_timeout=15) as admin:
+            admin.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+def count(conn: psycopg.Connection, table: str) -> int:
+    value = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+    conn.rollback()
+    return value
+
+
+def nol(serial, semester="115-1", code="MATH1211", name="微積分一", ident="201 49570",
+        teacher=("201249", "郭孝豪"), class_code="") -> NolOffering:  # fmt: skip
+    return NolOffering(
+        semester=semester,
+        serial_no=serial,
+        course_code=code,
+        class_code=class_code,
+        course_name=name,
+        credits_text="3.0",
+        course_identifier=ident,
+        teachers=[Teacher(*teacher)],
+        schedule_text="二6,7",
+        location_text="新204",
+    )
+
+
+CURRENT = [
+    nol("10001", class_code="01"),
+    nol("10002", class_code="02", teacher=("201250", "李四")),
+    nol("20001", code="CSIE1212", name="資料結構", ident="902 10760", teacher=("902001", "王五")),
+    nol("30001", code="TA10310169", ident="TA0EUG004"),  # 校際課程，不匯入
+]
+
+
+def test_course_import_is_idempotent(conn: psycopg.Connection) -> None:
+    plan = courses.plan_offerings(CURRENT, DEPTS)
+    first = courses.load_plan(conn, plan)
+    conn.commit()
+    assert (first.new_courses, first.new_terms, first.new_offerings, first.new_instructors) == (
+        2,
+        2,
+        3,
+        3,
+    )
+    snapshot = {t: count(conn, t) for t in report.TABLES}
+
+    again = courses.load_plan(conn, courses.plan_offerings(CURRENT, DEPTS))
+    conn.commit()
+    assert (again.new_courses, again.new_terms, again.new_offerings, again.new_instructors) == (
+        0,
+        0,
+        0,
+        0,
+    )
+    assert {t: count(conn, t) for t in report.TABLES} == snapshot
+
+
+def test_existing_offering_instructors_are_not_changed(conn: psycopg.Connection) -> None:
+    """Admin 改過授課教師的班次，重跑時不會被改回來。"""
+    oid = conn.execute(
+        "SELECT offering_id FROM course_offering WHERE serial_no = '10001'"
+    ).fetchone()[0]
+    other = conn.execute(
+        "SELECT instructor_id FROM instructor WHERE instructor_name = '王五'"
+    ).fetchone()[0]
+    conn.execute("DELETE FROM offering_instructor WHERE offering_id = %(o)s", {"o": oid})
+    conn.execute(
+        "INSERT INTO offering_instructor (offering_id, instructor_id) VALUES (%(o)s, %(i)s)",
+        {"o": oid, "i": other},
+    )
+    conn.commit()
+    courses.load_plan(conn, courses.plan_offerings(CURRENT, DEPTS))
+    conn.commit()
+    teachers = conn.execute(
+        "SELECT instructor_id FROM offering_instructor WHERE offering_id = %(o)s", {"o": oid}
+    ).fetchall()
+    conn.rollback()
+    assert teachers == [(other,)]
+
+
+# ---- 文章 -------------------------------------------------------------------
+
+HISTORY = {
+    "112-1": [
+        nol("50001", semester="112-1", code="CSIE1212", name="資料結構", ident="902 10760",
+            teacher=("902001", "王五")),
+        nol("50002", semester="112-1", code="CSIE2000", name="演算法", ident="902 20000",
+            teacher=("902001", "王五")),
+        nol("50003", semester="112-1", code="CSIE3000", name="作業系統", ident="902 30000",
+            teacher=("902009", "停開老師")),
+        nol("50004", semester="112-1", code="CSIE4000", name="計算機網路", ident="902 40000",
+            teacher=("902010", "趙六")),
+    ],
+}  # fmt: skip
+
+
+class FakeNol:
+    def teacher_offerings(self, semester: str, teacher: str) -> list[NolOffering]:
+        return [o for o in HISTORY.get(semester, []) if o.teachers[0].name == teacher]
+
+    def course_offerings(self, semester: str, name: str) -> list[NolOffering]:
+        return [o for o in HISTORY.get(semester, []) if name in o.course_name]
+
+
+class FakePtt:
+    def __init__(self, articles: dict[str, tuple[str, str]]) -> None:
+        self.articles = articles  # url → (title, body)
+        self.fetched: list[str] = []
+
+    def iter_index(self, since: datetime):
+        for index, (url, (title, _)) in enumerate(self.articles.items()):
+            yield ListItem(url, title, datetime(2024, 1, 1, tzinfo=UTC) + timedelta(days=index))
+
+    def fetch_article(self, item: ListItem) -> PttArticle:
+        self.fetched.append(item.url)
+        title, body = self.articles[item.url]
+        return PttArticle(item.url, title, item.posted_at, body)
+
+
+class FakeGemini:
+    model = "fake"
+
+    def __init__(self, course_count: dict[str, int] | None = None) -> None:
+        self.calls: list[str] = []
+        self.course_count = course_count or {}
+
+    def extract(self, url: str, title: str, body: str) -> Extraction:
+        self.calls.append(url)
+        return Extraction(4, 3, 5, 2, ("涼課", "甜課"), self.course_count.get(url, 1), self.model)
+
+
+def url(n: int) -> str:
+    return f"https://www.ptt.cc/bbs/NTUcourse/M.17000000{n:02d}.A.AAA.html"
+
+
+ARTICLES = {
+    url(1): ("[評價] 112-1 王五 資料結構", "內文一"),  # 情況 1：回填 112-1 的班次
+    url(2): ("[評價] 112-1 王五 演算法、資料結構", "內文二"),  # 多課文章
+    url(3): ("[評價] 王五 演算法", "內文三"),  # 情況 2：沒寫學期
+    url(4): ("[評價] 112-1 查無此人 不存在的課", "內文四"),  # 情況 3
+    url(5): ("[評價] 112-1 趙六 計算機網路", "內文五"),  # Gemini 判斷為多課
+    url(6): ("[問題] 這門課好過嗎", "內文六"),  # 不是評價文
+}
+
+
+def pipeline(conn, ptt, gemini, known: set[str] | None = None) -> ArticlePipeline:
+    return ArticlePipeline(
+        conn,
+        FakeNol(),
+        ptt,
+        gemini,
+        DEPTS,
+        latest_semester="115-1",
+        known_urls=known,
+        fallback_semesters=["115-1", "112-1"],
+    )
+
+
+def test_articles_are_mapped_into_the_three_cases(conn: psycopg.Connection) -> None:
+    ptt, gemini = FakePtt(ARTICLES), FakeGemini({url(5): 2})
+    stats = run(pipeline(conn, ptt, gemini), datetime(2020, 1, 1, tzinfo=UTC))
+    by_url = {r.url: r for r in stats.rows}
+    assert by_url[url(1)].outcome == OUTCOME_REVIEW
+    assert by_url[url(2)].outcome == OUTCOME_MULTI
+    assert by_url[url(3)].outcome == OUTCOME_PENDING and by_url[url(3)].case == 2
+    assert by_url[url(4)].outcome == OUTCOME_PENDING and by_url[url(4)].case == 3
+    assert by_url[url(5)].outcome == OUTCOME_MULTI
+    assert stats.non_review == 1
+    assert gemini.calls == [url(1), url(5)]  # 只有對得上唯一班次的單課文章才呼叫 Gemini
+
+    review = conn.execute(
+        """
+        SELECT o.academic_year, o.term, o.serial_no, r.score_source, r.status,
+               r.quality_score, r.published_at = r.created_at, a.is_multi_course
+        FROM external_review AS e
+        JOIN remark AS r ON r.remark_id = e.remark_id
+        JOIN external_article AS a ON a.article_id = e.article_id
+        JOIN course_offering AS o ON o.offering_id = r.offering_id
+        """
+    ).fetchall()
+    assert review == [(112, 1, "50001", "AI", "Published", 4, True, False)]
+    tags = conn.execute("SELECT tag FROM remark_tag ORDER BY tag").fetchall()
+    multi = conn.execute(
+        "SELECT original_url FROM external_article WHERE is_multi_course ORDER BY original_url"
+    ).fetchall()
+    logs = conn.execute("SELECT count(*) FROM moderation_log").fetchone()[0]
+    conn.rollback()
+    assert tags == [("涼課",), ("甜課",)]
+    assert multi == [(url(2),), (url(5),)]
+    assert logs == 0  # Q-01：爬蟲建立的站外評價不寫管理紀錄
+    # 只回填被評價引用到的歷史班次：演算法、作業系統、計算機網路都沒有回填。
+    assert count(conn, "course_offering") == 4
+
+
+def test_rerun_leaves_existing_articles_and_reviews_untouched(conn: psycopg.Connection) -> None:
+    """3.0.3 P4-2：Admin 改過分數或標籤的站外評價，重跑時不會被 AI 的結果覆寫。"""
+    conn.execute("UPDATE remark SET quality_score = 1, score_source = 'Admin'")
+    conn.execute("DELETE FROM remark_tag")
+    conn.commit()
+    before = {t: count(conn, t) for t in report.TABLES}
+
+    ptt, gemini = FakePtt(ARTICLES), FakeGemini()
+    stats = run(pipeline(conn, ptt, gemini, set(ARTICLES)), datetime(2020, 1, 1, tzinfo=UTC))
+    assert {r.outcome for r in stats.rows} == {OUTCOME_EXISTING}
+    assert ptt.fetched == [] and gemini.calls == []  # 已有對應紀錄的文章不再抓取
+    assert {t: count(conn, t) for t in report.TABLES} == before
+
+    # 沒有對應紀錄時（例如上次中途停止）只重新對應、補記情況，仍然不寫入也不呼叫 Gemini。
+    ptt, gemini = FakePtt(ARTICLES), FakeGemini()
+    stats = run(pipeline(conn, ptt, gemini), datetime(2020, 1, 1, tzinfo=UTC))
+    assert {r.outcome for r in stats.rows} == {OUTCOME_EXISTING}
+    assert {r.url: r.case for r in stats.rows}[url(3)] == 2
+    assert gemini.calls == []
+    assert {t: count(conn, t) for t in report.TABLES} == before
+    row = conn.execute("SELECT quality_score, score_source FROM remark").fetchone()
+    conn.rollback()
+    assert row == (1, "Admin")
+
+
+def test_cancelled_offering_gets_no_new_review(conn: psycopg.Connection) -> None:
+    """BR-59：Admin 已停開的班次，重跑時新收錄的文章只存文章、不建立站外評價。"""
+    first = FakePtt({url(7): ("[評價] 112-1 停開老師 作業系統", "內文七")})
+    stats = run(pipeline(conn, first, FakeGemini()), datetime(2020, 1, 1, tzinfo=UTC))
+    assert [r.outcome for r in stats.rows] == [OUTCOME_REVIEW]
+    conn.execute("UPDATE course_offering SET status = 'Cancelled' WHERE serial_no = '50003'")
+    conn.commit()
+    remarks = count(conn, "remark")
+
+    later = FakePtt({url(8): ("[評價] 112-1 停開老師 作業系統", "內文八")})
+    stats = run(pipeline(conn, later, FakeGemini()), datetime(2020, 1, 1, tzinfo=UTC))
+    assert [r.outcome for r in stats.rows] == [OUTCOME_CANCELLED]
+    assert count(conn, "remark") == remarks
+    assert count(conn, "external_article") == 7
+
+
+# ---- 合成資料與檢查 ---------------------------------------------------------
+
+
+def test_synthetic_data_is_consistent_and_runs_once(conn: psycopg.Connection) -> None:
+    as_of = conn.execute("SELECT now()").fetchone()[0]
+    volumes = synthetic.Volumes(
+        users=60, internal_reviews=150, comments=200, likes=400, bookmarks=100
+    )
+    result = synthetic.generate(conn, as_of=as_of, volumes=volumes)
+    conn.commit()
+    assert not result.skipped
+    assert result.counts["app_user"] == 60
+    assert result.counts["remark_like"] > 0 and result.counts["comment"] > 0
+
+    collected = report.collect(conn)
+    assert collected["checks"] == {name: 0 for name in report.CHECKS}
+
+    again = synthetic.generate(conn, as_of=as_of, volumes=volumes)
+    conn.rollback()
+    assert again.skipped
+
+
+def test_all_constraints_hold_after_loading(conn: psycopg.Connection) -> None:
+    """G-01（互斥且完全特化）是提交時檢查的 constraint trigger：再提交一次確認全部成立。"""
+    conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    conn.commit()
+    orphans = conn.execute(
+        """
+        SELECT count(*) FROM remark AS r
+        WHERE (SELECT count(*) FROM internal_review AS i WHERE i.remark_id = r.remark_id)
+            + (SELECT count(*) FROM external_review AS e WHERE e.remark_id = r.remark_id) <> 1
+        """
+    ).fetchone()[0]
+    conn.rollback()
+    assert orphans == 0
+
+
+# ---- 人工標註的抽樣與比對 -----------------------------------------------------
+
+
+def test_annotation_sheet_and_scoring(conn: psycopg.Connection, tmp_path: Path) -> None:
+    import csv
+
+    from etl import annotation
+
+    sheet = annotation.write_sheet(conn, tmp_path)
+    with sheet.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert {r["url"] for r in rows} >= {url(7)}
+    assert all(r["quality"] == "" and r["tags"] == "" for r in rows)  # 不列 AI 的答案
+
+    def filled(name: str, **values: str) -> Path:
+        path = tmp_path / f"sheet_{name}.csv"
+        with path.open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=annotation.SHEET_COLUMNS)
+            writer.writeheader()
+            for row in rows:
+                if row["url"] == url(7):
+                    row = {**row, "annotator": name, **values}
+                writer.writerow(row)
+        return path
+
+    exact = filled("A", semester="112-1", serial_no="50003", quality="4", coolness="3",
+                   sweetness="5", substance="2", tags="涼課、甜課")  # fmt: skip
+    off_by_one = filled("B", semester="112-1", serial_no="50003", quality="5", coolness="3",
+                        sweetness="4", substance="2", tags="涼課")  # fmt: skip
+    result = annotation.score(conn, sheet, [exact, off_by_one])
+    assert result["with_ai_review"] == 1
+    assert result["mapping_accuracy"] == 1.0
+    assert result["scores"]["quality"] == {"exact": 1.0, "within_1": 1.0, "mae": 0}
+    assert result["tags_jaccard"] == 1.0
+    assert result["inter_annotator"]["mapping"] == 1.0
+    assert result["inter_annotator"]["quality_within1"] == 1.0
+    assert result["inter_annotator"]["tags_jaccard"] == 0.5
+
+    with pytest.raises(ValueError):
+        annotation.score(conn, sheet, [filled("C", semester="112-1", tags="不在清單的標籤")])

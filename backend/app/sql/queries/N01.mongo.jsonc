@@ -29,7 +29,7 @@
 // test points:
 //   時間邊界；最近一次有結果的詞被排除；不同訪客的計數；空字串被排除。
 // general:
-//   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+//   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 // tests: backend/tests/queries/test_n01.py
 // guide: docs/team/sql_guide.md
 // BEGIN MONGO

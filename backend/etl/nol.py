@@ -32,7 +32,8 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _TOTAL_RE = re.compile(r"共查詢到\s*(?:<[^>]+>\s*)*(\d+)")
 _TEACHER_LINK_RE = re.compile(r'teacher\.php\?[^"\']*td=([0-9A-Za-z]+)[^>]*>([^<]*)<', re.I)
 _PRINT_LINK_RE = re.compile(r'print_table\.php\?([^"\']+)"', re.I)
-_SLOT_RE = re.compile(r"([一二三四五六日])\s*([0-9A-D](?:\s*,\s*[0-9A-D])*)")
+# 節次是 0～10 與 A～D；10 是兩個字元，要放在單一字元之前比對。
+_SLOT_RE = re.compile(r"([一二三四五六日])\s*((?:10|[0-9A-D])(?:\s*,\s*(?:10|[0-9A-D]))*)")
 _ROOM_RE = re.compile(r"\(([^()]+)\)")
 _WEEKS_RE = re.compile(r"第\s*([0-9,\s\-]+?)\s*週")
 _OPTION_RE = re.compile(r"<option[^>]*value=\"?([0-9A-Z]{4})\"?[^>]*>\s*\1\s+([^<]+?)\s*(?=<|$)")
@@ -227,6 +228,11 @@ class NolClient:
     def teacher_offerings(self, semester: str, teacher_name: str) -> list[NolOffering]:
         return group_offerings(self.search(semester, cstype=CSTYPE_TEACHER, keyword=teacher_name))
 
+    def course_offerings(self, semester: str, course_name: str) -> list[NolOffering]:
+        return group_offerings(
+            self.search(semester, cstype=CSTYPE_COURSE_NAME, keyword=course_name)
+        )
+
     def departments(self) -> dict[str, str]:
         """系所代碼 → 名稱（系所查詢頁的選單；學院代碼為 X000）。"""
         page = self.fetcher.get(DEPT_PAGE_URL, cache_path=self.cache_dir / "departments.html")
@@ -238,4 +244,3 @@ def parse_departments(page: str) -> dict[str, str]:
     for code, name in _OPTION_RE.findall(page):
         result.setdefault(code, re.sub(r"\s+", "", html.unescape(name)))
     return result
-

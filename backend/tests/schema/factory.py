@@ -43,13 +43,17 @@ INSERTS: dict[str, str] = {
                 %(dept_code)s, %(merged_into)s, %(ai_summary)s,
                 %(ai_summary_updated_at)s, %(status)s)
         RETURNING *""",
+    "course_term": """
+        INSERT INTO course_term (course_code, academic_year, term, course_name)
+        VALUES (%(course_code)s, %(academic_year)s, %(term)s, %(course_name)s)
+        RETURNING *""",
     "course_offering": """
         INSERT INTO course_offering
             (offering_id, course_code, academic_year, term, serial_no, class_code,
-             offering_course_name, schedule_text, location_text, status)
+             schedule_text, location_text, status)
         VALUES (%(offering_id)s, %(course_code)s, %(academic_year)s, %(term)s,
-                %(serial_no)s, %(class_code)s, %(offering_course_name)s,
-                %(schedule_text)s, %(location_text)s, %(status)s)
+                %(serial_no)s, %(class_code)s, %(schedule_text)s, %(location_text)s,
+                %(status)s)
         RETURNING *""",
     "offering_instructor": """
         INSERT INTO offering_instructor (offering_id, instructor_id)
@@ -136,6 +140,14 @@ PCT_COLUMNS = (
 
 Builder = Callable[["Factory"], Any]
 
+# 班次參照 COURSE_TERM（3.0.4 P4-3）。寫入班次前先補上它的課程學期；課程不存在、
+# 學年或學期為空、學期不在值域內時不補，讓班次自己的約束（外鍵、NOT NULL、CHECK）報錯。
+ENSURE_COURSE_TERM = """
+    INSERT INTO course_term (course_code, academic_year, term, course_name)
+    SELECT %(course_code)s::varchar, %(academic_year)s::smallint, %(term)s::smallint, '測試課程'
+    WHERE EXISTS (SELECT 1 FROM course WHERE course_code = %(course_code)s::varchar)
+    ON CONFLICT (course_code, academic_year, term) DO NOTHING"""
+
 
 def _const(value: Any) -> Builder:
     return lambda _factory: value
@@ -191,6 +203,12 @@ BUILDERS: dict[str, dict[str, Builder]] = {
         "ai_summary_updated_at": _const(None),
         "status": _const("Active"),
     },
+    "course_term": {
+        "course_code": _parent("course", "course_code"),
+        "academic_year": _const(115),
+        "term": _const(1),
+        "course_name": _const("測試課程"),
+    },
     "course_offering": {
         "offering_id": lambda f: f.next_id(),
         "course_code": _parent("course", "course_code"),
@@ -198,7 +216,6 @@ BUILDERS: dict[str, dict[str, Builder]] = {
         "term": _const(1),
         "serial_no": lambda f: f"S{f.next_id()}",
         "class_code": _const(None),
-        "offering_course_name": _const("測試課程"),
         "schedule_text": _const(None),
         "location_text": _const(None),
         "status": _const("Active"),
@@ -313,6 +330,12 @@ class Factory:
             column: overrides[column] if column in overrides else build(self)
             for column, build in builders.items()
         }
+        if (
+            table == "course_offering"
+            and None not in (values["course_code"], values["academic_year"], values["term"])
+            and values["term"] in (1, 2, 3)
+        ):
+            self.conn.execute(ENSURE_COURSE_TERM, values)
         row = self.conn.execute(INSERTS[table], values).fetchone()
         assert row is not None
         return row

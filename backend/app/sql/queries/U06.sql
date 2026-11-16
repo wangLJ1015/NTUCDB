@@ -38,7 +38,7 @@
 -- test points:
 --   同班次多份時只有一份 `is_latest`；Pending 與 Rejected 不出現；`submitted_at` 相同時的判定。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_u06.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

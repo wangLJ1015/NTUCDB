@@ -64,7 +64,8 @@ def target_conninfo(target: str, env_file: str | None = None) -> str:
     conninfo = getattr(load_settings(path), TARGETS[target])
     if not conninfo:
         raise ToolError(
-            f"缺少環境變數 {TARGETS[target].upper()}，請在 {path.name} 填入（格式見 .env.example）。"
+            f"缺少環境變數 {TARGETS[target].upper()}，"
+            f"請在 {path.name} 填入（格式見 .env.example）。"
         )
     return conninfo
 

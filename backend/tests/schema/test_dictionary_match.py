@@ -21,6 +21,12 @@ TABLE_LEVEL_CHECKS = {
     "ck_grade_report_pct_sum",
 }
 
+# COURSE_OFFERING 的註 **：(course_code, academic_year, term, class_code) 以
+# UNIQUE NULLS NOT DISTINCT 實作（3.0.4 P4-4），單班課程的空分班代碼也視為相同。
+NULLS_NOT_DISTINCT_UNIQUES = {
+    ("course_offering", ("course_code", "academic_year", "term", "class_code")),
+}
+
 # 資料字典「Cascade 核准名單」（共通約定），獨立於各表下方的外鍵表格再寫一次，
 # 兩處不一致時這裡會抓到。
 CASCADE_ALLOWLIST = {
@@ -71,8 +77,8 @@ def constraints_of(catalog: dict[str, list[dict[str, Any]]], table: str, kind: s
     return [c for c in catalog["constraints"] if c["table_name"] == table and c["type"] == kind]
 
 
-def test_dictionary_has_18_tables() -> None:
-    assert len(DICTIONARY) == 18
+def test_dictionary_has_19_tables() -> None:
+    assert len(DICTIONARY) == 19
 
 
 def test_tables_match_dictionary(schema_catalog: dict[str, list[dict[str, Any]]]) -> None:
@@ -160,6 +166,17 @@ def test_unique_constraints_match_dictionary(
     assert actual == sorted(DICTIONARY[table_name].unique_sets)
 
 
+def test_nulls_not_distinct_only_where_the_dictionary_says(
+    schema_catalog: dict[str, list[dict[str, Any]]],
+) -> None:
+    actual = {
+        (i["table_name"], tuple(i["columns"]))
+        for i in schema_catalog["indexes"]
+        if i["is_unique"] and i["nulls_not_distinct"]
+    }
+    assert actual == NULLS_NOT_DISTINCT_UNIQUES
+
+
 @pytest.mark.parametrize("table_name", TABLE_NAMES)
 def test_unique_indexes_are_only_keys(
     schema_catalog: dict[str, list[dict[str, Any]]], table_name: str
@@ -179,18 +196,17 @@ def test_foreign_keys_match_dictionary(
     schema_catalog: dict[str, list[dict[str, Any]]], table_name: str
 ) -> None:
     table = DICTIONARY[table_name]
-    # 欄位表格的 Key 欄與下方的外鍵表格必須講同一件事。
+    # 欄位表格的 Key 欄與下方的外鍵表格必須講同一件事（複合外鍵的每個欄位都標 FK）。
     assert {(c.name, c.fk_table) for c in table.columns if c.fk_table} == {
-        (fk.column, fk.ref_table) for fk in table.foreign_keys
+        (column, fk.ref_table) for fk in table.foreign_keys for column in fk.columns
     }
 
-    expected = {(fk.column, fk.ref_table, fk.on_delete, fk.on_update) for fk in table.foreign_keys}
+    expected = {(fk.columns, fk.ref_table, fk.on_delete, fk.on_update) for fk in table.foreign_keys}
     actual = set()
     for fk in constraints_of(schema_catalog, table_name, "f"):
-        assert len(fk["columns"]) == 1, fk["name"]
-        # 被參照的一定是對方的主鍵。
+        # 被參照的一定是對方的主鍵，欄位順序也相同。
         assert fk["ref_columns"] == DICTIONARY[fk["ref_table"]].primary_key, fk["name"]
-        actual.add((fk["columns"][0], fk["ref_table"], fk["on_delete"], fk["on_update"]))
+        actual.add((tuple(fk["columns"]), fk["ref_table"], fk["on_delete"], fk["on_update"]))
     assert actual == expected
 
 

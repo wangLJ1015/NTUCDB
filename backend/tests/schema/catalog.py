@@ -64,6 +64,7 @@ INDEXES_SQL = """
 SELECT ic.relname AS name,
        t.relname AS table_name,
        i.indisunique AS is_unique,
+       i.indnullsnotdistinct AS nulls_not_distinct,
        ARRAY(
            SELECT a.attname::text
            FROM unnest(string_to_array(i.indkey::text, ' ')::int2[])

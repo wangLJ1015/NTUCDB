@@ -54,7 +54,7 @@
 -- test points:
 --   分數與 Python 獨立計算一致；Pending、Hidden、Deleted 不影響分數；標籤需全部符合；舊課名導向到最終課程；計數沒有被班次、標籤或按讚放大；空值排序；萬用字元。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_u01.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

@@ -28,7 +28,7 @@
 -- test points:
 --   跨日界線的台北時間；沒有審核的區間；第一筆審核的判定；直接公開的成績（第一份與 Admin 投稿）不計入；積壓在區間邊界的計算。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_x04.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

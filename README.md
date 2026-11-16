@@ -4,7 +4,7 @@
 
 把散落在 PTT、Dcard 與口耳相傳的課程資訊收攏到同一門課底下：開課資訊、站內外評價、歷年成績分布與 AI 摘要。
 
-> 目前完成基礎建設（P1）、資料庫 schema（P2）與查詢合約（P3）：前後端骨架、健康檢查、關卡腳本與 CI，18 張資料表、約束、trigger 的 migration，以及 26 個查詢的空白查詢檔、載入器與合約測試。功能尚未實作，完整的安裝說明與使用示例會在 P12 補上。
+> 目前完成基礎建設（P1）、資料庫 schema（P2）與查詢合約（P3）：前後端骨架、健康檢查、關卡腳本與 CI，19 張資料表、約束、trigger 的 migration，以及 26 個查詢的空白查詢檔、載入器與合約測試。功能尚未實作，完整的安裝說明與使用示例會在 P12 補上。
 
 ## 開發環境
 
@@ -44,6 +44,18 @@
 
 展示併行控制時要開第二個前端：`npm run dev --prefix frontend -- --port 5174`。
 
+## 資料建置（P4）
+
+課程主檔來自台大課程網，站外評價來自 PTT NTUcourse 版（Gemini 抽取分數與標籤），其餘為合成資料；來源、各表筆數與界線見 [`docs/report/data_provenance.md`](docs/report/data_provenance.md)。
+
+```bash
+uv run --project backend python scripts/etl.py all
+```
+
+- 依序執行 `courses`（115-1 全部班次）、`articles`（PTT 文章與歷史班次回填）、`synthetic`（合成資料）、`report`（檢查與統計），也可以單獨執行其中一步。可以重跑：已存在的資料不動，只新增。
+- 需要 `.env` 的 `DATABASE_URL_DIRECT` 與 `GEMINI_API_KEY`。PTT 文章的內文只在處理時留在記憶體，不寫入任何檔案；課程網的查詢結果與 Gemini 的抽取結果快取在 `data/cache/`（不進版控）。
+- 寫入 production 時加 `--env-file .env.prod`（migration 的 `scripts/migrate.py` 也一樣）；後端則在啟動前設定環境變數 `NTUCDB_ENV_FILE=.env.prod`。只由 wangLJ1015 執行。
+
 ## 備份與還原
 
 需要 PostgreSQL 的用戶端工具（`pg_dump`、`psql`），主版本不得低於資料庫的版本；不在 `PATH` 時把環境變數 `PG_BIN` 設為它們所在的目錄。
@@ -76,11 +88,11 @@ uv run --project backend python -m pytest backend/tests scripts/tests
 
 | 路徑 | 內容 |
 |---|---|
-| `backend/` | FastAPI 後端：`app/`（API 與交易）、`app/sql/queries/`（組員撰寫的查詢）、`migrations/`、`tests/` |
+| `backend/` | FastAPI 後端：`app/`（API 與交易）、`app/sql/queries/`（組員撰寫的查詢）、`etl/`（P4 資料建置，不在 `app/` 中）、`migrations/`、`tests/` |
 | `frontend/` | React 前端（Vite、TypeScript、TanStack Query、React Router） |
-| `scripts/` | 關卡腳本 `gate.py`、migration 腳本 `migrate.py`、備份還原 `backup.py` 與 `restore.py`、查詢試寫用的 `query_sandbox.py`、實測腳本 `spike/`，之後的資料產生腳本 |
+| `scripts/` | 關卡腳本 `gate.py`、migration 腳本 `migrate.py`、備份還原 `backup.py` 與 `restore.py`、查詢試寫用的 `query_sandbox.py`、資料建置的入口 `etl.py`、實測腳本 `spike/` |
 | `data/` | ETL 的中間產物（不進版控） |
-| `docs/` | 規格、藍圖、角色、檢查報告 |
+| `docs/` | 規格、藍圖、角色、檢查報告；`docs/report/` 是資料來源說明與人工標註 |
 
 ## 文件
 

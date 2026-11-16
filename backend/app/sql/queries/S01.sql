@@ -43,7 +43,7 @@
 -- test points:
 --   `summary_version` 等於讀取當下的 `ai_summary_updated_at`；需要更新的判定（摘要已失效、新公開、R3 修改回待審、R9 撤回、標籤寫入、管理紀錄、成績審核與下架、直接公開的成績各一；5 分鐘緩衝的邊界；沒有變動的課程不回傳）；資料全部撤下的課程仍回傳；已併入的課程不回傳；`recent_remarks` 沒有作者資訊；成績只取每班次最新一份。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_s01.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

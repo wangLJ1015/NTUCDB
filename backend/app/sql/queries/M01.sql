@@ -19,7 +19,7 @@
 -- test points:
 --   沒有課程的系所出現且計數為 0；已併入他課與已刪除的課程不計入；已刪除的系所只在 `include_deleted` 為真時出現。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_m01.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

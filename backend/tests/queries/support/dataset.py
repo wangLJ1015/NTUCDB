@@ -1,4 +1,4 @@
-"""已知答案的測試資料：以 Python 物件描述 18 張表的內容。
+"""已知答案的測試資料：以 Python 物件描述 19 張表的內容。
 
 每個查詢的測試各自用 `Dataset` 建一份小型資料（誰發了哪份評價、哪份成績是最新的……），
 同一份資料有兩個用途：
@@ -31,6 +31,7 @@ TABLE_ORDER = (
     "department",
     "instructor",
     "course",
+    "course_term",
     "course_offering",
     "offering_instructor",
     "remark",
@@ -178,6 +179,7 @@ class Dataset:
         status: str = "Active",
     ) -> int:
         offering_id = self._next("offering")
+        self._course_term(course, year, term, name)
         self.tables["course_offering"].append(
             {
                 "offering_id": offering_id,
@@ -186,8 +188,6 @@ class Dataset:
                 "term": term,
                 "serial_no": serial,
                 "class_code": class_code,
-                "offering_course_name": name
-                or self._row("course", "course_code", course)["course_name"],
                 "schedule_text": schedule,
                 "location_text": location,
                 "status": status,
@@ -198,6 +198,33 @@ class Dataset:
                 {"offering_id": offering_id, "instructor_id": instructor_id}
             )
         return offering_id
+
+    def _course_term(self, course: str, year: int, term: int, name: str | None) -> None:
+        """班次的當期課名存在 COURSE_TERM（3.0.4 P4-3）；同課同學期的各班共用一個。
+
+        `name` 為空時沿用已有的課程學期，沒有就取課程目前的課名。同課同學期給了不同的
+        課名時直接報錯（BR-09），因為資料庫也存不下。
+        """
+        existing = next(
+            (
+                row
+                for row in self.tables["course_term"]
+                if (row["course_code"], row["academic_year"], row["term"]) == (course, year, term)
+            ),
+            None,
+        )
+        if existing is None:
+            self.tables["course_term"].append(
+                {
+                    "course_code": course,
+                    "academic_year": year,
+                    "term": term,
+                    "course_name": name
+                    or self._row("course", "course_code", course)["course_name"],
+                }
+            )
+        elif name is not None and name != existing["course_name"]:
+            raise ValueError(f"{course} {year}-{term} 已有當期課名 {existing['course_name']}")
 
     # ---- 評價 ------------------------------------------------------------
 

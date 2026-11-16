@@ -30,7 +30,7 @@
 -- test points:
 --   合授時兩位教師都計入；學期 3（暑期）排在同學年的 2 之後；低於門檻的學期不參與前後比較；移動平均在前兩學期的處理；`limit` 作用在教師而不是列。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_x02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

@@ -5,7 +5,7 @@
 
     uv run --project backend python scripts/migrate.py                # 自己的開發 branch
     uv run --project backend python scripts/migrate.py --target test  # Neon 的 test branch
-    uv run --project backend python scripts/migrate.py --env-file .env.prod   # production（只由 wangLJ1015 執行）
+    uv run --project backend python scripts/migrate.py --env-file .env.prod   # production
 
 連線走 direct 端點（DATABASE_URL_DIRECT 或 TEST_DATABASE_URL_DIRECT，見 .env.example）。
 `--env-file` 指定讀哪一份設定檔（預設為專案根目錄的 .env；也可以用環境變數 NTUCDB_ENV_FILE）。

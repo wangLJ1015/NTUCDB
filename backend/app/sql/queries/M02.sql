@@ -26,7 +26,7 @@
 -- test points:
 --   部分比對；同名兩人；排序的三層規則；萬用字元被當成一般字元。
 -- general:
---   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 14 條），例如具名參數、排序完全確定、匿名規則。
+--   另須符合 docs/spec/query_catalog.md 第 1 節的通用要求（共 15 條），例如具名參數、排序完全確定、匿名規則。
 -- tests: backend/tests/queries/test_m02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL

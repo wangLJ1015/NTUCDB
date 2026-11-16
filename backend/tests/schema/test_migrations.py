@@ -59,7 +59,7 @@ def test_migrations_build_an_empty_database_and_can_be_rerun(
     assert len(first_run) >= 3
     after_first = catalog.snapshot(conn)
     seed_after_first = seed_rows(conn)
-    assert len({column["table_name"] for column in after_first["columns"]}) == 18
+    assert len({column["table_name"] for column in after_first["columns"]}) == 19
 
     second_run = migrate.apply_migrations(conn)
     assert second_run == first_run

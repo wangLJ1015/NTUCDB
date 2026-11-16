@@ -69,7 +69,21 @@ class World:
         self.depts = {r["dept_code"]: r for r in tables["department"]}
         self.instructors = {r["instructor_id"]: r for r in tables["instructor"]}
         self.courses = {r["course_code"]: r for r in tables["course"]}
-        self.offerings = {r["offering_id"]: r for r in tables["course_offering"]}
+        # 當期課名存在 COURSE_TERM（3.0.4 P4-3，通用要求 15）；這裡把它併進班次，
+        # 讓預期結果照舊以 offering["offering_course_name"] 取得。
+        term_names = {
+            (r["course_code"], r["academic_year"], r["term"]): r["course_name"]
+            for r in tables["course_term"]
+        }
+        self.offerings = {
+            r["offering_id"]: {
+                **r,
+                "offering_course_name": term_names[
+                    (r["course_code"], r["academic_year"], r["term"])
+                ],
+            }
+            for r in tables["course_offering"]
+        }
         self.teachers: dict[int, list[int]] = {oid: [] for oid in self.offerings}
         for r in tables["offering_instructor"]:
             self.teachers[r["offering_id"]].append(r["instructor_id"])

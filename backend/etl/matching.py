@@ -3,10 +3,11 @@
 | 情況 | 處理 |
 |---|---|
 | 1 課名、教師、學期都對得上（唯一班次） | 回填該歷史班次（含課程與教師），建立站外評價 |
-| 2 對到課程與教師，但文章沒寫學期（或該學期有多個班次，無法確定是哪一班） | 只存文章，由 Admin 指定班次 |
+| 2 對到課程與教師，但文章沒寫學期 | 只存文章，由 Admin 指定班次 |
 | 3 學校資料完全查不到 | 只存文章連結與標題，不建評價；不得自編流水號 |
 
-多課文章（BR-28）不論對不對得上都只存文章，等 Admin 依文中提到的班次逐一建立。
+情況 2 也包括：該學期有多個班次、無法確定是哪一班；文中的學期查不到，但其他學期有這門課與
+這位教師。多課文章（BR-28）不論對不對得上都只存文章，等 Admin 依文中提到的班次逐一建立。
 """
 
 from __future__ import annotations
@@ -125,11 +126,34 @@ def teacher_matches(pattern: str, name: str) -> bool:
     return False
 
 
-def course_matches(query: str, official: str) -> bool:
+_TEACHER_SEP_RE = re.compile(r"[/／、,，&＆+＋]")
+
+NAME_EXACT = 3
+NAME_CONTAINS = 2
+NAME_SHARES_BIGRAM = 1
+
+
+def name_rank(query: str, official: str) -> int:
+    """課名的相符程度：完全相同 > 一方包含另一方 > 有共同的兩字詞 > 不相符。"""
     q, o = normalize_name(query), normalize_name(official)
     if not q or not o:
-        return False
-    return q == o or (len(q) >= 2 and (q in o or o in q))
+        return 0
+    if q == o:
+        return NAME_EXACT
+    if len(q) >= 2 and (q in o or o in q):
+        return NAME_CONTAINS
+    if {q[i : i + 2] for i in range(len(q) - 1)} & {o[i : i + 2] for i in range(len(o) - 1)}:
+        return NAME_SHARES_BIGRAM
+    return 0
+
+
+def course_matches(query: str, official: str) -> bool:
+    return name_rank(query, official) >= NAME_CONTAINS
+
+
+def teacher_names(meta: ArticleMeta) -> list[str]:
+    """標題可能寫多位教師（謝○○/楊○○），任一位對得上即可。"""
+    return [t.strip() for t in _TEACHER_SEP_RE.split(meta.teacher or "") if t.strip()]
 
 
 @dataclass
@@ -139,19 +163,23 @@ class MatchResult:
     detail: str = ""
 
 
-def _candidates(
-    offerings: Iterable[NolOffering], meta: ArticleMeta, *, require_teacher: bool
-) -> list[NolOffering]:
-    result = []
-    for off in offerings:
-        if meta.course_name and not course_matches(meta.course_name, off.course_name):
-            continue
-        if require_teacher and not any(
-            teacher_matches(meta.teacher or "", t.name) for t in off.teachers
-        ):
-            continue
-        result.append(off)
-    return result
+def _candidates(offerings: Iterable[NolOffering], meta: ArticleMeta) -> list[NolOffering]:
+    """教師對得上的班次中，取課名最相符的一級。
+
+    只有共同兩字詞的相符（例如文中寫的是課程的暱稱）只在該學期只有一個這樣的班次時才採用，
+    由呼叫端的「唯一班次」條件把關。
+    """
+    teachers = teacher_names(meta)
+    pool = [
+        off
+        for off in offerings
+        if any(teacher_matches(p, t.name) for p in teachers for t in off.teachers)
+    ]
+    ranked = [(name_rank(meta.course_name or "", off.course_name), off) for off in pool]
+    best = max((rank for rank, _ in ranked), default=0)
+    if best == 0:
+        return []
+    return [off for rank, off in ranked if rank == best]
 
 
 def match_article(
@@ -166,13 +194,19 @@ def match_article(
     `by_teacher(semester, teacher)` 與 `by_course(semester, course_name)` 回傳該學期的班次；
     `fallback_semesters` 是沒寫學期時用來確認「課程與教師存在」的學期範圍。
     """
-    if not meta.course_name or not meta.teacher:
+    if not meta.course_name or not teacher_names(meta):
         return MatchResult(CASE_NOT_FOUND, detail="標題缺少教師或課名")
 
+    teachers = teacher_names(meta)
+    unmasked = [t for t in teachers if not any(ch in t for ch in _MASK_CHARS)]
+
     def lookup(semester: str) -> list[NolOffering]:
-        masked = any(ch in meta.teacher for ch in _MASK_CHARS)
-        pool = by_course(semester, meta.course_name) if masked else by_teacher(semester, meta.teacher)
-        return _candidates(pool, meta, require_teacher=True)
+        if unmasked:
+            pool = [off for name in unmasked for off in by_teacher(semester, name)]
+        else:
+            pool = by_course(semester, meta.course_name)
+        unique = {off.serial_no: off for off in pool}
+        return _candidates(unique.values(), meta)
 
     if meta.semester:
         found = lookup(meta.semester)
@@ -183,7 +217,9 @@ def match_article(
         # 該學期查不到時，看其他學期是否有這門課與教師（例如學期寫錯）。
         for semester in fallback_semesters:
             if semester != meta.semester and lookup(semester):
-                return MatchResult(CASE_NO_SEMESTER, detail=f"{meta.semester} 查不到，{semester} 有")
+                return MatchResult(
+                    CASE_NO_SEMESTER, detail=f"{meta.semester} 查不到，{semester} 有"
+                )
         return MatchResult(CASE_NOT_FOUND, detail=f"{meta.semester} 查不到課程與教師")
 
     for semester in fallback_semesters:
