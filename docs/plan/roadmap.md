@@ -127,6 +127,14 @@ P4 第一輪檢查 FAIL（`docs/reviews/P4-r1.md`），其中問題 1 是實作�
 | P4-12 檢查建議 | 採納 P4-r1 的建議 3～9 與 11；建議 10（課名比對偏寬）等 J11 的準確度出來再決定 |
 | P4-13 ERD fig2、fig3 | 與 fig1、fig5 一樣改用 Graphviz 重畫（fig2 補 `REMARK.like_count`，fig3 補 `COMMENT_MODERATION_LOG`），來源檔與 PNG 一起提交；fig4 與資料字典沒有差異，不重畫 |
 
+### 3.0.6 production 的資料改以備份還原寫入（11/17）
+
+wangLJ1015 裁決：取代 3.0.3 P4-1 中「對 production 跑一次 migration 與 ETL」的做法。
+
+| 項目 | 結果 |
+|---|---|
+| P4-14 production 的資料 | 不對 production 重跑 ETL。由 wangLJ1015 以 `scripts/backup.py` 備份已通過 P4 檢查的開發 branch，再以 `scripts/restore.py --env-file .env.prod` 還原到空的 production；之後三位組員各自對開發 branch 做 Reset from parent。production 的筆數與 `docs/report/data_provenance.md` 完全相同。代價是開發 branch 的試跑痕跡一起帶過去：3 篇對應規則調整前收錄、20 篇學程課的文章維持只存文章（3.0.3 P4-2），留在 Admin 的待處理清單，記在 `data_provenance.md` 第 9 節。`.env.prod` 的做法（P4-1 的其餘部分）不變 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -336,7 +344,7 @@ P4 第一輪檢查 FAIL（`docs/reviews/P4-r1.md`），其中問題 1 是實作�
 - 設定檔：後端、migration 執行腳本與 ETL 支援在啟動時指定設定檔（例如 `.env.prod`），未指定時用 `.env`；`.env.prod` 不進版控（3.0.3 P4-1）。
 - schema 變更（3.0.4 P4-3、P4-4、P4-7、P4-8）：P4 一併負責，以新的 migration 實作（不改已合併的 migration），並更新 P2 的 schema 測試與 P3 的合約：查詢檔檔頭（`-- BEGIN SQL` 與 `-- END SQL` 之間不動）、合約測試與已知答案的測試資料、fake repository、`backend/app/sql/queries/README.md`、`backend/migrations/README.md`，以及 `README.md` 的表數；ERD 圖 `docs/figures/fig1_erd_course_offering.png` 與 `docs/figures/fig5_relational_schema.png` 也要依資料字典重畫：原圖沒有來源檔，改用可進版控的格式（例如 Graphviz dot）畫，來源檔與轉出的 PNG 一起提交，風格盡量接近原圖；除了 `COURSE_TERM`，也補上原圖已過時的部分（主檔的 `status`、`REMARK.like_count`、`COURSE.ai_summary_updated_at`、`COMMENT_MODERATION_LOG`）。fig2～fig4 只比對、回報與資料字典的差異，不重畫（11/16 wangLJ1015 裁決）。
 - 匯入規則（3.0.4 P4-5～P4-9）：識別碼正規化、校際課程不匯入、教師去重、0 學分只收軍訓與進階英語、沒有教師的班次不匯入；排除的筆數寫入 `data_provenance.md`。
-- 寫入 production：P4 檢查通過後，由 wangLJ1015 用 `.env.prod` 對 production 跑一次 migration 與 ETL，之後組員各自對開發 branch 做 Reset from parent。agent 不對 production 執行任何寫入。
+- 寫入 production（11/17 改，3.0.6 P4-14）：P4 檢查通過後，由 wangLJ1015 以備份還原把開發 branch 的資料寫入 production，不重跑 ETL。原做法：用 `.env.prod` 對 production 跑一次 migration 與 ETL，之後組員各自對開發 branch 做 Reset from parent。agent 不對 production 執行任何寫入。
 - 關卡：ETL 可重跑且不產生重複；每個回填的歷史班次都至少被一份評價或成績引用；三種對應情況的筆數與比例寫入資料來源說明；各表筆數達標；約束全部成立；儲存量在 D-07 預算內；輸出 `docs/report/data_provenance.md`（來源與各表筆數）。
 - 人工標註：抽約 50 篇 PTT 文章，由人工判讀四項分數、標籤與對應的班次，用來檢驗 Gemini 抽取和文章對應的準確度。原則上由沒有 agent 的組員負責，其他組員可分擔。其中約 10 篇由兩人各自標註，用來檢查標註是否一致。agent 提供標註表與判讀準則，再把準確度寫進資料來源說明。
 - 查核：沒有存文章全文；抽樣比對對應正確性；合成資料的分布與時間順序合理（例如按讚不早於評價公開）；真實與合成資料的界線有記錄。
