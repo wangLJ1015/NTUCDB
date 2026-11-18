@@ -15,7 +15,7 @@
 
 ## 2 環境準備（只做一次）
 
-需要 Git、[uv](https://docs.astral.sh/uv/)（會自動安裝 Python 3.12）。在專案根目錄：
+需要 Git、[uv](https://docs.astral.sh/uv/)（會自動安裝 Python 3.12），怎麼安裝與取得專案見 [`README.md`](../../README.md) 的「開發環境」。在專案根目錄：
 
 1. 複製 `.env.example` 為 `.env`，填入 wangLJ1015 私下給你的連線資訊。寫查詢會用到：
 

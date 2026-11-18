@@ -8,16 +8,65 @@
 
 ## 開發環境
 
-需要的工具：
+### 安裝工具（只做一次）
 
-| 工具 | 版本 | 用途 |
-|---|---|---|
-| Python | 3.12 | 後端（由 uv 依 `backend/.python-version` 安裝） |
-| [uv](https://docs.astral.sh/uv/) | 0.5 以上 | Python 套件與虛擬環境，鎖定檔為 `backend/uv.lock` |
-| Node.js | 24 | 前端，鎖定檔為 `frontend/package-lock.json` |
-| Git | | |
+| 工具 | 版本 | 用途 | 什麼時候需要 |
+|---|---|---|---|
+| Git | | 取得專案、提交變更 | 一開始 |
+| [uv](https://docs.astral.sh/uv/) | 0.5 以上 | Python 套件與虛擬環境，鎖定檔為 `backend/uv.lock` | 一開始 |
+| Python | 3.12 | 後端 | 不用自己裝，uv 會依 `backend/.python-version` 自動下載 |
+| Node.js | 24 | 前端，鎖定檔為 `frontend/package-lock.json` | 要跑前端時；只寫 SQL 可以先不裝 |
 
-步驟（在專案根目錄執行）：
+**Windows**（在 PowerShell 執行）：
+
+```powershell
+winget install --id Git.Git -e
+winget install --id astral-sh.uv -e
+```
+
+沒有 `winget` 時，Git 從 <https://git-scm.com/downloads/win> 下載安裝程式，uv 改用官方的安裝指令：
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+**macOS**：`xcode-select --install`（內含 Git），再執行 `curl -LsSf https://astral.sh/uv/install.sh | sh`。**Linux**：用套件管理員安裝 Git，uv 的指令同 macOS。
+
+Node.js 從 <https://nodejs.org/> 下載 **24.x** 的安裝程式。最新的 LTS 版不一定是 24，請在下載頁選擇版本。
+
+裝好以後**關掉終端機再重新開啟**（用 VS Code 的話要整個重開），新的 `PATH` 才會生效。確認：
+
+```bash
+git --version
+uv --version
+node --version   # 應該是 v24.x
+```
+
+出現「找不到指令」時，通常是終端機沒有重開。如果是用官方安裝指令裝的 uv，重開後仍找不到，就用完整路徑執行一次 `uv tool update-shell` 把它加進 `PATH`，再重開終端機：Windows 是 `%USERPROFILE%\.local\bin\uv.exe tool update-shell`，macOS 與 Linux 是 `~/.local/bin/uv tool update-shell`。
+
+第一次使用 Git，先設定提交者名稱與 email（建議與 GitHub 帳號相同）：
+
+```bash
+git config --global user.name "<GitHub 帳號>"
+git config --global user.email "<GitHub 帳號的 email>"
+```
+
+虛擬環境不用自己建：`uv sync` 會建立 `backend/.venv`，之後的 `uv run --project backend ...` 會自動使用它，不需要 activate。也不要用 `pip install` 或 `python -m venv`，那樣裝的套件在另一個環境，uv 不會用到。
+
+### 取得專案
+
+本 repo 是私人的，要先接受 GitHub 的協作邀請才能下載：
+
+```bash
+git clone https://github.com/wangLJ1015/NTUCDB.git
+cd NTUCDB
+```
+
+第一次 clone 或 push 時會跳出 GitHub 的登入視窗（Windows 的 Git 內建 Git Credential Manager），用瀏覽器登入即可。
+
+### 設定與執行
+
+步驟（在專案根目錄執行）。只寫 SQL 的組員做完第 1、2 步，再依 [`docs/team/sql_guide.md`](docs/team/sql_guide.md) 第 2 節確認環境即可，第 3 步以後用不到：
 
 1. 複製 `.env.example` 為 `.env`，填入 wangLJ1015 私下提供的連線資訊。`.env` 不進版控，不要貼到 issue、PR 或群組。
 2. 安裝後端套件：`uv sync --project backend`
