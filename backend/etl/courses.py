@@ -34,6 +34,9 @@ import psycopg
 
 from etl.nol import NolOffering
 
+# D-06：完整匯入的學期（目前學期與前一個學期，11/20 改，藍圖 3.0.7 P4-19）。先匯入目前學期，
+# 兩個學期都有的課程以目前學期的課名為課程的目前課名。
+FULL_SEMESTERS = ("115-1", "114-2")
 SHARED_TEACHER_ID = "000001"
 ZERO_CREDIT_PREFIXES = ("MilTr", "AdvEng")
 CROSS_SCHOOL_PREFIXES = ("TA", "TB")

@@ -95,13 +95,13 @@ cd NTUCDB
 
 ## 資料建置（P4）
 
-課程主檔來自台大課程網，站外評價來自 PTT NTUcourse 版（Gemini 抽取分數與標籤），其餘為合成資料；來源、各表筆數與界線見 [`docs/report/data_provenance.md`](docs/report/data_provenance.md)。
+課程主檔來自台大課程網，站外評價來自 PTT NTUcourse 版（Gemini 抽取分數與標籤），成績的等第比例來自 Dcard 文章附的成績表單統計，其餘為合成資料；來源、各表筆數與界線見 [`docs/report/data_provenance.md`](docs/report/data_provenance.md)。
 
 ```bash
 uv run --project backend python scripts/etl.py all
 ```
 
-- 依序執行 `courses`（115-1 全部班次）、`articles`（PTT 文章與歷史班次回填）、`synthetic`（合成資料）、`report`（檢查與統計），也可以單獨執行其中一步。可以重跑：已存在的資料不動，只新增。
+- 依序執行 `courses`（115-1 與 114-2 全部班次）、`articles`（PTT 文章與歷史班次回填）、`synthetic`（合成資料）、`grades`（`data/grades/` 的成績表單 CSV，不進版控）、`report`（檢查與統計），也可以單獨執行其中一步。可以重跑：已存在的資料不動，只新增。
 - 需要 `.env` 的 `DATABASE_URL_DIRECT` 與 `GEMINI_API_KEY`。PTT 文章的內文只在處理時留在記憶體，不寫入任何檔案；課程網的查詢結果與 Gemini 的抽取結果快取在 `data/cache/`（不進版控）。
 - 寫入 production 時加 `--env-file .env.prod`（migration 的 `scripts/migrate.py` 也一樣）；後端則在啟動前設定環境變數 `NTUCDB_ENV_FILE=.env.prod`。只由 wangLJ1015 執行。
 

@@ -450,3 +450,33 @@ def test_annotation_sheet_does_not_reveal_the_group(tmp_path) -> None:
     assert sum(r["url"].startswith("https://n/") for r in doubles) == 2
     without = [i for i, r in enumerate(rows) if r["url"].startswith("https://n/")]
     assert len(without) == 10 and without != list(range(40, 50))  # 不是集中在最後 10 個編號
+
+
+def test_fetch_retries_an_incomplete_response(monkeypatch, tmp_path) -> None:
+    """回應讀到一半中斷（http.client.IncompleteRead）時重試，不讓整批中止。"""
+    import http.client
+
+    from etl import fetch
+
+    calls = []
+
+    class _Response:
+        headers = type("H", (), {"get_content_charset": staticmethod(lambda: "utf-8")})()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            calls.append(1)
+            if len(calls) == 1:
+                raise http.client.IncompleteRead(b"partial", 10)
+            return "完整".encode()
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: _Response())
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    fetcher = fetch.Fetcher(delay=0)
+    assert fetcher.get("https://example.invalid/", cache_path=tmp_path / "x.html") == "完整"
+    assert len(calls) == 2

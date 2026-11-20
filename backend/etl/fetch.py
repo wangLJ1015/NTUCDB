@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -59,7 +60,13 @@ class Fetcher:
                 if exc.code == 404:
                     raise FetchError(f"404：{url}") from exc
                 last_error = exc
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            # 回應讀到一半中斷（IncompleteRead 等）也是暫時性錯誤
+            except (
+                urllib.error.URLError,
+                TimeoutError,
+                ConnectionError,
+                http.client.HTTPException,
+            ) as exc:
                 last_error = exc
             time.sleep(self.delay * (2**attempt))
         raise FetchError(f"抓取失敗：{url}（{last_error}）")

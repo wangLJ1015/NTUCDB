@@ -182,6 +182,28 @@ def _candidates(offerings: Iterable[NolOffering], meta: ArticleMeta) -> list[Nol
     return [off for rank, off in ranked if rank == best]
 
 
+def find_candidates(
+    meta: ArticleMeta,
+    semester: str,
+    *,
+    by_teacher: Callable[[str, str], list[NolOffering]],
+    by_course: Callable[[str, str], list[NolOffering]],
+) -> list[NolOffering]:
+    """某一學期中，教師與課名都對得上的班次（課名取最相符的一級）。
+
+    教師姓名沒有遮字時以教師查詢，否則以課名查詢。成績匯入（`grades.py`，藍圖 3.0.7 P4-17）
+    也用這個函式，再以分班代碼縮小範圍。
+    """
+    teachers = teacher_names(meta)
+    unmasked = [t for t in teachers if not any(ch in t for ch in _MASK_CHARS)]
+    if unmasked:
+        pool = [off for name in unmasked for off in by_teacher(semester, name)]
+    else:
+        pool = by_course(semester, meta.course_name or "")
+    unique = {off.serial_no: off for off in pool}
+    return _candidates(unique.values(), meta)
+
+
 def match_article(
     meta: ArticleMeta,
     *,
@@ -197,16 +219,8 @@ def match_article(
     if not meta.course_name or not teacher_names(meta):
         return MatchResult(CASE_NOT_FOUND, detail="標題缺少教師或課名")
 
-    teachers = teacher_names(meta)
-    unmasked = [t for t in teachers if not any(ch in t for ch in _MASK_CHARS)]
-
     def lookup(semester: str) -> list[NolOffering]:
-        if unmasked:
-            pool = [off for name in unmasked for off in by_teacher(semester, name)]
-        else:
-            pool = by_course(semester, meta.course_name)
-        unique = {off.serial_no: off for off in pool}
-        return _candidates(unique.values(), meta)
+        return find_candidates(meta, semester, by_teacher=by_teacher, by_course=by_course)
 
     if meta.semester:
         found = lookup(meta.semester)
