@@ -1,7 +1,9 @@
-"""合成資料：使用者、站內評價、留言、收藏、按讚、成績投稿與對應的管理紀錄（藍圖 P4）。
+"""合成資料：使用者、站內評價、留言、收藏、按讚與對應的管理紀錄（藍圖 P4）。
 
-真實資料只有課程主檔（台大課程網）與 PTT 文章（含 Gemini 抽取的站外評價）；其餘都由這裡
-以固定的亂數種子產生，`docs/report/data_provenance.md` 記錄這條界線。
+真實資料是課程主檔（台大課程網）、PTT 文章（含 Gemini 抽取的站外評價）與成績表單的等第比例
+（`grades.py`，藍圖 3.0.7 P4-17）；其餘都由這裡以固定的亂數種子產生，
+`docs/report/data_provenance.md` 記錄這條界線。成績不在這裡產生，但開放後的成績投稿者是這裡的
+合成使用者（`grades.py`）。
 
 分布與時間順序：
 
@@ -9,11 +11,11 @@
 * 分數：每門課有自己的傾向，各項分數在傾向附近取整數，涼度與甜度正相關。
 * 時間：使用者在網站開放（`SITE_OPEN`）之後註冊；評價不早於作者註冊，也不早於該學期開始
   （歷史學期為學期結束後）；核准不早於送出；留言、收藏、按讚不早於評價公開，也不早於該
-  使用者註冊；成績投稿不早於學期結束。所有時間都不晚於 `as_of`。
+  使用者註冊。所有時間都不晚於 `as_of`。
 * 站外評價在 ETL 執行時才公開，所以合成的互動只落在站內評價上，不會早於公開時間。
 * 狀態：評價有 Pending、Published、Rejected、Hidden、Deleted；留言有 Visible、Hidden、Deleted；
   每個 Admin 動作都寫進 MODERATION_LOG 或 COMMENT_MODERATION_LOG（BR-45），核准者不是作者
-  （BR-22）。成績的第一份直接公開，其餘待審或由 Admin 審核（BR-38，審核者不是投稿者）。
+  （BR-22）。
 
 整個階段在一個交易中以 COPY 寫入；已經有合成使用者（`syn_` 開頭）時整個略過，所以可以重跑。
 `REMARK.like_count` 在 COPY 之後依 `REMARK_LIKE` 重算（資料字典「跨表的衍生資料冗餘」）。
@@ -23,12 +25,10 @@ from __future__ import annotations
 
 import bisect
 import itertools
-import math
 import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
 
@@ -47,7 +47,6 @@ class Volumes:
     comments: int = 20000
     likes: int = 80000
     bookmarks: int = 15000
-    grade_offering_share: float = 0.7  # 歷史班次中有成績投稿的比例
 
 
 @dataclass
@@ -170,22 +169,6 @@ REJECT_REASONS = ["內容與課程無關", "含有人身攻擊", "內容過短�
 HIDE_REASONS = ["經檢舉後隱藏", "內容需要再確認"]
 
 
-def grade_distribution(rng: random.Random) -> list[Decimal | None]:
-    """十個等第的比例：加總 100（四捨五入到小數兩位後不超過 102）；少數等第留空。"""
-    center = rng.uniform(1.5, 4.0)  # 越小越甜
-    weights = [math.exp(-((i - center) ** 2) / rng.uniform(2, 6)) for i in range(10)]
-    total = sum(weights)
-    values: list[Decimal | None] = []
-    for w in weights:
-        pct = Decimal(100 * w / total).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        values.append(pct)
-    if rng.random() < 0.3:
-        # 論壇整理的資料常常只列前幾個等第
-        cut = rng.randint(4, 8)
-        values = values[:cut] + [None] * (10 - cut)
-    return values
-
-
 def _copy(cur: psycopg.Cursor, table: str, columns: list[str], rows: list[tuple]) -> None:
     if not rows:
         return
@@ -264,7 +247,6 @@ def generate(
     )
     _sync_identity(cur, "app_user", "user_id")
     result.counts["app_user"] = len(user_rows)
-    active_users = [u for u in users if u[2] == "Active"]
     interacting_users = [u for u in users if u[2] != "Deleted"]
 
     # ---- 站內評價 ------------------------------------------------------
@@ -476,56 +458,4 @@ def generate(
     result.counts["comment"] = len(comment_rows)
     result.counts["comment_moderation_log"] = len(comment_logs)
 
-    # ---- 成績投稿（只在已結束的學期、未停開的班次，BR-59）----------------
-    finished = [
-        o for o in offerings if o.status == "Active" and term_end(o.academic_year, o.term) < as_of
-    ]
-    rng.shuffle(finished)
-    chosen = finished[: int(len(finished) * volumes.grade_offering_share)]
-    admin_user = {a: u for a, u in admins}
-    first_report = _next_id(cur, "grade_report", "report_id")
-    grade_rows = []
-    for off in sorted(chosen, key=lambda o: o.offering_id):
-        n_reports = 1 + (rng.random() < 0.35) + (rng.random() < 0.1)
-        submitted_times = sorted(
-            _between(
-                rng,
-                max(term_end(off.academic_year, off.term), SITE_OPEN),
-                as_of - timedelta(days=1),
-            )
-            for _ in range(n_reports)
-        )
-        for index, submitted in enumerate(submitted_times):
-            submitter = rng.choice(
-                [u for u in active_users if u[1] <= submitted] or [active_users[0]]
-            )
-            if submitter[1] > submitted:
-                continue
-            pct = grade_distribution(rng)
-            class_size = rng.randint(15, 180) if rng.random() < 0.8 else None
-            if index == 0:
-                status, reviewer, reviewed = "Published", None, None
-            else:
-                roll = rng.random()
-                status = "Pending" if roll < 0.4 else ("Published" if roll < 0.8 else "Rejected")
-                reviewer = reviewed = None
-                if status != "Pending":
-                    reviewer = rng.choice([a for a in admin_ids if admin_user[a] != submitter[0]])
-                    reviewed = min(submitted + timedelta(hours=rng.uniform(2, 96)), as_of)
-            grade_rows.append(
-                (first_report + len(grade_rows), class_size, *pct, off.offering_id, submitter[0],
-                 reviewer, status, submitted, reviewed)
-            )  # fmt: skip
-    _copy(
-        cur,
-        "grade_report",
-        [
-            "report_id", "class_size", "pct_a_plus", "pct_a", "pct_a_minus", "pct_b_plus",
-            "pct_b", "pct_b_minus", "pct_c_plus", "pct_c", "pct_c_minus", "pct_f",
-            "offering_id", "submitter_id", "reviewer_id", "status", "submitted_at", "reviewed_at",
-        ],
-        grade_rows,
-    )  # fmt: skip
-    _sync_identity(cur, "grade_report", "report_id")
-    result.counts["grade_report"] = len(grade_rows)
     return result

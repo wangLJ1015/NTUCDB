@@ -370,6 +370,109 @@ def test_synthetic_data_is_consistent_and_runs_once(conn: psycopg.Connection) ->
     assert again.skipped
 
 
+PCT_HEADER = ["A+比例", "A比例", "A-比例", "B+比例", "B比例", "B-比例", "C+比例", "C比例",
+              "C-比例", "F比例"]  # fmt: skip
+
+
+def test_grade_forms_are_imported_once(conn: psycopg.Connection, tmp_path: Path) -> None:
+    """3.0.7 P4-17：表單統計依班次匯入；開放前為 system、開放後為合成使用者；重跑不重複。"""
+    import csv
+
+    from etl import grades
+
+    def write(name: str, header: list[str], rows: list[list[str]]) -> None:
+        with (tmp_path / name).open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(header)
+            writer.writerows(rows)
+
+    pcts = ["20%", "30%", "50%", "", "", "", "", "", "", ""]
+    other = ["10%", "40%", "50%", "", "", "", "", "", "", ""]
+    write(
+        "a.csv",
+        ["時間戳記", "課程名稱", "授課教師", "班次", "學期", *PCT_HEADER, "備註"],
+        [
+            ["2024/3/1 下午 1:00:00", "演算法", "王五", "", "1121", *pcts, ""],  # system
+            ["2025/12/1 上午 9:00:00", "演算法", "王五", "", "1121", *other, ""],  # 合成使用者
+            ["2025/12/2 上午 9:00:00", "演算法", "王五", "", "1121", *pcts, ""],  # 重複
+            ["2024/3/1 下午 1:00:00", "作業系統", "停開老師", "", "1121", *pcts, ""],  # 已停開
+            ["2024/3/1 下午 1:00:00", "不存在的課", "查無此人", "", "1121", *pcts, ""],
+            ["2026/11/1 下午 1:00:00", "資料結構", "王五", "", "1151", *pcts, ""],  # 未結束
+        ],
+    )
+    write(
+        "b.csv",
+        ["課程名稱", "老師(班次)", "學期", *[h[:-2] for h in PCT_HEADER], ""],
+        [["資料結構", "王五", "112-1", *pcts, ""]],  # 沒有時間：system、開放前的固定時間
+    )
+    as_of = conn.execute("SELECT now()").fetchone()[0]
+    fake = FakeNol()
+    offerings_before = count(conn, "course_offering")
+
+    def run_once() -> grades.GradeResult:
+        result = grades.import_grades(
+            conn,
+            grades.read_forms(tmp_path),
+            by_teacher=fake.teacher_offerings,
+            by_course=fake.course_offerings,
+            departments=DEPTS,
+            as_of=as_of,
+        )
+        conn.commit()
+        return result
+
+    first = run_once()
+    assert first.inserted == 3
+    assert first.skipped == {
+        grades.SKIP_DUPLICATE: 1,
+        grades.SKIP_CANCELLED: 1,
+        grades.SKIP_NOT_FOUND: 1,
+        grades.SKIP_SEMESTER: 1,
+    }
+    assert first.new_offerings == 1  # 回填 112-1 的演算法（50002）
+    assert count(conn, "course_offering") == offerings_before + 1
+    rows = conn.execute(
+        """
+        SELECT o.serial_no, u.username, g.status, g.submitted_at, g.class_size, g.pct_a,
+               g.reviewer_id IS NULL
+        FROM grade_report AS g
+        JOIN course_offering AS o ON o.offering_id = g.offering_id
+        JOIN app_user AS u ON u.user_id = g.submitter_id
+        ORDER BY o.serial_no, g.submitted_at
+        """
+    ).fetchall()
+    conn.rollback()
+    assert [(r[0], r[1]) for r in rows[:2]] == [("50001", "system"), ("50002", "system")]
+    assert rows[0][3] == grades.UNDATED_AT and rows[0][2] == "Published" and rows[0][6]
+    assert rows[1][2] == "Published" and rows[1][6]  # 第一份直接公開（G1a）
+    later = rows[2]
+    assert later[0] == "50002" and later[1].startswith("syn_")
+    assert not (later[2] == "Published" and later[6])  # 已有 Published：待審或由 Admin 審核
+    assert {r[4] for r in rows} == {None} and rows[0][5] == 30
+
+    again = run_once()
+    assert again.inserted == 0 and again.new_offerings == 0
+    assert again.skipped[grades.SKIP_EXISTING] == 3
+    collected = report.collect(conn)
+    assert collected["checks"] == {name: 0 for name in report.CHECKS}
+
+
+def test_full_semesters_are_not_counted_as_unreferenced_history(conn: psycopg.Connection) -> None:
+    """3.0.7 P4-19：完整匯入的 114-2 班次不必被引用；其他學期的班次仍要被引用（D-06）。"""
+    name = "沒有被任何評價或成績引用的歷史班次"
+    plan = courses.plan_offerings(
+        [
+            nol("70001", semester="114-2", code="MATH2000", name="線性代數", ident="201 20000"),
+            nol("70002", semester="113-1", code="MATH3000", name="實變", ident="201 30000"),
+        ],
+        DEPTS,
+    )
+    courses.load_plan(conn, plan)
+    assert report.collect(conn)["checks"][name] == 1  # 只有 113-1 那個；collect 結束時回滾
+    assert report.collect(conn)["checks"][name] == 0
+    assert courses.FULL_SEMESTERS == ("115-1", "114-2")
+
+
 def test_all_constraints_hold_after_loading(conn: psycopg.Connection) -> None:
     """G-01（互斥且完全特化）是提交時檢查的 constraint trigger：再提交一次確認全部成立。"""
     conn.execute("SET CONSTRAINTS ALL IMMEDIATE")

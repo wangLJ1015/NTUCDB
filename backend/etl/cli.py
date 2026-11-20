@@ -2,9 +2,11 @@
 
     uv run --project backend python scripts/etl.py all                    # 開發 branch
     uv run --project backend python scripts/etl.py all --env-file .env.prod  # production
-    uv run --project backend python scripts/etl.py courses --semester 115-1
+    uv run --project backend python scripts/etl.py courses               # 115-1 與 114-2
+    uv run --project backend python scripts/etl.py courses --semester 114-2
     uv run --project backend python scripts/etl.py articles --since 2020-08-01
     uv run --project backend python scripts/etl.py synthetic
+    uv run --project backend python scripts/etl.py grades
     uv run --project backend python scripts/etl.py profile --semester 115-1
     uv run --project backend python scripts/etl.py report
     uv run --project backend python scripts/etl.py annotation-sheet
@@ -34,6 +36,7 @@ DATA_DIR = REPO_ROOT / "data"
 CACHE_DIR = DATA_DIR / "cache"
 OUTPUT_DIR = DATA_DIR / "etl"
 ANNOTATION_DIR = REPO_ROOT / "docs" / "report" / "annotation"
+GRADES_DIR = DATA_DIR / "grades"
 
 TARGETS = {"dev": "database_url_direct", "test": "test_database_url_direct"}
 DEFAULT_SEMESTER = "115-1"
@@ -107,35 +110,38 @@ def cmd_profile(args: argparse.Namespace) -> None:
 
 
 def cmd_courses(args: argparse.Namespace) -> None:
-    from etl.courses import load_plan, plan_offerings
+    """完整匯入的學期（D-06：目前學期與前一個學期，藍圖 3.0.7 P4-19），每個學期一個交易。"""
+    from etl.courses import FULL_SEMESTERS, load_plan, plan_offerings
 
     nol = _nol()
-    offerings = nol.semester_offerings(args.semester)
-    plan = plan_offerings(offerings, nol.departments(), programs=nol.programs())
-    with _connect(args) as conn:
-        result = load_plan(conn, plan)
-        conn.commit()
-    summary = {
-        "semester": args.semester,
-        "source_offerings": plan.source_offerings,
-        "planned_offerings": len(plan.offerings),
-        "excluded": dict(plan.excluded),
-        "planned_courses": len(plan.courses),
-        "planned_instructors": len(plan.instructors),
-        "planned_departments": len(plan.departments),
-        "new_departments": result.new_departments,
-        "new_courses": result.new_courses,
-        "new_course_terms": result.new_terms,
-        "new_offerings": result.new_offerings,
-        "new_instructors": result.new_instructors,
-        "skipped_conflicts": result.skipped_conflicts,
-        # 同課同學期課名不同：課程網內部（plan）與資料庫已有的（result），都保留先寫入的課名
-        "term_name_conflicts": [
-            vars(c) for c in plan.term_name_conflicts + result.term_name_conflicts
-        ],
-    }
-    _write_json(f"courses_{_label(args)}_{args.semester}.json", summary)
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    semesters = getattr(args, "semesters", None) or list(FULL_SEMESTERS)
+    for semester in semesters:
+        offerings = nol.semester_offerings(semester)
+        plan = plan_offerings(offerings, nol.departments(), programs=nol.programs())
+        with _connect(args) as conn:
+            result = load_plan(conn, plan)
+            conn.commit()
+        summary = {
+            "semester": semester,
+            "source_offerings": plan.source_offerings,
+            "planned_offerings": len(plan.offerings),
+            "excluded": dict(plan.excluded),
+            "planned_courses": len(plan.courses),
+            "planned_instructors": len(plan.instructors),
+            "planned_departments": len(plan.departments),
+            "new_departments": result.new_departments,
+            "new_courses": result.new_courses,
+            "new_course_terms": result.new_terms,
+            "new_offerings": result.new_offerings,
+            "new_instructors": result.new_instructors,
+            "skipped_conflicts": result.skipped_conflicts,
+            # 同課同學期課名不同：課程網內部（plan）與資料庫已有的（result），都保留先寫入的課名
+            "term_name_conflicts": [
+                vars(c) for c in plan.term_name_conflicts + result.term_name_conflicts
+            ],
+        }
+        _write_json(f"courses_{_label(args)}_{semester}.json", summary)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
 def cmd_articles(args: argparse.Namespace) -> None:
@@ -213,6 +219,35 @@ def cmd_synthetic(args: argparse.Namespace) -> None:
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
+def cmd_grades(args: argparse.Namespace) -> None:
+    """成績表單統計 → GRADE_REPORT（藍圖 3.0.7 P4-17）；要在 synthetic 之後執行。"""
+    from etl.grades import import_grades, read_forms, summary, write_outcomes
+
+    directory = Path(args.grades_dir) if args.grades_dir else GRADES_DIR
+    rows = read_forms(directory)
+    if not rows:
+        raise SystemExit(f"{directory} 沒有成績表單的 CSV")
+    nol = _nol()
+    as_of = datetime.fromisoformat(args.as_of).replace(tzinfo=UTC) if args.as_of else None
+    with _connect(args) as conn:
+        if as_of is None:
+            as_of = conn.execute("SELECT now()").fetchone()[0]
+        result = import_grades(
+            conn,
+            rows,
+            by_teacher=nol.teacher_offerings,
+            by_course=nol.course_offerings,
+            departments=nol.departments(),
+            programs=nol.programs(),
+            as_of=as_of,
+        )
+        conn.commit()
+    data = {"as_of": as_of.isoformat(), **summary(result)}
+    write_outcomes(OUTPUT_DIR / f"grade_outcomes_{_label(args)}.csv", result)
+    _write_json(f"grades_{_label(args)}.json", data)
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
 def cmd_report(args: argparse.Namespace) -> None:
     from etl.report import collect
 
@@ -245,6 +280,7 @@ def cmd_all(args: argparse.Namespace) -> None:
     cmd_courses(args)
     cmd_articles(args)
     cmd_synthetic(args)
+    cmd_grades(args)
     cmd_report(args)
 
 
@@ -264,8 +300,13 @@ def main(argv: list[str] | None = None) -> int:
         p.set_defaults(func=func)
         return p
 
-    for name, func in (("profile", cmd_profile), ("courses", cmd_courses)):
-        add(name, func).add_argument("--semester", default=DEFAULT_SEMESTER)
+    add("profile", cmd_profile).add_argument("--semester", default=DEFAULT_SEMESTER)
+    add("courses", cmd_courses).add_argument(
+        "--semester",
+        dest="semesters",
+        action="append",
+        help="只匯入這個學期（可重複；預設為完整匯入的 115-1 與 114-2，3.0.7 P4-19）",
+    )
     for name, func in (("articles", cmd_articles), ("all", cmd_all)):
         p = add(name, func)
         p.add_argument("--semester", default=DEFAULT_SEMESTER, help="回填時查詢的最新學期")
@@ -273,7 +314,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--limit", type=int, help="最多處理幾篇（試跑用）")
         p.add_argument("--gemini-model", default=DEFAULT_GEMINI_MODEL)
         p.add_argument("--as-of", help="合成資料的截止時間（預設為資料庫的 now()）")
+        if name == "all":
+            p.add_argument("--grades-dir", help="成績表單 CSV 的目錄（預設為 data/grades）")
     add("synthetic", cmd_synthetic).add_argument("--as-of")
+    p = add("grades", cmd_grades)
+    p.add_argument("--as-of", help="截止時間（預設為資料庫的 now()）")
+    p.add_argument("--grades-dir", help="成績表單 CSV 的目錄（預設為 data/grades）")
     add("report", cmd_report)
     add("annotation-sheet", cmd_annotation_sheet)
     add("annotation-score", cmd_annotation_score).add_argument("files", nargs="+")

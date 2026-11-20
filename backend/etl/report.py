@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import psycopg
 
+from etl.courses import FULL_SEMESTERS
+from etl.synthetic import SITE_OPEN
+
 TABLES = (
     "app_user",
     "admin",
@@ -87,8 +90,8 @@ CHECKS = {
           )
     """,
     # R-07：審核者對應的使用者就是投稿者，表示 Admin 自己投稿（直接公開）；核准與退回的審核者
-    # 一定不是投稿者（R-13）。合成資料沒有 Admin 投稿，所以這項應為 0，不以 reviewed_at 判斷。
-    "審核者是投稿者本人的成績（R-07：Admin 投稿；合成資料沒有）": """
+    # 一定不是投稿者（R-13）。匯入的成績沒有 Admin 投稿，所以這項應為 0，不以 reviewed_at 判斷。
+    "審核者是投稿者本人的成績（R-07：Admin 投稿；匯入的成績沒有）": """
         SELECT count(*) FROM grade_report AS g
         JOIN admin AS a ON a.admin_id = g.reviewer_id
         WHERE a.user_id = g.submitter_id
@@ -99,15 +102,42 @@ CHECKS = {
         WHERE g.submitted_at < make_date(o.academic_year + 1911 + (o.term > 1)::int,
                                          CASE o.term WHEN 1 THEN 12 WHEN 2 THEN 5 ELSE 8 END, 1)
     """,
+    # P4-16（P4-r2 建議 3）：送出時班次沒有 Published 就直接公開（BR-38、G1a），所以有成績的
+    # 班次至少有一份 Published（匯入的資料沒有下架，G4）。
+    "有成績投稿卻沒有任何 Published 的班次": """
+        SELECT count(DISTINCT g.offering_id) FROM grade_report AS g
+        WHERE NOT EXISTS (
+            SELECT 1 FROM grade_report AS p
+            WHERE p.offering_id = g.offering_id AND p.status = 'Published'
+        )
+    """,
+    # 3.0.7 P4-17：審核時間在網站開放之後且不早於送出時間；Pending 沒有審核者與審核時間。
+    "成績的審核早於送出或網站開放，或審核者與審核時間不一致": """
+        SELECT count(*) FROM grade_report
+        WHERE reviewed_at < submitted_at
+           OR (reviewer_id IS NULL) <> (reviewed_at IS NULL)
+           OR (status = 'Pending' AND reviewer_id IS NOT NULL)
+           OR (reviewer_id IS NOT NULL AND reviewed_at < %(site_open)s)
+    """,
+    # 開放後的投稿者是當時已註冊的合成使用者；system 是種子資料，註冊時間是 migration 的執行
+    # 時間，它的投稿時間是表單時間（網站開放前匯入，BR-47），所以不列入。
+    "成績投稿早於投稿者註冊（system 除外）": """
+        SELECT count(*) FROM grade_report AS g
+        JOIN app_user AS u ON u.user_id = g.submitter_id
+        WHERE u.username <> 'system' AND g.submitted_at < u.created_at
+    """,
     "沒有任何教師的班次": """
         SELECT count(*) FROM course_offering AS o
         WHERE NOT EXISTS (
             SELECT 1 FROM offering_instructor AS t WHERE t.offering_id = o.offering_id
         )
     """,
+    # 完整匯入的學期（D-06、3.0.7 P4-19）以外的班次都是回填的歷史班次。
     "沒有被任何評價或成績引用的歷史班次": """
         SELECT count(*) FROM course_offering AS o
-        WHERE (o.academic_year, o.term) <> (%(year)s, %(term)s)
+        WHERE (o.academic_year, o.term) NOT IN (
+              SELECT * FROM unnest(%(years)s::smallint[], %(terms)s::smallint[])
+          )
           AND NOT EXISTS (SELECT 1 FROM remark AS r WHERE r.offering_id = o.offering_id)
           AND NOT EXISTS (SELECT 1 FROM grade_report AS g WHERE g.offering_id = o.offering_id)
     """,
@@ -125,13 +155,18 @@ CHECKS = {
 }
 
 
-def collect(conn: psycopg.Connection, *, current: tuple[int, int] = (115, 1)) -> dict:
+def collect(conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_SEMESTERS) -> dict:
     counts = {t: conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
     sizes = {
         t: conn.execute("SELECT pg_total_relation_size(%(t)s::regclass)", {"t": t}).fetchone()[0]
         for t in TABLES
     }
-    params = {"year": current[0], "term": current[1]}
+    full = [tuple(int(x) for x in s.split("-")) for s in full_semesters]
+    params = {
+        "years": [y for y, _ in full],
+        "terms": [t for _, t in full],
+        "site_open": SITE_OPEN,
+    }
     checks = {name: conn.execute(sql, params).fetchone()[0] for name, sql in CHECKS.items()}
     semesters = conn.execute(
         "SELECT academic_year, term, count(*) FROM course_offering "
@@ -173,6 +208,24 @@ def collect(conn: psycopg.Connection, *, current: tuple[int, int] = (115, 1)) ->
                 "SELECT status, count(*) FROM grade_report GROUP BY status ORDER BY status"
             )
         ),
+        # 投稿者：system（網站開放前匯入，BR-47）或合成使用者（開放後，3.0.7 P4-17）
+        "grade_status_by_submitter": {
+            f"{kind}：{status}": n
+            for kind, status, n in conn.execute(
+                "SELECT CASE WHEN u.username = 'system' THEN 'system' "
+                "WHEN u.username LIKE 'syn\\_%%' THEN '合成使用者' ELSE '其他' END, "
+                "g.status, count(*) FROM grade_report AS g "
+                "JOIN app_user AS u ON u.user_id = g.submitter_id "
+                "GROUP BY 1, 2 ORDER BY 1, 2"
+            )
+        },
+        # 直接公開（G1a，沒有審核者）與由 Admin 核准（G2）分開（P4-r2 建議 2）
+        "grade_published_directly": conn.execute(
+            "SELECT count(*) FROM grade_report WHERE status = 'Published' AND reviewer_id IS NULL"
+        ).fetchone()[0],
+        "grade_offerings": conn.execute(
+            "SELECT count(DISTINCT offering_id) FROM grade_report"
+        ).fetchone()[0],
     }
     database_size = conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
     conn.rollback()
