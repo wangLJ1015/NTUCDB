@@ -95,7 +95,7 @@
 | D-03 索引由 agent、改寫由組員 | QC 1.1 |
 | D-04 檢查者只讀 | 不在 `docs/spec/` 範圍（`docs/roles/checker.md`） |
 | D-05 Docker Compose 還原 | 不在 `docs/spec/` 範圍（藍圖 P12） |
-| D-06 最新一學期全部、歷史只補被引用的 | BR-51、BR-56；藍圖 P4 |
+| D-06 最新兩個學期全部（11/20 改，3.0.7 P4-19）、歷史只補被引用的 | BR-51、BR-56；藍圖 P4 |
 | D-07 `REMARK_LIKE` 大量資料只在 perf branch | QC 1.1；QC U04 效能目標 |
 | D-08 SSE | API 8；PG 5 |
 | D-09 報告與影片在專案外 | 不在 `docs/spec/` 範圍 |
