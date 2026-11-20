@@ -78,6 +78,16 @@ def test_semester_must_exist_and_have_ended() -> None:
     assert early.skip == grades.SKIP_EARLY
 
 
+def test_undated_rows_are_compared_with_term_end() -> None:
+    """P4-r3 建議 1：沒有表單時間的列以 UNDATED_AT 和學期結束比較。"""
+    for semester, expected in (("1133", None), ("1141", grades.SKIP_EARLY)):
+        row = row_111(semester=semester)
+        row.form_time = None  # 106–110 那份沒有時間欄
+        grades.check_semester(row, AS_OF)
+        assert row.submitted_at == grades.UNDATED_AT
+        assert row.skip == expected
+
+
 @pytest.mark.parametrize(
     ("text", "teachers", "class_code"),
     [

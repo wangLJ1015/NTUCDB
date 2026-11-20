@@ -96,11 +96,16 @@ CHECKS = {
         JOIN admin AS a ON a.admin_id = g.reviewer_id
         WHERE a.user_id = g.submitter_id
     """,
-    "成績投稿早於學期結束（以學期開始後四個月估計）": """
+    # 學期結束時間與 synthetic.term_end 相同（台北時間 0 點；三種學期都在西元「學年度 + 1912」
+    # 年結束），和 grades.check_semester 不匯入的條件一致（P4-r3 建議 1）。
+    "成績投稿早於學期結束": """
         SELECT count(*) FROM grade_report AS g
         JOIN course_offering AS o ON o.offering_id = g.offering_id
-        WHERE g.submitted_at < make_date(o.academic_year + 1911 + (o.term > 1)::int,
-                                         CASE o.term WHEN 1 THEN 12 WHEN 2 THEN 5 ELSE 8 END, 1)
+        WHERE g.submitted_at < make_timestamptz(
+            o.academic_year + 1912,
+            CASE o.term WHEN 1 THEN 1 WHEN 2 THEN 6 ELSE 8 END,
+            CASE o.term WHEN 1 THEN 15 WHEN 2 THEN 20 ELSE 25 END,
+            0, 0, 0, 'Asia/Taipei')
     """,
     # P4-16（P4-r2 建議 3）：送出時班次沒有 Published 就直接公開（BR-38、G1a），所以有成績的
     # 班次至少有一份 Published（匯入的資料沒有下架，G4）。

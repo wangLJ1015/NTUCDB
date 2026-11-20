@@ -8,7 +8,7 @@
 
 1. 解析。單純的格式差異（`11.43%%`、全形的 `％`、沒有 `%`）照常解析；格式無法解析的
    （例如「和A總計8.23%」、學期寫成 `112`）、比例全空或加總超過 102、學期不存在或尚未結束、
-   表單時間早於學期結束的，不匯入、只記筆數。
+   送出時間早於學期結束的（沒有表單時間的以 `UNDATED_AT` 比較），不匯入、只記筆數。
 2. 對應班次：沿用 `matching.py` 對應文章的規則（課名、教師、學期），表單有填班次時再以分班
    代碼縮小範圍，最後要恰好一個班次才匯入（`grade_report` 必須參照班次）。需要時依 D-06 從
    課程網回填該歷史班次（含課程、課程學期與教師），匯入規則與文章的回填相同（P4-5～P4-11）。
@@ -61,7 +61,7 @@ PCT_COLUMNS = (
 SKIP_FORMAT = "格式無法解析"
 SKIP_PERCENT = "比例全空或加總超過 102"
 SKIP_SEMESTER = "學期不存在或尚未結束"
-SKIP_EARLY = "表單時間早於學期結束"
+SKIP_EARLY = "送出時間早於學期結束"
 SKIP_NOT_FOUND = "對不上唯一班次：課程網查不到這位教師開的這門課"
 SKIP_AMBIGUOUS = "對不上唯一班次：該學期有多個班次"
 SKIP_CLASS = "對不上唯一班次：分班代碼對不上"
@@ -265,14 +265,18 @@ def read_forms(directory: Path) -> list[FormRow]:
 
 
 def check_semester(row: FormRow, as_of: datetime) -> None:
-    """學期不存在（學期碼不是 1～3）或尚未結束；表單時間早於學期結束。"""
+    """學期不存在（學期碼不是 1～3）或尚未結束；送出時間早於學期結束。
+
+    送出時間是表單時間，沒有表單時間的列用 `UNDATED_AT`（P4-r3 建議 1），所以沒有時間的列
+    若是 `UNDATED_AT` 之後才結束的學期，也不匯入。
+    """
     if row.skip or row.semester is None:
         return
     year, term = (int(x) for x in row.semester.split("-"))
     if term not in (1, 2, 3) or term_end(year, term) >= as_of:
         row.skip = SKIP_SEMESTER
         return
-    if row.form_time is not None and row.form_time < term_end(year, term):
+    if row.submitted_at < term_end(year, term):
         row.skip = SKIP_EARLY
 
 
