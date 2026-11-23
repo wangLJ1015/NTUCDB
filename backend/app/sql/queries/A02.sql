@@ -26,5 +26,8 @@
 -- tests: backend/tests/queries/test_a02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+SELECT u.user_id, u.username, u.email, u.account_status, u.created_at, a.admin_id
+FROM USER AS u
+LEFT JOIN ADMIN AS a ON u.user_id = a.user_id
+WHERE u.user_id = :user_id
 -- END SQL
