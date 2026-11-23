@@ -28,7 +28,8 @@
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
 SELECT u.user_id, u.username, u.email, u.password_hash, u.account_status, a.admin_id
-FROM USER AS u
-LEFT JOIN ADMIN AS a ON u.user_id = a.user_id
-WHERE u.username = :login OR LOWER(u.email) = LOWER(:login)
+FROM app_user AS u
+LEFT JOIN admin AS a ON u.user_id = a.user_id
+WHERE u.username = %(login)s OR LOWER(u.email) = LOWER(%(login)s)
+LIMIT 1;
 -- END SQL
