@@ -38,7 +38,7 @@
 | 實作者 | wangLJ1015 | Claude Code，由協調者啟動 | 實作某一階段的程式與文件 | [`docs/roles/implementer.md`](docs/roles/implementer.md) |
 | 檢查者 | wangLJ1015 | Claude Code subagent，由協調者啟動 | 唯讀檢查某一階段的成果 | [`docs/roles/checker.md`](docs/roles/checker.md) |
 | 交叉審查者 | SuperYoruko | Codex，需 wangLJ1015 啟用 | 唯讀審查 P2、P4、P5 | [`docs/roles/cross-reviewer.md`](docs/roles/cross-reviewer.md) |
-| 學習助手 | 所有組員 | 任何 AI 工具 | 協助組員自己的查詢、標註、環境設定 | [`docs/roles/study-assistant.md`](docs/roles/study-assistant.md) |
+| 學習助手 | 所有組員 | 任何 AI 工具 | 協助或產出組員負責的查詢、說明標註準則、環境設定 | [`docs/roles/study-assistant.md`](docs/roles/study-assistant.md) |
 
 ## 硬性規則
 
@@ -46,7 +46,7 @@
 
 | 編號 | 規則 |
 |---|---|
-| H-01 | agent 不得撰寫、修改或補完 `backend/app/sql/queries/` 中 `-- BEGIN SQL` 與 `-- END SQL` 之間的內容，也不得在對話中給出可直接用於這些查詢的 SQL。 |
+| H-01 | `backend/app/sql/queries/` 中開始標記與結束標記之間的內容（`-- BEGIN SQL`／`-- END SQL`、`// BEGIN MONGO`／`// END MONGO`），只能在負責組員的 `sql/` 分支修改。組員可以請 AI 以學習助手的角色解釋、協助或直接產出查詢，但提交前要自己跑過測試、看懂內容，並能在展示時說明寫法。協調者、實作者、檢查者、交叉審查者執行各自的職責時，不得撰寫或修改這些內容。 |
 | H-02 | 不得用 ORM 或 query builder 產生查詢；所有 SQL 都要寫在看得到的 `.sql` 檔或程式字串中。 |
 | H-03 | `backend/app/` 中不得出現查詢檔以外的 `SELECT` 或 MongoDB 讀取。例外只有寫入交易內的鎖定與狀態檢查，以及健康檢查的連線測試，都要列在關卡腳本的允許清單上。ETL 與測試可以讀取資料庫，但不得重做 `docs/spec/query_catalog.md` 中任何查詢的功能。 |
 | H-04 | 未經 wangLJ1015 同意，不得修改 `AGENTS.md`、`CONTRIBUTING.md`、`docs/roles/`、`docs/spec/`、`docs/plan/roadmap.md`、`docs/plan/tasks.md`、`scripts/gate.py`。不得關閉或改動其他組員負責的 Issue；`human-gate` Issue 只能由指定的組員關閉。 |

@@ -22,4 +22,4 @@
 ## 限制
 
 - 不修改程式碼、規格或其他文件。
-- 不撰寫或建議 `backend/app/sql/queries/` 中的查詢內容（H-01）。
+- 審查時不撰寫或修改 `backend/app/sql/queries/` 中的查詢內容（H-01）。

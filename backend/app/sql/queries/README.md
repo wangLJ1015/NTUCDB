@@ -10,12 +10,12 @@
 - 組員只在開始標記與結束標記之間撰寫。標記各自獨占一行，不要更動。
 - 標記以外全部是註解，叫做檔頭：參數（`params`）、回傳欄位（`returns`）、排序、要求、測試要點等，逐字抄自 `docs/spec/query_catalog.md`。`backend/app/queries/` 的載入器會讀 `id`、`params`、`returns`（MongoDB 另讀 `collection`），所以檔頭不要手改；查詢目錄修改後由 `backend/tests/queries/support/catalog.py` 的 `--sync-headers` 重寫檔頭，本體不會被更動。
 - 查詢檔空白時，API 回 `501 query_not_implemented` 與查詢代號，對應的測試標記為待完成（xfail）。
-- AI agent 不得撰寫、修改或補完標記之間的內容（`AGENTS.md` H-01）。`scripts/gate.py` 會檢查：未填的查詢檔必須維持空白，已填的查詢檔內容不得與 `main` 不同；只有 `sql/` 開頭的分支（`sql/<GitHub 帳號>/<任務代號>`）可以修改。
+- 標記之間的內容只能在負責組員的 `sql/` 分支修改；組員可以請 AI 產出，協調者、實作者等階段工作的 agent 則不得修改（`AGENTS.md` H-01）。`scripts/gate.py` 會檢查：未填的查詢檔必須維持空白，已填的查詢檔內容不得與 `main` 不同；只有 `sql/` 開頭的分支（`sql/<GitHub 帳號>/<任務代號>`）可以修改。
 - 除了本檔、`__init__.py` 與 `.gitkeep`，這個目錄的每個檔案都必須有標記。
 
 **本檔後半是寫查詢用的參考資料**：第 1 節是 relational schema，第 2 節把規格裡的名詞對應到表與欄位，第 3 節是共通的陷阱，第 4 節把每個查詢改寫成作業題目的形式，並附上用到的表與提示，第 5 節是怎麼試寫、測試與交出前的檢查。
 
-> 本檔只是改寫與提示，**要求以查詢檔的檔頭與 [`docs/spec/query_catalog.md`](../../../../docs/spec/query_catalog.md) 為準**，兩者不一致時以檔頭為準，並在批次的 Issue 提出。本檔不含任何 SQL（H-01）；提示只說明要用哪些表、哪些觀念，寫法請自己決定。
+> 本檔只是改寫與提示，**要求以查詢檔的檔頭與 [`docs/spec/query_catalog.md`](../../../../docs/spec/query_catalog.md) 為準**，兩者不一致時以檔頭為準，並在批次的 Issue 提出。本檔不含任何 SQL；提示只說明要用哪些表、哪些觀念，寫法由負責的組員決定（可以請 AI 協助，H-01）。
 
 ## 1 Relational schema
 
