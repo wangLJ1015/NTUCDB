@@ -243,7 +243,7 @@ uv run --project backend python -m pytest backend/tests/queries/test_n01.py
 
 ## 8 交出查詢
 
-1. 從最新的 `main` 開分支，名稱固定為 `sql/<GitHub 帳號>/<代號>`：
+1. 一個批次的 Issue 開一個分支，從最新的 `main` 開出來，名稱固定為 `sql/<GitHub 帳號>/<任務代號>`（任務代號見 Issue 標題，例如 `[J15]`）：
 
    ```bash
    git switch main
@@ -254,11 +254,11 @@ uv run --project backend python -m pytest backend/tests/queries/test_n01.py
    ```
 
    ```bash
-   git switch -c sql/MC-Chiang-777/U08
+   git switch -c sql/MC-Chiang-777/J15
    ```
 
 2. 寫查詢、跑測試，直到該查詢的測試全部通過。
-3. 只 commit 那一個查詢檔（N02 是兩個檔）。一個查詢一個 PR。
+3. 一個查詢一個 commit，每個 commit 只含那一個查詢檔（N02 是兩個檔）。同一批的下一個查詢繼續在這個分支上寫。
 
    ```bash
    git add backend/app/sql/queries/U08.sql
@@ -269,12 +269,12 @@ uv run --project backend python -m pytest backend/tests/queries/test_n01.py
    ```
 
    ```bash
-   git push -u origin sql/MC-Chiang-777/U08
+   git push -u origin sql/MC-Chiang-777/J15
    ```
 
-4. 在 GitHub 開 PR 到 `main`。說明要寫：替誰工作（自己）、角色（查詢撰寫）、查詢代號、是否用了 AI 工具與用途，以及 `Refs #<該批次的 Issue 編號>`；批次最後一個查詢改寫 `Closes #<編號>`。
+4. 在 GitHub 開 PR 到 `main`，一個 Issue 一個 PR。可以在第一個查詢推上去後先開 draft PR，讓 CI 跑；這批查詢都通過測試後再按 **Ready for review**。說明要寫：替誰工作（自己）、角色（查詢撰寫）、任務代號與這批的查詢代號、是否用了 AI 工具與用途，以及 `Closes #<該批次的 Issue 編號>`。
 5. Reviewer 依 `CONTRIBUTING.md` 的表（wangLJ1015 → SuperYoruko → MC-Chiang-777 → wangLJ1015）。Review 看三件事：是否符合檔頭的每條要求、看不看得懂、有沒有明顯的效能問題。
-6. 合併後到批次的 Issue 勾選該查詢。
+6. 合併後到批次的 Issue 勾選這批查詢。整批要一起合併，某個查詢卡住時要早點提出，P9 開始前全部都要合併。
 
 CI 會在 PR 上重跑測試與關卡。關卡只允許 `sql/` 開頭的分支修改查詢檔標記之間的內容，所以分支名稱不能取錯；也不要改檔頭、測試或其他人的查詢檔（`AGENTS.md` H-08、H-11）。
 
