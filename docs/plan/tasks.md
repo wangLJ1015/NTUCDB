@@ -67,7 +67,7 @@
 
 - **開工：** 負責人把 Issue 標上 `in-progress`；被依賴卡住時改標 `blocked`，並在留言寫明卡在哪裡。
 - **agent 任務**（label `agent`）：指派給 wangLJ1015。協調者在啟動實作者時標 `in-progress`，檢查 PASS、人工關卡完成並合併後關閉，檢查報告的路徑留言在 Issue。
-- **查詢任務**（label `sql`）：Issue 內有查詢清單。一個查詢一個 PR，PR 說明寫 `Refs #<issue 編號>`；合併後在 Issue 勾選該查詢。最後一個查詢的 PR 改寫 `Closes #<issue 編號>`。
+- **查詢任務**（label `sql`）：Issue 內有查詢清單。一個 Issue 一個分支（`sql/<GitHub 帳號>/<任務代號>`）與一個 PR，一個查詢一個 commit；PR 說明寫 `Closes #<issue 編號>`，合併後在 Issue 勾選這批查詢（11/23 改，原為一個查詢一個 PR）。
 - **其他任務：** 完成的 PR 寫 `Closes #<issue 編號>`；沒有 PR 的任務（例如簽核、確認）由負責人在 Issue 留言後關閉。
 - **人工關卡**（label `human-gate`）：一定要由指定的組員留言確認，agent 不得代為關閉。
 - **CI：** 每個 PR 都會跑機密掃描、文件連結檢查，以及「PR 說明是否寫了 `Closes #` 或 `Refs #`」；與任務無關的維護 PR 標 `no-issue`。
@@ -102,8 +102,8 @@
 - **完成條件**：關卡與檢查通過；M 讀過 `sql_guide.md` 並確認看得懂。
 
 ### J07～J09、J13～J15、J21～J23 撰寫查詢（W、Y、M）
-- 依 `CONTRIBUTING.md` 的「寫查詢的流程」：開 `sql/<GitHub 帳號>/<代號>` 分支、在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫、跑該查詢的測試、開 PR。
-- 一個查詢一個 PR，由下一位組員 review（W → Y → M → W）。
+- 依 `CONTRIBUTING.md` 的「寫查詢的流程」：開 `sql/<GitHub 帳號>/<任務代號>` 分支、在 `-- BEGIN SQL` 與 `-- END SQL` 之間撰寫、跑該查詢的測試、開 PR。
+- 一個批次一個 PR，一個查詢一個 commit，由下一位組員 review（W → Y → M → W）。
 - 查詢由本人撰寫，AI 只能擔任學習助手（H-01）。
 - **完成條件**：該批次所有查詢的測試通過並合併，Issue 中的查詢清單全部勾選。
 

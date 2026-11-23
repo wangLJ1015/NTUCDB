@@ -10,7 +10,7 @@
 - 組員只在開始標記與結束標記之間撰寫。標記各自獨占一行，不要更動。
 - 標記以外全部是註解，叫做檔頭：參數（`params`）、回傳欄位（`returns`）、排序、要求、測試要點等，逐字抄自 `docs/spec/query_catalog.md`。`backend/app/queries/` 的載入器會讀 `id`、`params`、`returns`（MongoDB 另讀 `collection`），所以檔頭不要手改；查詢目錄修改後由 `backend/tests/queries/support/catalog.py` 的 `--sync-headers` 重寫檔頭，本體不會被更動。
 - 查詢檔空白時，API 回 `501 query_not_implemented` 與查詢代號，對應的測試標記為待完成（xfail）。
-- AI agent 不得撰寫、修改或補完標記之間的內容（`AGENTS.md` H-01）。`scripts/gate.py` 會檢查：未填的查詢檔必須維持空白，已填的查詢檔內容不得與 `main` 不同；只有 `sql/<GitHub 帳號>/<查詢代號>` 分支可以修改。
+- AI agent 不得撰寫、修改或補完標記之間的內容（`AGENTS.md` H-01）。`scripts/gate.py` 會檢查：未填的查詢檔必須維持空白，已填的查詢檔內容不得與 `main` 不同；只有 `sql/` 開頭的分支（`sql/<GitHub 帳號>/<任務代號>`）可以修改。
 - 除了本檔、`__init__.py` 與 `.gitkeep`，這個目錄的每個檔案都必須有標記。
 
 **本檔後半是寫查詢用的參考資料**：第 1 節是 relational schema，第 2 節把規格裡的名詞對應到表與欄位，第 3 節是共通的陷阱，第 4 節把每個查詢改寫成作業題目的形式，並附上用到的表與提示，第 5 節是怎麼試寫、測試與交出前的檢查。
@@ -660,15 +660,15 @@ uv run --project backend python -m pytest "backend/tests/queries/test_u08.py::te
 
 ### 5.5 交出前的自我檢查
 
-- [ ] 分支名稱是 `sql/<GitHub 帳號>/<代號>`，從最新的 `main` 開出來。
-- [ ] 自己那題的測試全部 `passed`，`[sql]`（或 `[mongo]`）沒有 `failed` 或 `xfailed`。
+- [ ] 分支名稱是 `sql/<GitHub 帳號>/<任務代號>`（一個批次的 Issue 一個分支，例如 `sql/MC-Chiang-777/J15`），從最新的 `main` 開出來。
+- [ ] 這批每一題的測試全部 `passed`，`[sql]`（或 `[mongo]`）沒有 `failed` 或 `xfailed`。
 - [ ] 檔頭與標記沒有被改到。下面這個測試會逐字比對每個查詢檔的檔頭，應該全部通過：
 
   ```bash
   uv run --project backend python -m pytest backend/tests/queries/test_contract.py
   ```
 
-- [ ] 只改了自己的那一個查詢檔（N02 是兩個檔）。用下面的指令確認差異只有那個檔：
+- [ ] 只改了這批自己的查詢檔（N02 是兩個檔），一個查詢一個 commit。用下面的指令確認差異只有這些檔：
 
   ```bash
   git diff --stat main
@@ -687,7 +687,7 @@ uv run --project backend python -m pytest "backend/tests/queries/test_u08.py::te
 |---|---|---|
 | 後端測試 | 在乾淨的 PostgreSQL 上跑全部測試，包含你的查詢 | 本機有過、CI 沒過時，先檢查排序是否完全確定：排序鍵相同的列，順序可能因執行環境而不同 |
 | 關卡腳本 | `scripts/gate.py`：只有 `sql/` 分支能改標記之間的內容、檔頭沒被改、沒有機密 | 分支名稱取錯、改到別人的查詢檔或檔頭 |
-| PR 對應 Issue | PR 說明要有 `Refs #<批次 Issue 編號>`，批次最後一題改寫 `Closes #` | 忘了寫 |
+| PR 對應 Issue | PR 說明要有 `Closes #<批次 Issue 編號>` | 忘了寫 |
 | 機密掃描 | 沒有連線字串、密碼 | 不小心 commit 了 `.env` |
 | 文件連結 | Markdown 的相對連結都指得到檔案 | 查詢 PR 通常不會碰到 |
 

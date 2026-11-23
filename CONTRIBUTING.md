@@ -96,11 +96,12 @@ P9（12/1–12/2）開始時，所有查詢都要通過測試，否則整合會�
 
 P3 完成後會有詳細的 SQL 指南 `docs/team/sql_guide.md`，以下是大方向：
 
-1. 從最新的 `main` 開分支：`sql/<GitHub 帳號>/<代號>`，例如 `sql/MC-Chiang-777/U04`。
+1. 一個批次的 Issue 開一個分支，從最新的 `main` 開出來：`sql/<GitHub 帳號>/<任務代號>`，例如 J15 用 `sql/MC-Chiang-777/J15`。
 2. 讀查詢檔開頭的要求，在 `-- BEGIN SQL` 與 `-- END SQL` 之間寫查詢。
 3. 用自己的 Neon branch 跑該查詢的測試，例如 `pytest backend/tests/queries/test_u04.py`。
-4. 測試通過後開 PR，說明寫 `Refs #<該批次的 Issue 編號>`（批次最後一個查詢寫 `Closes #`）。
-5. 由下一位組員 review 後合併，再到 Issue 勾選該查詢。
+4. 一個查詢一個 commit（例如「U04 評價列表」），寫完一個就可以推上去，讓 CI 先跑。可以先開 draft PR。
+5. 該批次的查詢都通過測試後，把 PR 轉為正式，說明寫 `Closes #<該批次的 Issue 編號>`。一個 Issue 一個 PR。
+6. 由下一位組員 review 後合併，再到 Issue 勾選這批查詢。某個查詢卡住時要早點提出，因為整批要一起合併，P9 開始前全部都要合併。
 
 | 作者 | Reviewer |
 |---|---|
