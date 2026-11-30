@@ -38,4 +38,129 @@
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
 
+WITH
+-- 1. 統計每篇文章的有效站外評價
+review_stats AS (
+    SELECT
+        er.article_id,
+
+        COUNT(*)::bigint AS review_count,
+
+        JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+                'offering_id', o.offering_id,
+                'course_code', o.course_code,
+                'academic_year', o.academic_year,
+                'term', o.term
+            )
+            ORDER BY o.offering_id, r.remark_id
+        ) AS reviewed_offerings
+
+    FROM external_review AS er
+
+    JOIN remark AS r
+      ON r.remark_id = er.remark_id
+     AND r.status <> 'Deleted'
+
+    JOIN course_offering AS o
+      ON o.offering_id = r.offering_id
+
+    GROUP BY er.article_id
+),
+
+-- 2. 組合文章資料並判斷是否待處理
+article_results AS (
+    SELECT
+        a.article_id,
+        a.platform::text AS platform,
+        a.original_url::text AS original_url,
+        a.title::text AS title,
+        a.posted_at,
+        a.crawled_at,
+        a.is_multi_course,
+        a.status::text AS status,
+
+        COALESCE(
+            rs.review_count,
+            0
+        )::bigint AS review_count,
+
+        COALESCE(
+            rs.reviewed_offerings,
+            '[]'::jsonb
+        ) AS reviewed_offerings,
+
+        (
+            a.status IN ('Active', 'Broken')
+            AND COALESCE(rs.review_count, 0) = 0
+        ) AS is_pending
+
+    FROM external_article AS a
+
+    LEFT JOIN review_stats AS rs
+      ON rs.article_id = a.article_id
+)
+
+-- 3. 篩選、排序與分頁
+SELECT
+    ar.article_id,
+    ar.platform,
+    ar.original_url,
+    ar.title,
+    ar.posted_at,
+    ar.crawled_at,
+    ar.is_multi_course,
+    ar.status,
+    ar.review_count,
+    ar.reviewed_offerings,
+    ar.is_pending
+
+FROM article_results AS ar
+
+WHERE
+    (
+        NOT %(pending_only)s::boolean
+        OR ar.is_pending
+    )
+
+    AND (
+        %(status)s::text IS NULL
+        OR ar.status = %(status)s::text
+    )
+
+    AND (
+        %(platform)s::text IS NULL
+        OR ar.platform = %(platform)s::text
+    )
+
+    AND (
+        %(is_multi_course)s::boolean IS NULL
+        OR ar.is_multi_course =
+            %(is_multi_course)s::boolean
+    )
+
+    AND (
+        %(q)s::text IS NULL
+        OR STRPOS(
+            LOWER(ar.title),
+            LOWER(%(q)s::text)
+        ) > 0
+    )
+
+ORDER BY
+    CASE
+        WHEN %(pending_only)s::boolean
+        THEN ar.crawled_at
+    END ASC NULLS LAST,
+
+    CASE
+        WHEN NOT %(pending_only)s::boolean
+        THEN ar.crawled_at
+    END DESC NULLS LAST,
+
+    ar.article_id ASC
+
+LIMIT %(limit)s::integer
+OFFSET %(offset)s::integer;
+
 -- END SQL
