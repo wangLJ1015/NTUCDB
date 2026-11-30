@@ -48,4 +48,379 @@
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
 
+WITH
+-- 1. 篩選需要產生摘要的最終課程
+eligible AS (
+    SELECT
+        c.course_code,
+        c.course_name,
+        c.credits,
+        c.dept_code,
+        c.ai_summary,
+        c.ai_summary_updated_at,
+        CASE
+            WHEN c.ai_summary_updated_at IS NULL THEN 0
+            WHEN c.ai_summary IS NULL THEN 1
+            ELSE 2
+        END AS priority
+    FROM course c
+    WHERE c.status = 'Active'
+      AND c.merged_into IS NULL
+      AND (
+          (
+              %(course_code)s::text IS NOT NULL
+              AND c.course_code = %(course_code)s::text
+          )
+          OR (
+              %(course_code)s::text IS NULL
+              AND (
+                  -- 從未生成或已失效，且仍有公開資料
+                  (
+                      (
+                          c.ai_summary_updated_at IS NULL
+                          OR c.ai_summary IS NULL
+                      )
+                      AND (
+                          EXISTS (
+                              SELECT 1
+                              FROM course_offering o
+                              JOIN remark r
+                                ON r.offering_id = o.offering_id
+                              WHERE o.course_code = c.course_code
+                                AND r.status = 'Published'
+                          )
+                          OR EXISTS (
+                              SELECT 1
+                              FROM course_offering o
+                              JOIN grade_report g
+                                ON g.offering_id = o.offering_id
+                              WHERE o.course_code = c.course_code
+                                AND g.status = 'Published'
+                          )
+                      )
+                  )
+
+                  -- 曾公開的評價有所異動
+                  OR EXISTS (
+                      SELECT 1
+                      FROM course_offering o
+                      JOIN remark r
+                        ON r.offering_id = o.offering_id
+                      WHERE o.course_code = c.course_code
+                        AND r.published_at IS NOT NULL
+                        AND (
+                            r.published_at >
+                                c.ai_summary_updated_at
+                                - INTERVAL '5 minutes'
+                            OR r.updated_at >
+                                c.ai_summary_updated_at
+                                - INTERVAL '5 minutes'
+                        )
+                  )
+
+                  -- 評價管理紀錄有所異動
+                  OR EXISTS (
+                      SELECT 1
+                      FROM course_offering o
+                      JOIN remark r
+                        ON r.offering_id = o.offering_id
+                      JOIN moderation_log ml
+                        ON ml.remark_id = r.remark_id
+                      WHERE o.course_code = c.course_code
+                        AND ml.action_at >
+                            c.ai_summary_updated_at
+                            - INTERVAL '5 minutes'
+                  )
+
+                  -- 成績審核、下架或直接公開
+                  OR EXISTS (
+                      SELECT 1
+                      FROM course_offering o
+                      JOIN grade_report g
+                        ON g.offering_id = o.offering_id
+                      WHERE o.course_code = c.course_code
+                        AND (
+                            g.reviewed_at >
+                                c.ai_summary_updated_at
+                                - INTERVAL '5 minutes'
+                            OR (
+                                g.status = 'Published'
+                                AND g.reviewer_id IS NULL
+                                AND g.submitted_at >
+                                    c.ai_summary_updated_at
+                                    - INTERVAL '5 minutes'
+                            )
+                        )
+                  )
+              )
+          )
+      )
+),
+
+-- 2. 按更新優先順序限制批次大小
+selected_courses AS (
+    SELECT *
+    FROM eligible
+    ORDER BY
+        priority ASC,
+        ai_summary_updated_at ASC NULLS FIRST,
+        course_code ASC
+    LIMIT %(limit)s::integer
+),
+
+-- 3. 只取得選中課程的公開評價
+published AS (
+    SELECT
+        o.course_code,
+        o.academic_year,
+        o.term,
+        r.*
+    FROM selected_courses sc
+    JOIN course_offering o
+      ON o.course_code = sc.course_code
+    JOIN remark r
+      ON r.offering_id = o.offering_id
+    WHERE r.status = 'Published'
+),
+
+-- 4. 分數和數量
+review_stats AS (
+    SELECT
+        p.course_code,
+        ROUND(AVG(p.quality_score::numeric), 2)
+            AS avg_quality,
+        ROUND(AVG(p.coolness_score::numeric), 2)
+            AS avg_coolness,
+        ROUND(AVG(p.sweetness_score::numeric), 2)
+            AS avg_sweetness,
+        ROUND(AVG(p.substance_score::numeric), 2)
+            AS avg_substance,
+        ROUND(AVG(
+            (
+                p.quality_score::numeric
+                + p.coolness_score::numeric
+                + p.sweetness_score::numeric
+                + p.substance_score::numeric
+            ) / 4
+        ), 2) AS avg_score,
+        COUNT(ir.remark_id)::bigint AS internal_count,
+        COUNT(er.remark_id)::bigint AS external_count
+    FROM published p
+    LEFT JOIN internal_review ir
+      ON ir.remark_id = p.remark_id
+    LEFT JOIN external_review er
+      ON er.remark_id = p.remark_id
+    GROUP BY p.course_code
+),
+
+-- 5. 統計標籤
+tag_frequency AS (
+    SELECT
+        p.course_code,
+        rt.tag::text AS tag,
+        COUNT(*) AS tag_count
+    FROM published p
+    JOIN remark_tag rt
+      ON rt.remark_id = p.remark_id
+    GROUP BY p.course_code, rt.tag
+),
+
+tag_rank AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            PARTITION BY course_code
+            ORDER BY tag_count DESC, tag ASC
+        ) AS rn
+    FROM tag_frequency
+),
+
+top_tags AS (
+    SELECT
+        course_code,
+        ARRAY_AGG(
+            tag ORDER BY tag_count DESC, tag ASC
+        ) AS tags
+    FROM tag_rank
+    WHERE rn <= 10
+    GROUP BY course_code
+),
+
+-- 6. 最近公開評價的 JSON 內容
+recent_rank AS (
+    SELECT
+        p.*,
+        ROW_NUMBER() OVER (
+            PARTITION BY p.course_code
+            ORDER BY p.published_at DESC, p.remark_id DESC
+        ) AS rn
+    FROM published p
+),
+
+recent_data AS (
+    SELECT
+        p.course_code,
+        JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+                'kind',
+                    CASE
+                        WHEN ir.remark_id IS NOT NULL
+                        THEN 'internal'
+                        ELSE 'external'
+                    END,
+                'academic_year', p.academic_year,
+                'term', p.term,
+                'quality', p.quality_score,
+                'coolness', p.coolness_score,
+                'sweetness', p.sweetness_score,
+                'substance', p.substance_score,
+                'tags', COALESCE(
+                    (
+                        SELECT JSONB_AGG(
+                            rt.tag ORDER BY rt.tag
+                        )
+                        FROM remark_tag rt
+                        WHERE rt.remark_id = p.remark_id
+                    ),
+                    '[]'::jsonb
+                ),
+                'content', ir.content,
+                'article_title', ea.title
+            )
+            ORDER BY p.published_at DESC, p.remark_id DESC
+        ) AS recent_remarks
+    FROM recent_rank p
+    LEFT JOIN internal_review ir
+      ON ir.remark_id = p.remark_id
+    LEFT JOIN external_review er
+      ON er.remark_id = p.remark_id
+    LEFT JOIN external_article ea
+      ON ea.article_id = er.article_id
+    WHERE p.rn <= %(max_remarks)s::integer
+    GROUP BY p.course_code
+),
+
+-- 7. 每個班次最新的 Published 成績
+latest_grade AS (
+    SELECT
+        o.course_code,
+        o.offering_id,
+        o.academic_year,
+        o.term,
+        g.report_id,
+        g.class_size,
+        g.pct_a_plus,
+        g.pct_a,
+        g.pct_a_minus,
+        g.pct_b_plus,
+        g.pct_b,
+        g.pct_b_minus,
+        g.pct_c_plus,
+        g.pct_c,
+        g.pct_c_minus,
+        g.pct_f,
+        ROW_NUMBER() OVER (
+            PARTITION BY o.offering_id
+            ORDER BY g.submitted_at DESC, g.report_id DESC
+        ) AS grade_rank
+    FROM selected_courses sc
+    JOIN course_offering o
+      ON o.course_code = sc.course_code
+    JOIN grade_report g
+      ON g.offering_id = o.offering_id
+    WHERE g.status = 'Published'
+),
+
+-- 8. 最多取最新八個有公開成績的班次
+grade_rank AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (
+            PARTITION BY course_code
+            ORDER BY
+                academic_year DESC,
+                term DESC,
+                offering_id DESC
+        ) AS offering_rank
+    FROM latest_grade
+    WHERE grade_rank = 1
+),
+
+grade_data AS (
+    SELECT
+        course_code,
+        JSONB_AGG(
+            JSONB_BUILD_OBJECT(
+                'academic_year', academic_year,
+                'term', term,
+                'class_size', class_size,
+                'pct', JSONB_BUILD_OBJECT(
+                    'a_plus', pct_a_plus,
+                    'a', pct_a,
+                    'a_minus', pct_a_minus,
+                    'b_plus', pct_b_plus,
+                    'b', pct_b,
+                    'b_minus', pct_b_minus,
+                    'c_plus', pct_c_plus,
+                    'c', pct_c,
+                    'c_minus', pct_c_minus,
+                    'f', pct_f
+                )
+            )
+            ORDER BY
+                academic_year DESC,
+                term DESC,
+                offering_id DESC
+        ) AS grade_summary
+    FROM grade_rank
+    WHERE offering_rank <= 8
+    GROUP BY course_code
+)
+
+-- 9. 最終輸出
+SELECT
+    sc.course_code::text AS course_code,
+    sc.course_name::text AS course_name,
+    d.dept_name::text AS dept_name,
+    sc.credits::smallint AS credits,
+
+    TRANSACTION_TIMESTAMP() AS data_as_of,
+    sc.ai_summary_updated_at AS summary_version,
+
+    rs.avg_quality,
+    rs.avg_coolness,
+    rs.avg_sweetness,
+    rs.avg_substance,
+    rs.avg_score,
+
+    COALESCE(rs.internal_count, 0)::bigint
+        AS internal_count,
+    COALESCE(rs.external_count, 0)::bigint
+        AS external_count,
+
+    COALESCE(tt.tags, ARRAY[]::text[]) AS top_tags,
+
+    COALESCE(rd.recent_remarks, '[]'::jsonb)
+        AS recent_remarks,
+
+    COALESCE(gd.grade_summary, '[]'::jsonb)
+        AS grade_summary
+
+FROM selected_courses sc
+JOIN department d
+  ON d.dept_code = sc.dept_code
+LEFT JOIN review_stats rs
+  ON rs.course_code = sc.course_code
+LEFT JOIN top_tags tt
+  ON tt.course_code = sc.course_code
+LEFT JOIN recent_data rd
+  ON rd.course_code = sc.course_code
+LEFT JOIN grade_data gd
+  ON gd.course_code = sc.course_code
+
+ORDER BY
+    sc.priority ASC,
+    sc.ai_summary_updated_at ASC NULLS FIRST,
+    sc.course_code ASC;
+
 -- END SQL
