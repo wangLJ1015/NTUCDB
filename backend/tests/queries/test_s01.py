@@ -48,6 +48,8 @@ def build() -> tuple[Dataset, dict[str, Any]]:
     # ---- 摘要已失效（group 1）----
     remark(course("S200", "已失效、有已公開評價", summary=None))
     course("S210", "已失效、沒有任何資料", summary=None)
+    # 時間比 S200 早、課號比 S200 大：組內只依課號，所以排在 S200 之後
+    remark(course("S220", "已失效、較早的時間", version=V - timedelta(days=1), summary=None))
 
     # ---- 其餘（group 2）----
     remark(course("S300", "沒有變動"))
@@ -148,8 +150,8 @@ def test_courses_that_need_a_new_summary_in_order(run: Runner) -> None:
     assert column(batch(run), "course_code") == [
         # 從未生成
         "S100", "S120",
-        # 摘要已失效
-        "S200",
+        # 摘要已失效（組內只依課號，不看時間）
+        "S200", "S220",
         # 其餘依 ai_summary_updated_at 由舊到新，再依課號
         "S600", "S500",
         "S310", "S320", "S330", "S340", "S350", "S360", "S370", "S380", "S390",
@@ -179,7 +181,7 @@ def test_course_whose_data_was_withdrawn_is_still_returned(run: Runner) -> None:
 
 
 def test_limit(run: Runner) -> None:
-    assert column(batch(run, limit=4), "course_code") == ["S100", "S120", "S200", "S600"]
+    assert column(batch(run, limit=4), "course_code") == ["S100", "S120", "S200", "S220"]
 
 
 def test_single_course_is_returned_even_when_up_to_date(run: Runner) -> None:
