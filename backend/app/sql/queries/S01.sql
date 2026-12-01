@@ -163,7 +163,8 @@ selected_courses AS (
     FROM eligible
     ORDER BY
         priority ASC,
-        ai_summary_updated_at ASC NULLS FIRST,
+        -- 只有第三組（priority = 2）依時間排序；前兩組組內只依 course_code
+        CASE WHEN priority = 2 THEN ai_summary_updated_at END ASC,
         course_code ASC
     LIMIT %(limit)s::integer
 ),
@@ -420,7 +421,7 @@ LEFT JOIN grade_data gd
 
 ORDER BY
     sc.priority ASC,
-    sc.ai_summary_updated_at ASC NULLS FIRST,
+    CASE WHEN sc.priority = 2 THEN sc.ai_summary_updated_at END ASC,
     sc.course_code ASC;
 
 -- END SQL
