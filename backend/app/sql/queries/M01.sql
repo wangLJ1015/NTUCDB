@@ -24,4 +24,27 @@
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
 
+SELECT
+    d.dept_code::text AS dept_code,
+    d.dept_name::text AS dept_name,
+    d.college_name::text AS college_name,
+    d.status::text AS status,
+    COUNT(c.course_code) AS course_count
+FROM department AS d
+LEFT JOIN course AS c
+    ON d.dept_code = c.dept_code
+    AND c.status = 'Active'
+    AND c.merged_into IS NULL
+WHERE
+    d.status = 'Active'
+    OR %(include_deleted)s::boolean
+GROUP BY
+    d.dept_code,
+    d.dept_name,
+    d.college_name,
+    d.status
+ORDER BY
+    d.college_name ASC,
+    d.dept_code ASC;
+
 -- END SQL
