@@ -488,6 +488,50 @@ def test_all_constraints_hold_after_loading(conn: psycopg.Connection) -> None:
     assert orphans == 0
 
 
+def test_course_name_follows_the_latest_term(conn: psycopg.Connection) -> None:
+    """藍圖 3.0.11 P4-33：COURSE.course_name 等於最新學期的 COURSE_TERM.course_name。"""
+    name = "課程的課名與最新學期的課名不同"
+    assert report.collect(conn)["checks"][name] == 0
+    conn.execute("UPDATE course SET course_name = '舊課名' WHERE course_code = 'MATH1211'")
+    assert report.collect(conn)["checks"][name] == 1  # collect 結束時回滾
+    assert report.collect(conn)["checks"][name] == 0
+
+
+def test_article_name_ranks_cover_every_external_review(conn: psycopg.Connection) -> None:
+    """藍圖 3.0.10 P4-31：每篇 PTT 站外評價都歸入一個課名相符的層級。"""
+    ranks = report.article_name_ranks(conn)
+    reviews = conn.execute(
+        "SELECT count(*) FROM external_review AS e "
+        "JOIN external_article AS a ON a.article_id = e.article_id WHERE a.platform = 'PTT'"
+    ).fetchone()[0]
+    conn.rollback()
+    assert reviews > 0
+    assert sum(ranks["counts"].values()) == reviews
+    assert ranks["counts"]["exact"] >= 1  # url(1)：「資料結構」對到「資料結構」
+    assert len(ranks["shares_bigram_or_none"]) == (
+        ranks["counts"]["shares_bigram"] + ranks["counts"]["none"]
+    )
+
+
+def test_each_etl_step_analyzes_the_tables_it_writes(conn: psycopg.Connection) -> None:
+    """藍圖 3.0.11 P4-32：各匯入階段結束後對寫入的表執行 ANALYZE。"""
+    from etl import cli
+
+    written = {t for tables in cli.ANALYZE_TABLES.values() for t in tables}
+    assert written <= set(report.TABLES)
+    assert set(cli.ANALYZE_TABLES) == {"courses", "articles", "synthetic", "grades"}
+    for step in cli.ANALYZE_TABLES:
+        cli.analyze(conn, step)
+    never_analyzed = conn.execute(
+        "SELECT relname FROM pg_class "
+        "WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r' "
+        "AND relname = ANY(%(tables)s) AND reltuples < 0",
+        {"tables": sorted(written)},
+    ).fetchall()
+    conn.rollback()
+    assert never_analyzed == []  # PostgreSQL 14 起，從未 ANALYZE 的表 reltuples 為 -1
+
+
 # ---- 人工標註的抽樣與比對 -----------------------------------------------------
 
 

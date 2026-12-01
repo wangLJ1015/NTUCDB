@@ -1,6 +1,6 @@
 # 資料來源說明（P4 資料建置）
 
-> J10（#12）的產出。依 `docs/plan/roadmap.md` 第 6 節 P4 與 3.0.3～3.0.10 節的裁決。
+> J10（#12）的產出。依 `docs/plan/roadmap.md` 第 6 節 P4 與 3.0.3～3.0.11 節的裁決。
 > 數字取自實作者在 wangLJ1015 的 Neon 開發 branch 上執行 ETL 的結果：課程、文章與合成資料是 2026-11-16（依 3.0.5 修正後重跑課程匯入與檢查）；114-2 的完整匯入（3.0.7 P4-19）、成績（P4-17）與檢查是 2026-11-20。production 不重跑 ETL，由 wangLJ1015 把這個開發 branch 備份後還原寫入（3.0.6 P4-14），兩邊的筆數相同；重跑 `scripts/etl.py report` 可以取得當下的數字。
 
 ## 1 真實資料與合成資料的界線
@@ -131,7 +131,10 @@ Dcard 的評價文沒有收錄（第 1 節）；成績另外採用 Dcard 文章�
 
 ### 4.4 課名相符的層級（藍圖 3.0.10 P4-31）
 
-對應時課名的相符分三層（`backend/etl/matching.py` 的 `name_rank`）：完全相同、一方包含另一方、只有共同的兩字詞。只有共同兩字詞的相符，要該學期只有一個這樣的班次才採用。2026-12-01 在開發 branch 上唯讀統計（與 production 相同，3.0.6 P4-14）：以每篇站外評價的文章標題解析出的課名，和它對應的班次在該學期的課名比較，448 篇 PTT 站外評價中：
+對應時課名的相符分三層（`backend/etl/matching.py` 的 `name_rank`）：完全相同、一方包含另一方、只有共同的兩字詞。只有共同兩字詞的相符，要該學期只有一個這樣的班次才採用。以每篇站外評價的文章標題解析出的課名（只用標題，不讀內文），和它對應的班次在該學期的課名比較，448 篇 PTT 站外評價中：
+
+- 統計方式：`scripts/etl.py report` 輸出的 `article_name_ranks`（`backend/etl/report.py` 的 `article_name_ranks`，唯讀），`counts` 是各層的篇數，`shares_bigram_or_none` 是下面的清單。
+- 統計對象：藍圖 3.0.10 P4-31 的數字是協調者在 production 唯讀統計的；2026-12-01 在開發 branch 上以上述指令重算，結果相同（production 由開發 branch 的備份還原，3.0.6 P4-14，兩邊的資料相同）。
 
 | 相符的層級 | 篇數 |
 |---|---:|
@@ -290,7 +293,7 @@ Dcard 的評價文沒有收錄（第 1 節）；成績另外採用 Dcard 文章�
 
 ### 8.3 檢查
 
-`scripts/etl.py report` 的 18 項檢查全部為 0（違反的列數；2026-11-20 匯入 114-2 與成績之後）：
+`scripts/etl.py report` 的 19 項檢查全部為 0（違反的列數；前 18 項是 2026-11-20 匯入 114-2 與成績之後，第 19 項是 2026-12-01 加入後在開發 branch 上重跑，19 項仍全部為 0）：
 
 - `like_count` 與 `REMARK_LIKE` 的列數一致。
 - 按讚、收藏、留言都不早於評價公開，也不早於該使用者註冊；站內評價不早於作者註冊。
@@ -302,6 +305,7 @@ Dcard 的評價文沒有收錄（第 1 節）；成績另外採用 Dcard 文章�
 - 成績投稿不早於投稿者註冊。`system` 除外：它是 migration 的種子，註冊時間是 migration 的執行時間（第 10 節）。審核者（`admin1`、`admin2`）的註冊時間也不檢查，理由相同。
 - 每個班次至少一位教師（BR-10）；完整匯入的 115-1、114-2 以外，沒有未被任何評價或成績引用的歷史班次（D-06、P4-19）。
 - 站外評價的分數來源不是使用者自填，站內評價的分數來源都是使用者自填。
+- 每門課的 `course_name` 都等於它最新學期（`academic_year`、`term` 最大）的 `COURSE_TERM.course_name`（藍圖 3.0.11 P4-33）。ETL 只在建立課程時寫入課名，之後不更新；因為 115-1 最先匯入、114-2 只新增 115-1 沒有的課程，回填的歷史課程也取所在交易中最新學期的課名，現有資料沒有不符的課程（0 門），所以不需要修正 ETL。之後若有回填比課程現有學期更新的學期且課名不同，這項檢查會列出。
 
 schema 層級的約束（CHECK、外鍵、Unique、G-01／G-10／G-12 trigger）在寫入時就由資料庫檢查，ETL 全部提交成功即表示成立。
 
@@ -322,10 +326,11 @@ uv run --project backend python scripts/etl.py all
 - 成績的對應約需 2,850 次課程網的教師查詢，第一次執行時以 1.5 秒的間隔抓取，約需 1.5～2 小時；結果快取在 `data/cache/nol/`，之後重跑都讀快取。
 - 新增站外評價的交易維持 READ COMMITTED：先以 `FOR SHARE` 鎖住班次並確認仍為 Active（BR-59），新增文章後以 `FOR UPDATE` 鎖住文章列再新增評價，遇到死結（40P01）整筆重試，最多 3 次（3.0.3 P2-r2 建議 4）。新增課程學期前先以 `FOR SHARE` 鎖住課程列（`transactions.md` AL-20、AL-21 的前提）。
 - Gemini 的免費配額用盡時停止，已處理的文章都已提交，隔天重跑會從還沒處理的文章繼續。
+- 統計資訊（藍圖 3.0.11 P4-32）：`courses`、`articles`、`synthetic`、`grades` 各自結束後，對該階段寫入的表執行 `ANALYZE`（`backend/etl/cli.py` 的 `ANALYZE_TABLES`；`articles` 中途停止時也會執行）；大量寫入後 planner 依更新後的統計資訊選擇計畫。
 - production（11/17 改，藍圖 3.0.6 P4-14）：不對 production 重跑 ETL，改把本文件數字所依據的開發 branch 備份後還原到 production，兩邊的資料完全相同。步驟如下，在專案根目錄執行；需要 PostgreSQL 用戶端工具 `pg_dump`、`psql`，主版本不得低於 Neon 的版本：
   1. 準備兩份不進版控的設定檔：`.env` 指向開發 branch；`.env.prod` 同樣的變數，`DATABASE_URL`、`DATABASE_URL_DIRECT` 換成 production branch 的 pooled 與 direct 連線字串（3.0.3 P4-1）。
   2. 備份開發 branch：`uv run --project backend python scripts/backup.py --output data/backups/p4_dev.sql`
-  3. 還原到 production：`uv run --project backend python scripts/restore.py data/backups/p4_dev.sql --env-file .env.prod`。production 的 public schema 必須是空的，已有資料表時 `restore.py` 會拒絕，不會覆寫；整個檔案在單一交易中執行，失敗就全部回滾。
+  3. 還原到 production：`uv run --project backend python scripts/restore.py data/backups/p4_dev.sql --env-file .env.prod`。production 的 public schema 必須是空的，已有資料表時 `restore.py` 會拒絕，不會覆寫；整個檔案在單一交易中執行，失敗就全部回滾。成功後 `restore.py` 對整個資料庫執行 `ANALYZE`（P4-32）：`pg_dump` 的備份不含統計資訊。11/21 已還原的 production 由 wangLJ1015 手動執行一次 `ANALYZE`，agent 不對 production 執行任何寫入。
   4. 三位組員各自在 Neon 主控台對自己的開發 branch 做 Reset from parent（parent 必須是 production）。branch 上原有的資料會被 production 的內容取代；`test` branch 不需要重設。
 - 要從頭重建時（例如新的學期），仍可對任何空的資料庫執行上面兩行指令並加 `--env-file`；輸出檔名帶設定檔（`data/etl/*_env-prod_dev.*`）。
 

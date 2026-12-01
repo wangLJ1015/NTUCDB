@@ -119,6 +119,7 @@ uv run --project backend python scripts/restore.py data/backups/<備份檔>.sql
 
 - 備份是純文字的 SQL 檔，預設寫到 `data/backups/`（不進版控）；加 `--target test` 改用 test branch。
 - 還原只能在空的資料庫上進行：目標已經有資料表時會拒絕，不會刪除或覆寫任何東西。
+- 還原後會對整個資料庫執行 `ANALYZE`：備份不含統計資訊，不更新的話查詢計畫會依空表估計。直接用 `psql` 還原時，之後另外執行 `psql --command=ANALYZE <連線字串>`。
 
 ## 測試與關卡
 
