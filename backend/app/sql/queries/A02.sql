@@ -26,5 +26,9 @@
 -- tests: backend/tests/queries/test_a02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+SELECT u.user_id, u.username, u.email, u.account_status, u.created_at, a.admin_id
+FROM app_user AS u
+LEFT JOIN admin AS a ON u.user_id = a.user_id
+WHERE u.user_id = %(user_id)s
+LIMIT 1;
 -- END SQL
