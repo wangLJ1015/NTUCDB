@@ -124,6 +124,7 @@
 | `merged_into` | COURSE | Restrict | Cascade |
 
 > 註：
+> - `course_name`（12/1 補記，藍圖 3.0.11 P4-33）：目前課名，等於該課最新學期（`academic_year`、`term` 最大）的 `COURSE_TERM.course_name`；沒有任何 `COURSE_TERM` 時為建立時的課名。這是跨表的刻意冗餘（`design_rationale.md` 第 6 節），由寫入交易同步（`transactions.md` W-24）。
 > - `credits`（11/16 改，3.0.4）：學校有 0 學分的課（例如全民國防教育軍事訓練、進階英語），值域由 ≥ 1 改為 ≥ 0。
 > - `ai_summary_updated_at`（11/11 新增，G-13）：產生這份摘要時讀取資料的時間點，不是寫入時間。從未生成過摘要時為空；課程已沒有任何公開資料時，批次把 `ai_summary` 清為空值，但這一欄仍記錄當次的時間。寫入交易讓摘要失效時，`ai_summary` 設為空值、這一欄設為 `clock_timestamp()`（`transactions.md` 第 5 節）。這一欄同時是摘要的樂觀鎖版本：批次寫回時要求它仍等於讀取當下的值，所以只有讀取之後另一個摘要工作的寫回，或一次摘要失效，會讓那次寫回被拒絕；一般的資料寫入（例如新評價公開）不改變這一欄，由 S01 要求 3 的時間比對在下一輪偵測（BR-41、`transactions.md` T-07，11/12 裁決）。
 > - `status`（11/12 新增，R-01）：`Deleted` 表示誤建的課程，只有沒有任何班次、沒有併入他課、也沒有其他課程併入的課程可以刪除（`state_machines.md` 第 7 節）。停開的課程不是 `Deleted`：曾經開過的課程一直保留課程頁（BR-51）。

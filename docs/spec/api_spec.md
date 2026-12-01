@@ -517,6 +517,8 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 
 修改課程（API-54）的課名、學分或系所，或修改班次（API-56）的 `academic_year`、`term` 時，W-24 在同一交易讓該課程的 AI 摘要失效（`transactions.md` 第 5 節），由下一輪批次重新生成；班次的其他欄位 S01 沒有用到，修改時不失效（11/12 裁決，P0-r3 問題 3）。修改系所名稱（API-50）不讓摘要失效，這是已知限制：摘要中的系所名稱可能過時，直到該課下次重新生成，需要時由 Admin 以 API-59 逐課重新生成。修改教師（API-52）不影響摘要，S01 不使用教師姓名。
 
+`COURSE.course_name` 是最新學期課名的刻意冗餘（12/1 補記，藍圖 3.0.11 P4-33）：API-54 改課名時同步最新學期的 `COURSE_TERM`，API-55、API-56 寫入的 `COURSE_TERM` 是最新學期時同步 `COURSE.course_name`，都在同一交易（`transactions.md` W-24）。
+
 ### 7.7 帳號管理
 
 #### API-57 `PUT /api/admin/users/{username}/status` 停權或恢復帳號
