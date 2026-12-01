@@ -31,4 +31,46 @@
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
 
+SELECT
+    i.instructor_id,
+    i.instructor_name::text AS instructor_name,
+    i.dept_code::text AS dept_code,
+    d.dept_name::text AS dept_name,
+    i.status::text AS status,
+    COUNT(oi.offering_id) AS offering_count
+FROM instructor AS i
+LEFT JOIN department AS d
+    ON i.dept_code = d.dept_code
+LEFT JOIN offering_instructor AS oi
+    ON i.instructor_id = oi.instructor_id
+WHERE
+    STRPOS(
+        LOWER(i.instructor_name),
+        LOWER(BTRIM(%(q)s::text))
+    ) > 0
+    AND (
+        %(dept_code)s::text IS NULL
+        OR i.dept_code = %(dept_code)s::text
+    )
+    AND (
+        i.status = 'Active'
+        OR %(include_deleted)s::boolean
+    )
+GROUP BY
+    i.instructor_id,
+    i.instructor_name,
+    i.dept_code,
+    d.dept_name,
+    i.status
+ORDER BY
+    CASE
+        WHEN LOWER(BTRIM(i.instructor_name))
+             = LOWER(BTRIM(%(q)s::text))
+        THEN 0
+        ELSE 1
+    END ASC,
+    offering_count DESC,
+    i.instructor_id ASC
+LIMIT %(limit)s::integer;
+
 -- END SQL
