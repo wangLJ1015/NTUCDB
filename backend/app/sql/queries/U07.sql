@@ -35,5 +35,79 @@
 -- tests: backend/tests/queries/test_u07.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
+WITH items AS (
+    SELECT
+        'remark'::text AS item_type,
+        r.remark_id AS item_id,
+        r.remark_id,
+        r.offering_id,
+        r.status::text AS status,
+        ir.is_anonymous,
+        left(ir.content, 100) AS excerpt,
+        r.created_at,
+        r.updated_at
+    FROM internal_review AS ir
+    JOIN remark AS r
+        ON r.remark_id = ir.remark_id
+    WHERE ir.author_id = %(user_id)s::bigint
 
+    UNION ALL
+
+    SELECT
+        'comment'::text AS item_type,
+        cm.comment_id AS item_id,
+        cm.remark_id,
+        r.offering_id,
+        cm.status::text AS status,
+        NULL::boolean AS is_anonymous,
+        left(cm.content, 100) AS excerpt,
+        cm.created_at,
+        cm.updated_at
+    FROM comment AS cm
+    JOIN remark AS r
+        ON r.remark_id = cm.remark_id
+    WHERE cm.user_id = %(user_id)s::bigint
+
+    UNION ALL
+
+    SELECT
+        'grade'::text AS item_type,
+        gr.report_id AS item_id,
+        NULL::bigint AS remark_id,
+        gr.offering_id,
+        gr.status::text AS status,
+        NULL::boolean AS is_anonymous,
+        NULL::text AS excerpt,
+        gr.submitted_at AS created_at,
+        gr.reviewed_at AS updated_at
+    FROM grade_report AS gr
+    WHERE gr.submitter_id = %(user_id)s::bigint
+)
+SELECT
+    items.item_type,
+    items.item_id,
+    items.remark_id,
+    c.course_code::text AS course_code,
+    c.course_name::text AS course_name,
+    offering.academic_year,
+    offering.term,
+    offering.serial_no::text AS serial_no,
+    items.status,
+    items.is_anonymous,
+    items.excerpt,
+    items.created_at,
+    items.updated_at
+FROM items
+JOIN course_offering AS offering
+    ON offering.offering_id = items.offering_id
+JOIN course AS c
+    ON c.course_code = offering.course_code
+WHERE c.status = 'Active'
+    AND (
+        %(item_type)s::text IS NULL
+        OR items.item_type = %(item_type)s::text
+    )
+ORDER BY items.created_at DESC, items.item_type DESC, items.item_id DESC
+LIMIT %(limit)s::int
+OFFSET %(offset)s::int;
 -- END SQL
