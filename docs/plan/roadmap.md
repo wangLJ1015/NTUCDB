@@ -204,7 +204,7 @@ J11 的標註表 `docs/report/annotation/sheet_MC-Chiang-777.csv` 已合併（#7
 
 ### 3.0.12 P5 開工前的裁決（12/1）
 
-#18 記錄了 P2 實作時留下的兩件事，以及課程簡報對照檢查時提出、P5 開始前要定案的事項。wangLJ1015 全部依協調者的建議裁決，都不改 schema。
+#18 記錄了 P2 實作時留下的兩件事，以及課程簡報對照檢查時提出、P5 開始前要定案的事項。wangLJ1015 全部依協調者的建議裁決，都不改 schema。P5-7 是 P5 實作時提出、12/2 補記的裁決。
 
 | 項目 | 結果 |
 |---|---|
@@ -215,7 +215,9 @@ J11 的標註表 `docs/report/annotation/sheet_MC-Chiang-777.csv` 已合併（#7
 | P5-5 資料庫角色 | API 改用只有 DML 權限（`SELECT`、`INSERT`、`UPDATE`、`DELETE` 與序列的 `USAGE`）的角色連 pooled 端點，不能執行 DDL；migration、`COPY`、`pg_dump`、ETL 仍用 owner 角色走 direct 端點。建立角色與授權的 SQL 放在 `scripts/`（P5 實作），`.env.example` 與 README 註明兩個連線字串使用的角色；production 的角色由 wangLJ1015 在 Neon 建立 |
 | P5-6 登入 cookie 的有效期 | JWT 與 cookie 的有效期由 7 天縮短為 1 天，不新增 token 版本欄位（schema 變更，H-07）。登出只清除 cookie，已被竊取的 token 在到期前仍有效；停權與刪除仍由每次請求的 A02 檢查擋下。寫進已知限制 |
 
-規格同步修改：`api_spec.md` 1.2、1.3、API-02，`transactions.md` 1.1、W-31，`design_rationale.md` 第 8、10 節。
+| P5-7 課名冗餘的讀取與整併同步（12/2，P5 實作者提出） | 3.0.11 P4-33 的同步需要在寫入交易內讀取「該課最新學期的 `COURSE_TERM`」，但允許清單沒有對應項目。`transactions.md` 第 4 節新增 AL-22（一門課最新的學期與其課名，不另外鎖，課程列已由 AL-12、AL-15、AL-18 或 API-54 的 `UPDATE` 鎖住），用在 W-24（API-54～56）；W-23 整併移入來源課程的 `COURSE_TERM` 後，也以 AL-22 依目標課程的最新學期同步 `COURSE.course_name`，避免移入較新的學期後冗餘不一致 |
+
+規格同步修改：`api_spec.md` 1.2、1.3、API-02，`transactions.md` 1.1、W-23、W-24、W-31、AL-22，`design_rationale.md` 第 8、10 節。
 
 ### 3.1 會影響階段規劃的決策
 
