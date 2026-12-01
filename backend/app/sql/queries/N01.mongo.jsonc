@@ -34,4 +34,103 @@
 // guide: docs/team/sql_guide.md
 // BEGIN MONGO
 
+[
+  {
+    "$match": {
+      "ts": {
+        "$gte": "%(since)s",
+        "$lt": "%(until)s"
+      },
+      "q_norm": {
+        "$ne": ""
+      }
+    }
+  },
+  {
+    "$sort": {
+      "ts": -1,
+      "_id": -1
+    }
+  },
+  {
+    "$group": {
+      "_id": "$q_norm",
+      "search_count": {
+        "$sum": 1
+      },
+      "zero_result_count": {
+        "$sum": {
+          "$cond": [
+            { "$eq": ["$result_count", 0] },
+            1,
+            0
+          ]
+        }
+      },
+      "zero_visitors": {
+        "$addToSet": {
+          "$cond": [
+            { "$eq": ["$result_count", 0] },
+            "$visitor_id",
+            null
+          ]
+        }
+      },
+      "last_searched_at": {
+        "$first": "$ts"
+      },
+      "last_result_count": {
+        "$first": "$result_count"
+      }
+    }
+  },
+  {
+    "$match": {
+      "zero_result_count": {
+        "$gte": "%(min_count)s"
+      },
+      "last_result_count": 0
+    }
+  },
+  {
+    "$project": {
+      "_id": 0,
+      "q_norm": "$_id",
+      "zero_result_count": 1,
+      "search_count": 1,
+      "zero_ratio": {
+        "$round": [
+          {
+            "$divide": [
+              "$zero_result_count",
+              "$search_count"
+            ]
+          },
+          4
+        ]
+      },
+      "distinct_visitors": {
+        "$size": {
+          "$setDifference": [
+            "$zero_visitors",
+            [null]
+          ]
+        }
+      },
+      "last_searched_at": 1,
+      "last_result_count": 1
+    }
+  },
+  {
+    "$sort": {
+      "distinct_visitors": -1,
+      "zero_result_count": -1,
+      "q_norm": 1
+    }
+  },
+  {
+    "$limit": "%(limit)s"
+  }
+]
+
 // END MONGO
