@@ -42,5 +42,63 @@
 -- tests: backend/tests/queries/test_u06.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+SELECT
+    offering.offering_id,
+    offering.academic_year,
+    offering.term,
+    offering.serial_no::text AS serial_no,
+    offering.class_code::text AS class_code,
+    ct.course_name::text AS offering_course_name,
+    COALESCE(teachers.instructor_ids, ARRAY[]::bigint[]) AS instructor_ids,
+    COALESCE(teachers.instructor_names, ARRAY[]::text[]) AS instructor_names,
+    gr.report_id,
+    gr.class_size::int AS class_size,
+    gr.pct_a_plus,
+    gr.pct_a,
+    gr.pct_a_minus,
+    gr.pct_b_plus,
+    gr.pct_b,
+    gr.pct_b_minus,
+    gr.pct_c_plus,
+    gr.pct_c,
+    gr.pct_c_minus,
+    gr.pct_f,
+    gr.submitted_at,
+    ROW_NUMBER() OVER (
+        PARTITION BY offering.offering_id
+        ORDER BY gr.submitted_at DESC, gr.report_id DESC
+    ) = 1 AS is_latest
+FROM course_offering AS offering
+JOIN course AS c
+    ON c.course_code = offering.course_code
+JOIN course_term AS ct
+    ON ct.course_code = offering.course_code
+    AND ct.academic_year = offering.academic_year
+    AND ct.term = offering.term
+JOIN grade_report AS gr
+    ON gr.offering_id = offering.offering_id
+    AND gr.status = 'Published'
+CROSS JOIN LATERAL (
+    SELECT
+        array_agg(i.instructor_id ORDER BY i.instructor_id) AS instructor_ids,
+        array_agg(i.instructor_name::text ORDER BY i.instructor_id)
+            AS instructor_names
+    FROM offering_instructor AS assignment
+    JOIN instructor AS i
+        ON i.instructor_id = assignment.instructor_id
+    WHERE assignment.offering_id = offering.offering_id
+) AS teachers
+WHERE c.course_code = %(course_code)s::text
+    AND c.status = 'Active'
+    AND (
+        %(offering_id)s::bigint IS NULL
+        OR offering.offering_id = %(offering_id)s::bigint
+    )
+ORDER BY
+    offering.academic_year DESC,
+    offering.term DESC,
+    offering.offering_id,
+    is_latest DESC,
+    gr.submitted_at DESC,
+    gr.report_id DESC;
 -- END SQL

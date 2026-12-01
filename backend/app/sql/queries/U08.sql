@@ -57,5 +57,109 @@
 -- tests: backend/tests/queries/test_u08.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+WITH bookmark_page AS (
+    SELECT
+        b.user_id,
+        b.remark_id,
+        b.created_at AS bookmarked_at
+    FROM bookmark AS b
+    WHERE b.user_id = %(user_id)s::bigint
+    ORDER BY b.created_at DESC, b.remark_id DESC
+    LIMIT %(limit)s::int
+    OFFSET %(offset)s::int
+)
+SELECT
+    b.bookmarked_at,
+    r.remark_id IS NOT NULL AS is_available,
+    b.remark_id,
+    CASE
+        WHEN ir.remark_id IS NOT NULL THEN 'internal'
+        WHEN er.remark_id IS NOT NULL THEN 'external'
+    END AS kind,
+    c.course_code::text AS course_code,
+    c.course_name::text AS course_name,
+    offering.offering_id,
+    offering.academic_year,
+    offering.term,
+    offering.serial_no::text AS serial_no,
+    offering.class_code::text AS class_code,
+    ct.course_name::text AS offering_course_name,
+    COALESCE(teachers.instructor_ids, ARRAY[]::bigint[]) AS instructor_ids,
+    COALESCE(teachers.instructor_names, ARRAY[]::text[]) AS instructor_names,
+    r.quality_score,
+    r.coolness_score,
+    r.sweetness_score,
+    r.substance_score,
+    round(
+        (r.quality_score + r.coolness_score
+         + r.sweetness_score + r.substance_score) / 4.0,
+        2
+    ) AS avg_score,
+    r.score_source::text AS score_source,
+    COALESCE(tag_list.tags, ARRAY[]::text[]) AS tags,
+    r.like_count::bigint AS like_count,
+    CASE WHEN r.remark_id IS NOT NULL THEN (
+        SELECT count(*)
+        FROM comment AS cm
+        WHERE cm.remark_id = r.remark_id
+            AND cm.status = 'Visible'
+    ) END AS comment_count,
+    EXISTS (
+        SELECT 1
+        FROM remark_like AS rl
+        WHERE rl.user_id = b.user_id
+            AND rl.remark_id = r.remark_id
+    ) AS liked_by_me,
+    r.remark_id IS NOT NULL AS bookmarked_by_me,
+    COALESCE(ir.author_id = b.user_id, FALSE) AS is_mine,
+    r.published_at,
+    r.updated_at,
+    CASE
+        WHEN ir.is_anonymous THEN '匿名'
+        WHEN author.account_status = 'Deleted' THEN '已刪除的使用者'
+        ELSE author.username::text
+    END AS author_display,
+    ir.content::text AS content,
+    article.article_id,
+    article.platform::text AS platform,
+    article.title::text AS article_title,
+    article.original_url::text AS article_url,
+    article.posted_at AS article_posted_at,
+    article.status::text AS article_status
+FROM bookmark_page AS b
+LEFT JOIN remark AS r
+    ON r.remark_id = b.remark_id
+    AND r.status = 'Published'
+LEFT JOIN course_offering AS offering
+    ON offering.offering_id = r.offering_id
+LEFT JOIN course AS c
+    ON c.course_code = offering.course_code
+LEFT JOIN course_term AS ct
+    ON ct.course_code = offering.course_code
+    AND ct.academic_year = offering.academic_year
+    AND ct.term = offering.term
+LEFT JOIN internal_review AS ir
+    ON ir.remark_id = r.remark_id
+LEFT JOIN app_user AS author
+    ON author.user_id = ir.author_id
+LEFT JOIN external_review AS er
+    ON er.remark_id = r.remark_id
+LEFT JOIN external_article AS article
+    ON article.article_id = er.article_id
+CROSS JOIN LATERAL (
+    SELECT
+        array_agg(i.instructor_id ORDER BY i.instructor_id) AS instructor_ids,
+        array_agg(i.instructor_name::text ORDER BY i.instructor_id)
+            AS instructor_names
+    FROM offering_instructor AS assignment
+    JOIN instructor AS i
+        ON i.instructor_id = assignment.instructor_id
+    WHERE assignment.offering_id = offering.offering_id
+) AS teachers
+CROSS JOIN LATERAL (
+    SELECT array_agg(rt.tag::text ORDER BY rt.tag) AS tags
+    FROM remark_tag AS rt
+    WHERE rt.remark_id = r.remark_id
+) AS tag_list
+ORDER BY b.bookmarked_at DESC, b.remark_id DESC;
 -- END SQL
