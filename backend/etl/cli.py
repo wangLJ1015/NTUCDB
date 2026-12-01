@@ -45,6 +45,33 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 logger = logging.getLogger("etl")
 
+# 大量寫入後更新統計資訊，讓 planner 依實際的資料分布選擇計畫（藍圖 3.0.11 P4-32）。
+_MASTER_TABLES = (
+    "department",
+    "instructor",
+    "course",
+    "course_term",
+    "course_offering",
+    "offering_instructor",
+)
+ANALYZE_TABLES = {
+    "courses": _MASTER_TABLES,
+    # 文章與成績會回填歷史班次，所以也包含主檔
+    "articles": _MASTER_TABLES + ("external_article", "remark", "external_review", "remark_tag"),
+    "synthetic": (
+        "app_user",
+        "remark",
+        "internal_review",
+        "remark_tag",
+        "moderation_log",
+        "remark_like",
+        "bookmark",
+        "comment",
+        "comment_moderation_log",
+    ),
+    "grades": _MASTER_TABLES + ("grade_report",),
+}
+
 
 def _connect(args: argparse.Namespace) -> psycopg.Connection:
     env_file = resolve_env_file(args.env_file)
@@ -87,6 +114,15 @@ def _nol():
     return NolClient(Fetcher(delay=1.5), CACHE_DIR / "nol")
 
 
+def analyze(conn: psycopg.Connection, step: str) -> None:
+    """匯入階段結束後，對該階段寫入的表執行 ANALYZE（P4-32）。表名都是程式內固定的。"""
+    conn.commit()
+    for table in ANALYZE_TABLES[step]:
+        conn.execute(f"ANALYZE {table}")
+    conn.commit()
+    print(f"已更新統計資訊（ANALYZE）：{', '.join(ANALYZE_TABLES[step])}")
+
+
 def _write_json(name: str, data: dict) -> Path:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     path = OUTPUT_DIR / name
@@ -121,6 +157,7 @@ def cmd_courses(args: argparse.Namespace) -> None:
         with _connect(args) as conn:
             result = load_plan(conn, plan)
             conn.commit()
+            analyze(conn, "courses")
         summary = {
             "semester": semester,
             "source_offerings": plan.source_offerings,
@@ -185,6 +222,7 @@ def cmd_articles(args: argparse.Namespace) -> None:
             stats = run(pipeline, since, limit=args.limit, on_progress=progress)
         except QuotaExhausted as exc:
             stats, stopped = None, str(exc)
+        analyze(conn, "articles")  # 中途停止時，已提交的文章也要更新統計資訊
     if stats is None:
         raise SystemExit(f"{stopped}；已處理的文章都已提交，明天重跑會從還沒處理的文章繼續。")
     summary = {
@@ -211,6 +249,8 @@ def cmd_synthetic(args: argparse.Namespace) -> None:
             as_of = conn.execute("SELECT now()").fetchone()[0]
         result = generate(conn, as_of=as_of)
         conn.commit()
+        if not result.skipped:
+            analyze(conn, "synthetic")
     if result.skipped:
         print("已經有合成資料（syn_ 開頭的使用者），略過。")
         return
@@ -242,6 +282,7 @@ def cmd_grades(args: argparse.Namespace) -> None:
             as_of=as_of,
         )
         conn.commit()
+        analyze(conn, "grades")
     data = {"as_of": as_of.isoformat(), **summary(result)}
     write_outcomes(OUTPUT_DIR / f"grade_outcomes_{_label(args)}.csv", result)
     _write_json(f"grades_{_label(args)}.json", data)

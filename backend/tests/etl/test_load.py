@@ -488,6 +488,50 @@ def test_all_constraints_hold_after_loading(conn: psycopg.Connection) -> None:
     assert orphans == 0
 
 
+def test_course_name_follows_the_latest_term(conn: psycopg.Connection) -> None:
+    """藍圖 3.0.11 P4-33：COURSE.course_name 等於最新學期的 COURSE_TERM.course_name。"""
+    name = "課程的課名與最新學期的課名不同"
+    assert report.collect(conn)["checks"][name] == 0
+    conn.execute("UPDATE course SET course_name = '舊課名' WHERE course_code = 'MATH1211'")
+    assert report.collect(conn)["checks"][name] == 1  # collect 結束時回滾
+    assert report.collect(conn)["checks"][name] == 0
+
+
+def test_article_name_ranks_cover_every_external_review(conn: psycopg.Connection) -> None:
+    """藍圖 3.0.10 P4-31：每篇 PTT 站外評價都歸入一個課名相符的層級。"""
+    ranks = report.article_name_ranks(conn)
+    reviews = conn.execute(
+        "SELECT count(*) FROM external_review AS e "
+        "JOIN external_article AS a ON a.article_id = e.article_id WHERE a.platform = 'PTT'"
+    ).fetchone()[0]
+    conn.rollback()
+    assert reviews > 0
+    assert sum(ranks["counts"].values()) == reviews
+    assert ranks["counts"]["exact"] >= 1  # url(1)：「資料結構」對到「資料結構」
+    assert len(ranks["shares_bigram_or_none"]) == (
+        ranks["counts"]["shares_bigram"] + ranks["counts"]["none"]
+    )
+
+
+def test_each_etl_step_analyzes_the_tables_it_writes(conn: psycopg.Connection) -> None:
+    """藍圖 3.0.11 P4-32：各匯入階段結束後對寫入的表執行 ANALYZE。"""
+    from etl import cli
+
+    written = {t for tables in cli.ANALYZE_TABLES.values() for t in tables}
+    assert written <= set(report.TABLES)
+    assert set(cli.ANALYZE_TABLES) == {"courses", "articles", "synthetic", "grades"}
+    for step in cli.ANALYZE_TABLES:
+        cli.analyze(conn, step)
+    never_analyzed = conn.execute(
+        "SELECT relname FROM pg_class "
+        "WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r' "
+        "AND relname = ANY(%(tables)s) AND reltuples < 0",
+        {"tables": sorted(written)},
+    ).fetchall()
+    conn.rollback()
+    assert never_analyzed == []  # PostgreSQL 14 起，從未 ANALYZE 的表 reltuples 為 -1
+
+
 # ---- 人工標註的抽樣與比對 -----------------------------------------------------
 
 
@@ -502,29 +546,54 @@ def test_annotation_sheet_and_scoring(conn: psycopg.Connection, tmp_path: Path) 
     assert {r["url"] for r in rows} >= {url(7)}
     assert all(r["quality"] == "" and r["tags"] == "" for r in rows)  # 不列 AI 的答案
 
-    def filled(name: str, **values: str) -> Path:
+    def filled(name: str, values: dict[str, dict[str, str]]) -> Path:
         path = tmp_path / f"sheet_{name}.csv"
         with path.open("w", encoding="utf-8-sig", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=annotation.SHEET_COLUMNS)
             writer.writeheader()
             for row in rows:
-                if row["url"] == url(7):
-                    row = {**row, "annotator": name, **values}
+                if row["url"] in values:
+                    row = {**row, "annotator": name, **values[row["url"]]}
                 writer.writerow(row)
         return path
 
-    exact = filled("A", semester="112-1", serial_no="50003", quality="4", coolness="3",
-                   sweetness="5", substance="2", tags="涼課、甜課")  # fmt: skip
-    off_by_one = filled("B", semester="112-1", serial_no="50003", quality="5", coolness="3",
-                        sweetness="4", substance="2", tags="涼課")  # fmt: skip
+    # 3.0.10 P4-26：流水號不參與比對；課名正規化後一方包含另一方即可。
+    offering = {"semester": "112-1", "teacher": "停開老師", "course_name": "作業系統（一）"}
+    exact = filled("A", {
+        url(7): {**offering, "serial_no": "50003", "quality": "4", "coolness": "3",
+                 "sweetness": "5", "substance": "2", "tags": "涼課、甜課"},
+        # 系統沒有建立評價，標註者也寫了多個學期：算一致
+        url(3): {"semester": "111-2, 112-1", "teacher": "王五", "course_name": "演算法"},
+    })  # fmt: skip
+    off_by_one = filled("B", {
+        url(7): {**offering, "serial_no": "99999", "quality": "5", "coolness": "3",
+                 "sweetness": "4", "substance": "2", "tags": "涼課"},
+    })  # fmt: skip
     result = annotation.score(conn, sheet, [exact, off_by_one])
+    assert result["annotated_articles"] == 2
     assert result["with_ai_review"] == 1
+    assert result["without_ai_review"] == 1
     assert result["mapping_accuracy"] == 1.0
+    assert result["no_review_agreement"] == 1.0
     assert result["scores"]["quality"] == {"exact": 1.0, "within_1": 1.0, "mae": 0}
     assert result["tags_jaccard"] == 1.0
     assert result["inter_annotator"]["mapping"] == 1.0
     assert result["inter_annotator"]["quality_within1"] == 1.0
     assert result["inter_annotator"]["tags_jaccard"] == 0.5
 
+    wrong = filled("D", {url(7): {**offering, "course_name": "計算機網路"}})
+    assert annotation.score(conn, sheet, [wrong])["mapping_accuracy"] == 0.0
+
+    # P4-27：標為多課的列，對應算錯，分數與標籤不計入
+    multi = filled(
+        "E", {url(7): {**offering, "multi_course": "是", "quality": "1", "tags": "硬課"}}
+    )
+    result = annotation.score(conn, sheet, [multi])
+    assert result["mapping_accuracy"] == 0.0
+    assert result["scores"]["quality"]["exact"] is None
+    assert result["tags_jaccard"] is None
+
     with pytest.raises(ValueError):
-        annotation.score(conn, sheet, [filled("C", semester="112-1", tags="不在清單的標籤")])
+        annotation.score(
+            conn, sheet, [filled("C", {url(7): {**offering, "tags": "不在清單的標籤"}})]
+        )

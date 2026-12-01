@@ -9,6 +9,7 @@ from __future__ import annotations
 import psycopg
 
 from etl.courses import FULL_SEMESTERS
+from etl.matching import NAME_CONTAINS, NAME_EXACT, NAME_SHARES_BIGRAM, name_rank, parse_meta
 from etl.synthetic import SITE_OPEN
 
 TABLES = (
@@ -157,7 +158,60 @@ CHECKS = {
         JOIN remark AS r ON r.remark_id = i.remark_id
         WHERE r.score_source <> 'User'
     """,
+    # COURSE.course_name 是最新學期 COURSE_TERM.course_name 的刻意冗餘（藍圖 3.0.11 P4-33）。
+    "課程的課名與最新學期的課名不同": """
+        SELECT count(*) FROM course AS c
+        JOIN LATERAL (
+            SELECT t.course_name FROM course_term AS t
+            WHERE t.course_code = c.course_code
+            ORDER BY t.academic_year DESC, t.term DESC
+            LIMIT 1
+        ) AS latest ON true
+        WHERE c.course_name <> latest.course_name
+    """,
 }
+
+
+# 站外評價的文章標題與對應班次的當期課名（藍圖 3.0.10 P4-31）
+ARTICLE_COURSE_NAMES = """
+    SELECT a.original_url, a.title, o.academic_year, o.term, o.serial_no, t.course_name
+    FROM external_article AS a
+    JOIN external_review AS e ON e.article_id = a.article_id
+    JOIN remark AS r ON r.remark_id = e.remark_id
+    JOIN course_offering AS o ON o.offering_id = r.offering_id
+    JOIN course_term AS t
+      ON t.course_code = o.course_code AND t.academic_year = o.academic_year AND t.term = o.term
+    WHERE a.platform = 'PTT'
+    ORDER BY a.original_url"""
+
+RANK_NAMES = {
+    NAME_EXACT: "exact",
+    NAME_CONTAINS: "contains",
+    NAME_SHARES_BIGRAM: "shares_bigram",
+    0: "none",
+}
+
+
+def article_name_ranks(conn: psycopg.Connection) -> dict:
+    """站外評價的課名相符層級（P4-31）：以 `matching.py` 的 `name_rank` 比較文章標題解析出的
+    課名與對應班次的當期課名，並列出只有共同兩字詞的文章。只用標題，不讀文章內文。"""
+    counts = dict.fromkeys(RANK_NAMES.values(), 0)
+    bigram_only = []
+    for url, title, year, term, serial, course_name in conn.execute(ARTICLE_COURSE_NAMES):
+        title_name = parse_meta(title, "").course_name or ""
+        rank = RANK_NAMES[name_rank(title_name, course_name)]
+        counts[rank] += 1
+        if rank in ("shares_bigram", "none"):
+            bigram_only.append(
+                {
+                    "url": url,
+                    "title": title,
+                    "offering": f"{year}-{term}/{serial}",
+                    "title_course_name": title_name,
+                    "offering_course_name": course_name,
+                }
+            )
+    return {"counts": counts, "shares_bigram_or_none": bigram_only}
 
 
 def collect(conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_SEMESTERS) -> dict:
@@ -232,6 +286,7 @@ def collect(conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_
             "SELECT count(DISTINCT offering_id) FROM grade_report"
         ).fetchone()[0],
     }
+    name_ranks = article_name_ranks(conn)
     database_size = conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
     conn.rollback()
     return {
@@ -240,5 +295,6 @@ def collect(conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_
         "database_bytes": database_size,
         "offerings_by_semester": [f"{y}-{t}: {n}" for y, t, n in semesters],
         "split": split,
+        "article_name_ranks": name_ranks,
         "checks": checks,
     }
