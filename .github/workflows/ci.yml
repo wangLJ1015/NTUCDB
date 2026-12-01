@@ -1,7 +1,8 @@
 # CI：機密掃描、文件連結、PR 規則（11/11 建立），以及 P1（J03）加上的
 # 後端測試、前端建置與關卡腳本。
 # 測試用的 PostgreSQL 與 MongoDB 是 CI 內的 service container，不連 Neon 或 Atlas，
-# 所以這裡不需要任何 repository secret。
+# 所以這裡不需要任何 repository secret。PostgreSQL 與 Neon 同為 18：違反 ON DELETE RESTRICT
+# 在 18 回報 23001，17 以前回報 23503（藍圖 3.0.12 P5-1）。
 name: CI
 
 on:
@@ -67,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: ntucdb_test
@@ -119,7 +120,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: ntucdb_test

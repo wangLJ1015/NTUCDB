@@ -41,7 +41,11 @@ uv run --project backend python scripts/migrate.py --target test  # test branch�
 
 ## 種子帳號
 
-三個種子帳號的 `password_hash` 都是 `!`，不是任何密碼的 bcrypt 雜湊，所以都無法登入，版控中也沒有任何密碼。`system` 永遠不能登入；`admin1`、`admin2` 要等寫入真正的 bcrypt 雜湊之後才能登入。重跑 migration 不會覆寫已經改過的帳號。
+三個種子帳號的 `password_hash` 都是 `!`，不是任何密碼的 bcrypt 雜湊，所以都無法登入，版控中也沒有任何密碼。`system` 永遠不能登入；`admin1`、`admin2` 要等寫入真正的 bcrypt 雜湊之後才能登入：以 `scripts/set_password.py` 設定（藍圖 3.0.12 P5-2，密碼以 getpass 讀入，不經命令列）。重跑 migration 不會覆寫已經改過的帳號。
+
+```bash
+uv run --project backend python scripts/set_password.py admin1
+```
 
 ## 測試
 

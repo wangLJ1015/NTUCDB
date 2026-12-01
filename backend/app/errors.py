@@ -22,8 +22,10 @@ class ApiError(Exception):
         *,
         query_id: str | None = None,
         details: list[dict[str, Any]] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
+        self.headers = headers
         self.status_code = status_code
         self.code = code
         self.message = message
@@ -38,9 +40,11 @@ def error_response(
     *,
     query_id: str | None = None,
     details: list[dict[str, Any]] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
+        headers=headers,
         content={
             "error": {
                 "code": code,
@@ -64,7 +68,12 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
         return error_response(
-            exc.status_code, exc.code, exc.message, query_id=exc.query_id, details=exc.details
+            exc.status_code,
+            exc.code,
+            exc.message,
+            query_id=exc.query_id,
+            details=exc.details,
+            headers=exc.headers,
         )
 
     @app.exception_handler(QueryNotImplemented)

@@ -1,10 +1,11 @@
 """API-62 健康檢查：只做連線測試，不讀業務資料。"""
 
-from fastapi import APIRouter, Request
+from fastapi import Request
 
+from app.api.common import make_router
 from app.errors import ApiError
 
-router = APIRouter()
+router = make_router()
 
 
 @router.get("/health")
