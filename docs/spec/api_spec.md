@@ -29,14 +29,15 @@
 | Admin | 管 | 同上，且 A02 回傳的 `admin_id` 不為空 |
 
 - 「身分」欄列出可以呼叫的最低身分：標「訪」者所有人都可呼叫，標「註」者 Admin 也可呼叫。
-- 登入成功後，後端發出 JWT，放在 cookie `ntucdb_session`：`HttpOnly`、`SameSite=Lax`、`Path=/api`，正式環境另加 `Secure`；有效期 7 天；內容只有 `sub`（`user_id`）、`iat`、`exp`。
+- 登入成功後，後端發出 JWT，放在 cookie `ntucdb_session`：`HttpOnly`、`SameSite=Lax`、`Path=/api`，正式環境另加 `Secure`；有效期 1 天（12/1 裁決，藍圖 3.0.12 P5-6）；內容只有 `sub`（`user_id`）、`iat`、`exp`。登出只清除 cookie，已發出的 token 在到期前仍有效，停權與刪除由下述 A02 檢查擋下。
 - **每次帶 cookie 的請求都以 A02 檢查帳號**（BR-04）：
   - 查不到或 `Deleted`：回 `401 unauthenticated` 並清除 cookie。
   - `Suspended`：回 `403 account_suspended`。
   - 公開端點（身分為「訪」）遇到上述情況時，改以訪客身分處理，不回錯誤。
   - A02 尚未完成時：需登入的端點回 `501`（`query_id: A02`）；公開端點以訪客身分處理。
 - 寫入請求（`POST`、`PUT`、`PATCH`、`DELETE`）檢查 `Origin` 標頭必須在設定的前端來源清單中（展示時的兩個前端都要列入），否則回 `403 forbidden`。
-- 密碼以 bcrypt 雜湊（11/12 補充修訂，R-08；DB2-05 p35–39），cost 定為 12，由後端以 Python 的 bcrypt 套件產生與驗證：A01 只取回 `password_hash`，比對在應用程式中完成，明文密碼不送進資料庫。bcrypt 只使用前 72 bytes，所以密碼長度上限以 UTF-8 的 72 bytes 計。`password_hash`（60 字元）存進長度 255 的欄位，日後提高 cost 或更換演算法仍放得下。
+- 密碼以 bcrypt 雜湊（11/12 補充修訂，R-08；DB2-05 p35–39），cost 定為 12，由後端以 Python 的 bcrypt 套件產生與驗證：A01 只取回 `password_hash`，比對在應用程式中完成，明文密碼不送進資料庫。bcrypt 只使用前 72 bytes，所以密碼長度上限以 UTF-8 的 72 bytes 計。`password_hash`（60 字元）存進長度 255 的欄位，日後提高 cost 或更換演算法仍放得下。登入成功時，若雜湊記錄的 cost 低於目前設定，以目前 cost 重新雜湊並寫回（W-31，藍圖 3.0.12 P5-3）。
+- 登入失敗次數限制（藍圖 3.0.12 P5-4）：依「`login` 正規化後（去除前後空白、轉小寫）＋來源 IP」計數，15 分鐘內失敗 5 次後，該組合在剩餘時間內的登入一律回 `429 too_many_attempts`，不再比對密碼；登入成功時清除該組合的計數。計數放在後端行程的記憶體，後端重新啟動時歸零。
 - 訪客識別碼 cookie `ntucdb_vid` 只用於行為紀錄，規格見 `nosql_spec.md` 第 3 節。
 
 ### 1.3 錯誤格式與錯誤碼
@@ -63,6 +64,7 @@
 | 409 | `name_conflict` | 新增班次時，該課該學期已有當期課名，且與請求的 `offering_course_name` 不同（BR-09，11/16） |
 | 409 | `concurrent_conflict` | 死結或序列化失敗，自動重試 3 次後仍失敗 |
 | 422 | `validation_error` | 欄位格式、範圍、必填檢查失敗，或違反 CHECK／外鍵；`details` 列出 `[{"field": "...", "message": "..."}]` |
+| 429 | `too_many_attempts` | 同一帳號與來源 IP 的登入失敗次數超過限制（API-02，第 1.2 節）；回應加 `Retry-After` 標頭（秒） |
 | 501 | `query_not_implemented` | 對應的查詢檔仍是空白；`query_id` 填查詢代號（藍圖第 4 節） |
 | 500 | `internal_error` | 其他未預期錯誤（不回傳堆疊或 SQL） |
 | 503 | `service_unavailable` | 關聯式資料庫連不上 |
@@ -122,8 +124,8 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 - 身分：訪
 - 請求：`login`（username 或 email）、`password`
 - 回應：`200` `{user_id, username, is_admin}`，設定登入 cookie
-- 錯誤：401 `invalid_credentials`（含 `system`、`Deleted`）；403 `account_suspended`
-- 查詢：A01　BR：BR-04、BR-47
+- 錯誤：401 `invalid_credentials`（含 `system`、`Deleted`）；403 `account_suspended`；429 `too_many_attempts`
+- 查詢：A01　寫入：W-31（只在需要重新雜湊時）　BR：BR-04、BR-47
 
 ### API-03 `POST /api/auth/logout` 登出
 

@@ -139,7 +139,7 @@ R-02 曾把 `MODERATION_LOG` 的 `comment_id → remark_id` 列為第二處刻�
 
 | 交易 | 隔離等級 | 防止異常的方式 |
 |---|---|---|
-| 寫入交易（W-01～W-30） | `READ COMMITTED` | 沒有 dirty read；先讀後寫的列在第一次讀取時就以 `FOR UPDATE`／`FOR SHARE` 鎖住並持有到交易結束，避免 unrepeatable read 與 lost update；以鎖住共同的上層列防止 phantom（T-03、T-05）；跨請求或跨交易的更新以版本欄位做樂觀鎖（T-04、T-07） |
+| 寫入交易（W-01～W-31） | `READ COMMITTED` | 沒有 dirty read；先讀後寫的列在第一次讀取時就以 `FOR UPDATE`／`FOR SHARE` 鎖住並持有到交易結束，避免 unrepeatable read 與 lost update；以鎖住共同的上層列防止 phantom（T-03、T-05）；跨請求或跨交易的更新以版本欄位做樂觀鎖（T-04、T-07） |
 | 依序呼叫多個查詢的讀取端點 | `REPEATABLE READ READ ONLY` | 整個回應看到同一個快照，避免兩次查詢之間的 unrepeatable read 與 phantom（`transactions.md` 第 6 節，R-05） |
 | 只有一個查詢的讀取端點、背景工作的讀取 | `READ COMMITTED` | 單一語句本身就是一個快照 |
 
@@ -159,7 +159,8 @@ R-02 曾把 `MODERATION_LOG` 的 `comment_id → remark_id` 列為第二處刻�
 
 - cost 為 12；由後端以 Python 的 bcrypt 套件產生與驗證，資料庫只存雜湊值（`app_user.password_hash`）。比對在應用程式中完成，所以 A01 只需取回雜湊值，明文密碼不會出現在 SQL 中。
 - bcrypt 只使用密碼的前 72 bytes，API 以 UTF-8 的 72 bytes 為長度上限（`api_spec.md` API-01）。
-- 硬體進步時可以提高 cost；舊雜湊仍可驗證，使用者下次登入時可重新雜湊（P5 決定是否實作）。
+- 硬體進步時可以提高 cost；舊雜湊仍可驗證。使用者登入成功時，若雜湊記錄的 cost 低於目前設定，後端以目前 cost 重新雜湊並寫回（`transactions.md` W-31，藍圖 3.0.12 P5-3），所以提高 cost 不需要使用者重設密碼。
+- 雜湊只能拖慢離線破解；線上的暴力嘗試另以登入失敗次數限制處理（`api_spec.md` 1.2，藍圖 3.0.12 P5-4）。
 
 ## 11 P4 驗證的函數相依與假設（R-06、G-17）
 

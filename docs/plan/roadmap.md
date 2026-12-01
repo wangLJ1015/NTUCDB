@@ -202,6 +202,21 @@ J11 的標註表 `docs/report/annotation/sheet_MC-Chiang-777.csv` 已合併（#7
 | P4-32 大量匯入後更新統計資訊 | ETL 各階段（課程、站外文章、成績、合成資料）匯入結束後，對寫入的表執行 `ANALYZE`；3.0.6 P4-14 的備份還原流程在還原後也執行 `ANALYZE`（`pg_dump` 不含統計資訊）。依據 DB3-02、DB3-03：planner 依賴表的統計資訊。production 已還原的資料由 wangLJ1015 手動執行一次 `ANALYZE`，agent 不對 production 執行任何寫入 |
 | P4-33 `COURSE.course_name` 的跨表冗餘（DB2-02 p20–21） | 採選項 A：`COURSE.course_name` 定義為該課最新學期的 `COURSE_TERM.course_name`，列為刻意的跨表冗餘，寫進 `design_rationale.md` 第 6 節與資料字典。寫入交易同步：API-54 改課名時更新最新學期的 `COURSE_TERM`；API-55、API-56 寫入的 `COURSE_TERM` 是最新學期時更新 `COURSE.course_name`（`transactions.md` W-24，P5 實作）。P4 以唯讀檢查確認現有資料符合，結果寫進 `data_provenance.md`，不符時依此修正 ETL |
 
+### 3.0.12 P5 開工前的裁決（12/1）
+
+#18 記錄了 P2 實作時留下的兩件事，以及課程簡報對照檢查時提出、P5 開始前要定案的事項。wangLJ1015 全部依協調者的建議裁決，都不改 schema。
+
+| 項目 | 結果 |
+|---|---|
+| P5-1 違反 `ON DELETE RESTRICT` 的 SQLSTATE | PostgreSQL 18 起回報 `23001`（`restrict_violation`），17 以前回報 `23503`，無法和「新增時外鍵不存在」區分。CI 的 PostgreSQL 由 17 升為 18，與 Neon 一致（P5 實作）。`transactions.md` 1.1 新增 `23001` 對應 500 `internal_error`：業務資料不硬刪除（H-06），只有已核准 Cascade 的表會真的刪列，API 碰到 `23001` 表示程式錯誤，測試必須抓到；`23503` 只代表新增或更新時外鍵不存在，維持 422 |
+| P5-2 種子 Admin 的密碼 | 新增 `scripts/set_password.py`（P5 實作）：以 `getpass` 讀入密碼、產生 cost 12 的 bcrypt 雜湊，經 direct 端點寫入指定帳號的 `password_hash`；不接受以命令列參數或環境變數傳入密碼，版控中不出現任何密碼，也不新增 migration。agent 只對 `test` 與開發 branch 使用；production 由 wangLJ1015 手動執行 |
+| P5-3 登入時以新 cost 重新雜湊（DB2-05） | 實作，新增 W-31：登入驗證成功後，若雜湊記錄的 cost 低於目前設定（12），以目前 cost 重新雜湊並以條件式 `UPDATE`（條件為 `password_hash` 仍是驗證時讀到的值）寫回，避免蓋掉同時進行的修改密碼。寫回失敗不影響登入結果 |
+| P5-4 登入失敗次數限制 | 依「帳號（`login` 正規化後）＋來源 IP」計數，15 分鐘內失敗 5 次後，該組合在剩餘時間內的登入一律回 429 `too_many_attempts`，不再比對密碼；登入成功時清除該組合的計數。計數放在後端行程的記憶體，不改 schema；後端重新啟動時歸零、多個後端行程不共用計數，寫進已知限制 |
+| P5-5 資料庫角色 | API 改用只有 DML 權限（`SELECT`、`INSERT`、`UPDATE`、`DELETE` 與序列的 `USAGE`）的角色連 pooled 端點，不能執行 DDL；migration、`COPY`、`pg_dump`、ETL 仍用 owner 角色走 direct 端點。建立角色與授權的 SQL 放在 `scripts/`（P5 實作），`.env.example` 與 README 註明兩個連線字串使用的角色；production 的角色由 wangLJ1015 在 Neon 建立 |
+| P5-6 登入 cookie 的有效期 | JWT 與 cookie 的有效期由 7 天縮短為 1 天，不新增 token 版本欄位（schema 變更，H-07）。登出只清除 cookie，已被竊取的 token 在到期前仍有效；停權與刪除仍由每次請求的 A02 檢查擋下。寫進已知限制 |
+
+規格同步修改：`api_spec.md` 1.2、1.3、API-02，`transactions.md` 1.1、W-31，`design_rationale.md` 第 8、10 節。
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |

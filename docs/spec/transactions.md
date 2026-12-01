@@ -22,7 +22,8 @@
 | 來源 | SQLSTATE | HTTP 與 `code` |
 |---|---|---|
 | 唯一性（主鍵、Unique、G-10 trigger） | `23505` | 409 `duplicate`（T-01 用 `ON CONFLICT DO NOTHING`，不會走到這裡） |
-| 外鍵不存在 | `23503` | 422 `validation_error`，`details.field` 填對應的請求欄位 |
+| 外鍵不存在（新增或更新參照的一方） | `23503` | 422 `validation_error`，`details.field` 填對應的請求欄位 |
+| 刪除或改鍵時仍被 `ON DELETE RESTRICT` 的外鍵參照 | `23001`（PostgreSQL 18；17 以前也回 `23503`，CI 因此與 Neon 同用 18，藍圖 3.0.12 P5-1） | 500 `internal_error`：業務資料不硬刪除（H-06），只有已核准 Cascade 的表會刪列，走到這裡表示程式錯誤，測試必須抓到 |
 | CHECK、Not Null | `23514`、`23502` | 422 `validation_error`（API 應先驗證，走到這裡表示驗證有遺漏） |
 | 併入成環（G-12 trigger） | 自訂 `NT012` | 409 `merge_cycle` |
 | 特化不完整（G-01 trigger，提交時） | 自訂 `NT001` | 500 `internal_error`（程式錯誤，測試必須抓到） |
@@ -94,6 +95,7 @@ P5 關卡：T-01～T-07 都有多執行緒測試，重複跑 20 次皆穩定（�
 | W-28 | 寫入 AI 抽取的站內評價標籤（背景工作） | 交易外：U05 讀內文與 `updated_at`（讀取當下的版本）→ 呼叫 Gemini。交易內：鎖評價檢查仍為 Published 且 `updated_at` 與 U05 讀到的相同 → 刪除該評價全部 `REMARK_TAG` 後新增、`updated_at = now()`（讓摘要批次偵測到，S01 要求 3）；不寫管理紀錄 | AL-02 | 檢查不通過時丟棄結果 |
 | W-29 | 恢復留言（API-63） | 鎖列檢查 → `status` 改為 Visible → 在 `COMMENT_MODERATION_LOG` 新增一筆 `Restore`（R-10）（T-06） | AL-04；Hidden | 404、409 |
 | W-30 | 主檔狀態變更（API-64～67） | 刪除或停開：鎖目標主檔列並檢查轉移與前提（AL-19，`state_machines.md` 第 7 節）→ 更新 `status`。恢復：依第 1 節的順序，先以 AL-18 由目標列找到並鎖住上層的系所（恢復教師、課程）或課程（恢復班次），確認為 Active，再以 AL-19 鎖目標列；兩次讀到的上層不同時整筆重試 → 更新 `status` | AL-18（恢復時）、AL-19 | 404、409 |
+| W-31 | 登入時重新雜湊（API-02，藍圖 3.0.12 P5-3） | bcrypt 驗證成功、且雜湊記錄的 cost 低於目前設定時才執行：以目前 cost 重新雜湊 → 條件式 `UPDATE app_user SET password_hash = 新值 WHERE user_id = … AND password_hash = 驗證時讀到的值`。不鎖列、不先讀取（驗證用的雜湊來自 A01） | 無；以條件式 `UPDATE` 判斷 | 0 列被更新（同時有人修改密碼）時不重試、不回錯誤，登入照常成功 |
 
 - 主檔沒有版本欄位，兩位 Admin 同時修改同一列主檔時以後寫入者為準；這是已知取捨，主檔修改頻率很低。
 - W-06、W-28 會更新 `updated_at`，讓 AI 摘要批次偵測到變動（S01 要求 3）。代價是作者若在標籤寫入前開啟編輯頁，送出時會得到 409 `stale_version`，重新整理即可；標籤通常在核准後數秒內寫入。
@@ -118,6 +120,7 @@ T-01～T-07 已在 2.1 節說明；其餘寫入動作依同樣的方式分析如
 | W-24 | lost update：兩位 Admin 同時修改同一列主檔，後寫入者為準；unrepeatable read：參照的主檔在確認後被刪除 | 前者接受（主檔沒有版本欄位，修改頻率低，見下方說明）；後者以 `FOR SHARE` 鎖被參照的列（AL-18） |
 | W-27 | 見 T-07 | |
 | W-30 | phantom：檢查「沒有 Active 課程」「沒有參與班次」後，另一個交易新增了參照它的列 | `FOR UPDATE` 鎖目標列（AL-19）；新增參照列的交易都以 `FOR SHARE` 鎖被參照的列（AL-18），兩者互斥，後到者重新檢查 |
+| W-31 | lost update：重新雜湊蓋掉同時進行的修改密碼（W-02） | 條件式 `UPDATE`：`password_hash` 必須仍是驗證時讀到的值，W-02 先提交時 W-31 更新 0 列 |
 
 ## 4 寫入交易內的鎖定與狀態檢查（允許清單）
 
