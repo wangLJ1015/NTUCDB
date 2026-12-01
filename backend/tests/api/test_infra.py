@@ -304,6 +304,7 @@ def test_summary_batch_picks_courses_that_need_it(world, app, fake_ai) -> None:
     world.offering()  # 沒有任何公開資料的課程不需要摘要
     outcomes = run_summary_batch(app.state.db, fake_ai, limit=20, max_remarks=10)
     assert [(o.course_code, o.written) for o in outcomes] == [(with_data["course_code"], True)]
-    assert (
-        run_summary_batch(app.state.db, fake_ai, limit=20, max_remarks=10) == []
-    )  # 沒有變動就不再生成
+    # 評價在上一輪的 5 分鐘緩衝內公開，下一輪會再生成一次（S01 要求 3 的已知代價）；
+    # 寫回仍以樂觀鎖保護，結果照常寫入。
+    again = run_summary_batch(app.state.db, fake_ai, limit=20, max_remarks=10)
+    assert [o.course_code for o in again] == [with_data["course_code"]]
