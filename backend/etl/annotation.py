@@ -8,8 +8,8 @@
   兩組混在一起洗牌後才依順序編號，標註者不能由 `sample_id` 推知系統是否建立了評價
   （P4-r1 建議 6）。
 * 比對（藍圖 3.0.10 P4-26、P4-27）：班次以標註的學期、教師、課名比對系統對應的班次，不用
-  標註表的流水號：學期相同、標註的教師在該班次的授課教師中、課名正規化（全形與半形、括號、
-  空白、破折號等符號）後相同或一方包含另一方，就算對應正確。學期欄有多個學期（或空白）、
+  標註表的流水號：學期相同、標註的教師在該班次的授課教師中、課名去掉括號及括號內的文字
+  （P4-29）並正規化（全形與半形、空白、破折號等符號）後相同或一方包含另一方，就算對應正確。學期欄有多個學期（或空白）、
   或 `multi_course` 為「是」的列，視為標註者認為無法對應到單一班次。分數比較四項完全相同與
   相差不超過 1 的比例、平均絕對誤差，標籤比較 Jaccard 相似度；多課的列不計入分數與標籤。
   雙人標註另外比較兩位標註者之間的一致程度。
@@ -90,6 +90,7 @@ AI_ANSWER = """
     ORDER BY r.remark_id"""
 
 SEMESTER_PATTERN = re.compile(r"\d{2,3}-[123]")
+PARENTHESIZED = re.compile(r"[(（][^()（）]*[)）]")
 
 
 def write_sheet(conn: psycopg.Connection, directory: Path) -> Path:
@@ -143,8 +144,18 @@ def human_offering(row: dict[str, str]) -> tuple[str, str, str] | None:
     return semesters[0], normalize_name(row.get("teacher", "")), row.get("course_name", "")
 
 
+def strip_parenthesized(text: str) -> str:
+    """去掉全形與半形括號及括號內的文字（P4-29），由內而外處理巢狀括號。"""
+    while True:
+        stripped = PARENTHESIZED.sub("", text)
+        if stripped == text:
+            return stripped
+        text = stripped
+
+
 def course_names_match(a: str, b: str) -> bool:
-    x, y = normalize_name(a), normalize_name(b)
+    """課名先去掉括號內的文字（P4-29），再正規化後比較：相同或一方包含另一方（P4-26）。"""
+    x, y = normalize_name(strip_parenthesized(a)), normalize_name(strip_parenthesized(b))
     return bool(x) and bool(y) and (x == y or x in y or y in x)
 
 

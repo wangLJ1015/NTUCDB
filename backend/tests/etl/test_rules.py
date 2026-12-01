@@ -470,9 +470,12 @@ def test_annotation_mapping_uses_semester_teacher_and_course_name() -> None:
     assert offering_matches(
         human_offering(row(teacher="陳炳宇")), "109-2", ["崔茂培", "陳炳宇"], "微積分4"
     )  # 標註的教師在授課教師中即可
-    # 全形與半形括號、空白視為相同；括號中的文字不同則不相同
+    # P4-29：先去掉全形與半形括號及括號內的文字，再正規化比較
     assert course_names_match("日文一上 (A)", "日文一上（A）")
-    assert not course_names_match("運動與體重管理 (專項體育)", "運動與體重管理（選修體育）")
+    assert course_names_match("運動與體重管理 (專項體育)", "運動與體重管理（選修體育）")
+    assert course_names_match("壁球初級（選修體育(A)）", "壁球初級")
+    assert not course_names_match("(專項體育)", "（專項體育）")  # 去掉後是空字串，不算相同
+    assert not course_names_match("日文一上（A）", "日文二上（A）")
     assert not course_names_match("", "日文一上")
     # 多個學期、空白學期或多課：標註者認為無法對應到單一班次
     assert human_offering(row(semester="110-1, 110-2")) is None
