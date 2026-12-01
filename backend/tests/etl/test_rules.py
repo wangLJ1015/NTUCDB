@@ -452,6 +452,35 @@ def test_annotation_sheet_does_not_reveal_the_group(tmp_path) -> None:
     assert len(without) == 10 and without != list(range(40, 50))  # 不是集中在最後 10 個編號
 
 
+def test_annotation_mapping_uses_semester_teacher_and_course_name() -> None:
+    """3.0.10 P4-26：以學期、教師、課名比對，不用流水號；課名正規化後相同或互相包含。"""
+    from etl.annotation import course_names_match, human_offering, offering_matches
+
+    def row(**values: str) -> dict[str, str]:
+        base = {"semester": "109-2", "serial_no": "99999", "teacher": "崔茂培",
+                "course_name": "微積分4-在經濟商管的應用", "multi_course": ""}  # fmt: skip
+        return {**base, **values}
+
+    teachers = ["崔茂培"]
+    assert offering_matches(human_offering(row()), "109-2", teachers, "微積分4 ─ 在經濟商管的應用")
+    assert offering_matches(human_offering(row(semester="109-2 ")), "109-2", teachers, "微積分4")
+    assert not offering_matches(human_offering(row()), "109-1", teachers, "微積分4")
+    assert not offering_matches(human_offering(row()), "109-2", ["陳炳宇"], "微積分4")
+    assert not offering_matches(human_offering(row()), "109-2", teachers, "線性代數")
+    assert offering_matches(
+        human_offering(row(teacher="陳炳宇")), "109-2", ["崔茂培", "陳炳宇"], "微積分4"
+    )  # 標註的教師在授課教師中即可
+    # 全形與半形括號、空白視為相同；括號中的文字不同則不相同
+    assert course_names_match("日文一上 (A)", "日文一上（A）")
+    assert not course_names_match("運動與體重管理 (專項體育)", "運動與體重管理（選修體育）")
+    assert not course_names_match("", "日文一上")
+    # 多個學期、空白學期或多課：標註者認為無法對應到單一班次
+    assert human_offering(row(semester="110-1, 110-2")) is None
+    assert human_offering(row(semester="")) is None
+    assert human_offering(row(multi_course="是")) is None
+    assert not offering_matches(None, "109-2", teachers, "微積分4")
+
+
 def test_fetch_retries_an_incomplete_response(monkeypatch, tmp_path) -> None:
     """回應讀到一半中斷（http.client.IncompleteRead）時重試，不讓整批中止。"""
     import http.client
