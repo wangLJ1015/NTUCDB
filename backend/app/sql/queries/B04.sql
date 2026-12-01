@@ -40,5 +40,73 @@
 -- tests: backend/tests/queries/test_b04.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
+SELECT
+    logs.target_type,
+    logs.log_id,
+    logs.action,
+    logs.reason,
+    logs.action_at,
+    logs.admin_id,
+    logs.admin_username,
+    logs.remark_id,
+    logs.comment_id,
+    logs.kind,
+    logs.course_code,
+    logs.course_name
+FROM (
+    SELECT
+        'remark'::text AS target_type,
+        ml.log_id,
+        ml.action::text AS action,
+        ml.reason::text AS reason,
+        ml.action_at,
+        ml.admin_id,
+        au.username::text AS admin_username,
+        ml.remark_id,
+        NULL::bigint AS comment_id,
+        CASE WHEN ir.remark_id IS NOT NULL THEN 'internal' ELSE 'external' END AS kind,
+        c.course_code::text AS course_code,
+        c.course_name::text AS course_name
+    FROM moderation_log AS ml
+    JOIN admin AS a ON a.admin_id = ml.admin_id
+    JOIN app_user AS au ON au.user_id = a.user_id
+    JOIN remark AS r ON r.remark_id = ml.remark_id
+    LEFT JOIN internal_review AS ir ON ir.remark_id = r.remark_id
+    JOIN course_offering AS o ON o.offering_id = r.offering_id
+    JOIN course AS c ON c.course_code = o.course_code
 
+    UNION ALL
+
+    SELECT
+        'comment'::text,
+        cml.log_id,
+        cml.action::text,
+        cml.reason::text,
+        cml.action_at,
+        cml.admin_id,
+        au.username::text,
+        cm.remark_id,
+        cml.comment_id,
+        CASE WHEN ir.remark_id IS NOT NULL THEN 'internal' ELSE 'external' END,
+        c.course_code::text,
+        c.course_name::text
+    FROM comment_moderation_log AS cml
+    JOIN admin AS a ON a.admin_id = cml.admin_id
+    JOIN app_user AS au ON au.user_id = a.user_id
+    JOIN comment AS cm ON cm.comment_id = cml.comment_id
+    JOIN remark AS r ON r.remark_id = cm.remark_id
+    LEFT JOIN internal_review AS ir ON ir.remark_id = r.remark_id
+    JOIN course_offering AS o ON o.offering_id = r.offering_id
+    JOIN course AS c ON c.course_code = o.course_code
+) AS logs
+WHERE (%(target_type)s::text IS NULL OR logs.target_type = %(target_type)s::text)
+  AND (%(admin_id)s::bigint IS NULL OR logs.admin_id = %(admin_id)s::bigint)
+  AND (%(action)s::text IS NULL OR logs.action = %(action)s::text)
+  AND (%(remark_id)s::bigint IS NULL OR logs.remark_id = %(remark_id)s::bigint)
+  AND (%(comment_id)s::bigint IS NULL OR logs.comment_id = %(comment_id)s::bigint)
+  AND (%(course_code)s::text IS NULL OR logs.course_code = %(course_code)s::text)
+  AND (%(from_time)s::timestamptz IS NULL OR logs.action_at >= %(from_time)s::timestamptz)
+  AND (%(to_time)s::timestamptz IS NULL OR logs.action_at < %(to_time)s::timestamptz)
+ORDER BY logs.action_at DESC, logs.target_type DESC, logs.log_id DESC
+LIMIT %(limit)s OFFSET %(offset)s
 -- END SQL

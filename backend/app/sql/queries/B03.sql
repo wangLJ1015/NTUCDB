@@ -66,5 +66,102 @@
 -- tests: backend/tests/queries/test_b03.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+SELECT
+    g.report_id,
+    g.status,
+    o.offering_id,
+    c.course_code,
+    c.course_name,
+    o.academic_year,
+    o.term,
+    o.serial_no,
+    o.class_code,
+    ct.course_name AS offering_course_name,
+    ARRAY(
+        SELECT oi.instructor_id
+        FROM offering_instructor AS oi
+        WHERE oi.offering_id = o.offering_id
+        ORDER BY oi.instructor_id
+    ) AS instructor_ids,
+    ARRAY(
+        SELECT i.instructor_name::text
+        FROM offering_instructor AS oi
+        JOIN instructor AS i ON i.instructor_id = oi.instructor_id
+        WHERE oi.offering_id = o.offering_id
+        ORDER BY oi.instructor_id
+    ) AS instructor_names,
+    g.class_size,
+    g.pct_a_plus,
+    g.pct_a,
+    g.pct_a_minus,
+    g.pct_b_plus,
+    g.pct_b,
+    g.pct_b_minus,
+    g.pct_c_plus,
+    g.pct_c,
+    g.pct_c_minus,
+    g.pct_f,
+    u.username AS submitter_username,
+    (u.username = 'system') AS is_system_submitter,
+    g.submitted_at,
+    (g.submitter_id = %(viewer_user_id)s) AS is_own,
+    cur.report_id AS current_report_id,
+    cur.class_size AS current_class_size,
+    cur.pct_a_plus AS current_pct_a_plus,
+    cur.pct_a AS current_pct_a,
+    cur.pct_a_minus AS current_pct_a_minus,
+    cur.pct_b_plus AS current_pct_b_plus,
+    cur.pct_b AS current_pct_b,
+    cur.pct_b_minus AS current_pct_b_minus,
+    cur.pct_c_plus AS current_pct_c_plus,
+    cur.pct_c AS current_pct_c,
+    cur.pct_c_minus AS current_pct_c_minus,
+    cur.pct_f AS current_pct_f,
+    CASE
+        WHEN cur.report_id IS NOT NULL THEN GREATEST(
+            ABS(COALESCE(g.pct_a_plus, 0) - COALESCE(cur.pct_a_plus, 0)),
+            ABS(COALESCE(g.pct_a, 0) - COALESCE(cur.pct_a, 0)),
+            ABS(COALESCE(g.pct_a_minus, 0) - COALESCE(cur.pct_a_minus, 0)),
+            ABS(COALESCE(g.pct_b_plus, 0) - COALESCE(cur.pct_b_plus, 0)),
+            ABS(COALESCE(g.pct_b, 0) - COALESCE(cur.pct_b, 0)),
+            ABS(COALESCE(g.pct_b_minus, 0) - COALESCE(cur.pct_b_minus, 0)),
+            ABS(COALESCE(g.pct_c_plus, 0) - COALESCE(cur.pct_c_plus, 0)),
+            ABS(COALESCE(g.pct_c, 0) - COALESCE(cur.pct_c, 0)),
+            ABS(COALESCE(g.pct_c_minus, 0) - COALESCE(cur.pct_c_minus, 0)),
+            ABS(COALESCE(g.pct_f, 0) - COALESCE(cur.pct_f, 0))
+        )
+    END AS max_abs_diff,
+    (
+        SELECT COUNT(*)
+        FROM grade_report AS p
+        WHERE p.offering_id = g.offering_id
+          AND p.status = 'Published'
+          AND p.report_id <> g.report_id
+    ) AS published_count
+FROM grade_report AS g
+JOIN course_offering AS o ON o.offering_id = g.offering_id
+JOIN course AS c ON c.course_code = o.course_code
+JOIN course_term AS ct
+    ON ct.course_code = o.course_code
+    AND ct.academic_year = o.academic_year
+    AND ct.term = o.term
+JOIN app_user AS u ON u.user_id = g.submitter_id
+LEFT JOIN LATERAL (
+    SELECT
+        p.report_id, p.class_size,
+        p.pct_a_plus, p.pct_a, p.pct_a_minus,
+        p.pct_b_plus, p.pct_b, p.pct_b_minus,
+        p.pct_c_plus, p.pct_c, p.pct_c_minus,
+        p.pct_f
+    FROM grade_report AS p
+    WHERE p.offering_id = g.offering_id
+      AND p.status = 'Published'
+      AND p.report_id <> g.report_id
+    ORDER BY p.submitted_at DESC, p.report_id DESC
+    LIMIT 1
+) AS cur ON true
+WHERE g.status = %(status)s
+  AND (%(course_code)s::text IS NULL OR o.course_code = %(course_code)s::text)
+ORDER BY g.submitted_at, g.report_id
+LIMIT %(limit)s OFFSET %(offset)s
 -- END SQL

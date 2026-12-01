@@ -34,5 +34,69 @@
 -- tests: backend/tests/queries/test_b05.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+WITH remark_stats AS (
+    SELECT
+        r.offering_id,
+        COUNT(ir.remark_id) AS internal_count,
+        COUNT(er.remark_id) AS external_count,
+        COUNT(*) FILTER (WHERE r.status = 'Published') AS published_remark_count,
+        SUM(r.like_count)::bigint AS like_count
+    FROM remark AS r
+    LEFT JOIN internal_review AS ir ON ir.remark_id = r.remark_id
+    LEFT JOIN external_review AS er ON er.remark_id = r.remark_id
+    GROUP BY r.offering_id
+),
+comment_stats AS (
+    SELECT r.offering_id, COUNT(*) AS comment_count
+    FROM comment AS cm
+    JOIN remark AS r ON r.remark_id = cm.remark_id
+    WHERE cm.status = 'Visible'
+    GROUP BY r.offering_id
+),
+grade_stats AS (
+    SELECT g.offering_id, COUNT(*) AS grade_report_count
+    FROM grade_report AS g
+    GROUP BY g.offering_id
+)
+SELECT
+    o.offering_id,
+    o.academic_year,
+    o.term,
+    o.serial_no,
+    o.class_code,
+    ct.course_name AS offering_course_name,
+    ARRAY(
+        SELECT oi.instructor_id
+        FROM offering_instructor AS oi
+        WHERE oi.offering_id = o.offering_id
+        ORDER BY oi.instructor_id
+    ) AS instructor_ids,
+    ARRAY(
+        SELECT i.instructor_name::text
+        FROM offering_instructor AS oi
+        JOIN instructor AS i ON i.instructor_id = oi.instructor_id
+        WHERE oi.offering_id = o.offering_id
+        ORDER BY oi.instructor_id
+    ) AS instructor_names,
+    COALESCE(rs.internal_count, 0) AS internal_count,
+    COALESCE(rs.external_count, 0) AS external_count,
+    COALESCE(rs.published_remark_count, 0) AS published_remark_count,
+    COALESCE(gs.grade_report_count, 0) AS grade_report_count,
+    COALESCE(cs.comment_count, 0) AS comment_count,
+    COALESCE(rs.like_count, 0) AS like_count
+FROM course_offering AS o
+JOIN course_term AS ct
+    ON ct.course_code = o.course_code
+    AND ct.academic_year = o.academic_year
+    AND ct.term = o.term
+LEFT JOIN remark_stats AS rs ON rs.offering_id = o.offering_id
+LEFT JOIN comment_stats AS cs ON cs.offering_id = o.offering_id
+LEFT JOIN grade_stats AS gs ON gs.offering_id = o.offering_id
+WHERE o.course_code = %(from_course_code)s
+  AND EXISTS (
+      SELECT 1
+      FROM course AS t
+      WHERE t.course_code = %(into_course_code)s
+  )
+ORDER BY o.academic_year DESC, o.term DESC, o.serial_no
 -- END SQL
