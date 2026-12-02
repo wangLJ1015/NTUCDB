@@ -1,6 +1,6 @@
 # NoSQL 規格（MongoDB Atlas）
 
-> 2026-11-11 新增，依開發藍圖 D-01、P6 與課程對 NoSQL 的要求（`docs/course/DB115-1_project.pdf` 3.2.2 節）；2026-11-12 依藍圖 3.0.2 節 R-03 新增按讚與收藏事件。
+> 2026-11-11 新增，依開發藍圖 D-01、P6 與課程對 NoSQL 的要求（`docs/course/DB115-1_project.pdf` 3.2.2 節）；2026-11-12 依藍圖 3.0.2 節 R-03 新增按讚與收藏事件；2026-12-02 依藍圖 3.0.13 節 P6-1 移除 `interaction_events.remark_kind`。
 > 讀取（N01、N02 的 MongoDB 部分）由組員撰寫；寫入、索引、合成資料與備份由 agent 在 P6 實作。
 
 ## 1 為什麼放 NoSQL
@@ -69,9 +69,9 @@ API-19～22 的交易提交後，只有真的新增或刪除了一列時才寫�
 | `visitor_id` | string | 是 | 同上；不存 `user_id`（第 3 節） |
 | `is_registered` | bool | 是 | 一律為 `true`（這些操作需要登入，BR-31） |
 | `remark_id` | long | 是 | 評價代號 |
-| `remark_kind` | string | 是 | `internal` 或 `external` |
 | `course_code` | string | 是 | 事件發生時評價所屬的課程（AL-03 讀到的值）；整併後不改寫 |
 
+- 不存評價種類（站內或站外）：種類在評價建立後不會改變，需要時以 `remark_id` 對回關聯式資料庫的 `INTERNAL_REVIEW`、`EXTERNAL_REVIEW`。取消按讚、取消收藏的交易只經由班次讀出 `course_code`（`transactions.md` AL-03），不讀種類（2026-12-02，藍圖 3.0.13 P6-1）。
 - 關聯式資料庫中的 `REMARK_LIKE`、`BOOKMARK` 與 `REMARK.like_count` 才是目前狀態的依據；事件只記歷史。事件寫入失敗時歷史會少一筆，但不影響目前狀態與任何業務規則（第 4 節）。
 - 可供分析的例子：按讚後又取消的比例、讚數隨時間的變化、某段期間被收藏最多的課程。查詢清單（`query_catalog.md`）目前沒有使用這個集合的查詢；之後若要新增，依 AGENTS.md H-04 先改規格。
 

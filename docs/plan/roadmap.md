@@ -227,6 +227,17 @@ P5-r1 的其他建議交給實作者處理，不改規格：建議 4 補送 `que
 
 規格同步修改：`api_spec.md` 1.2、1.3、API-02、第 9 節，`transactions.md` 1.1、W-23、W-24、W-31、AL-03、AL-11、AL-12、AL-21、AL-22、第 5 節，`design_rationale.md` 第 8、10 節。
 
+### 3.0.13 P6 實作時的裁決（12/2）
+
+P6 實作者回報兩處規格衝突，wangLJ1015 依協調者的建議裁決，都不改 schema。
+
+| 項目 | 結果 |
+|---|---|
+| P6-1 `interaction_events.remark_kind` | `nosql_spec.md` 2.3 原本把 `remark_kind` 列為必填，但取消按讚、取消收藏的交易依 AL-03 只經由班次讀出 `course_code`，不讀評價種類，`unlike`、`unbookmark` 事件寫不出這個欄位。改為四種事件都不存 `remark_kind`：種類在評價建立後不會改變，需要時以 `remark_id` 對回關聯式資料庫；`query_catalog.md` 也沒有查詢用到這個集合。AL-03 與 P5 的交易不變。不採用的做法：擴充 AL-03 在取消時一併讀出種類（要改已合併的 P5 交易），或只讓取消事件的種類可為空值（同一集合格式不一致） |
+| P6-2 API-60 執行 N01、N02 的 MongoDB 部分 | P6 的工作不含執行組員撰寫的 aggregation pipeline，API-60 的 N01、N02 在 P6 維持 501。後端以 `.aggregate()` 執行查詢檔的 pipeline 時，`scripts/gate.py` 的 query-boundary 會視為查詢檔以外的 MongoDB 讀取，允許清單也沒有對應項目；這部分移到 P9 接上組員查詢時處理，屆時由協調者提出新增 AL 項目與調整 `scripts/gate.py` 的做法，經 wangLJ1015 同意後實作（H-04） |
+
+規格同步修改：`nosql_spec.md` 2.3。
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
