@@ -211,6 +211,8 @@ def test_interaction_events_only_when_a_row_changed(world, app) -> None:
         recorded[0]["course_code"] == offering["course_code"]
         and recorded[0]["remark_kind"] == "internal"
     )
+    # 取消按讚、取消收藏也經由班次讀出 course_code（AL-03，P5-10）
+    assert {p["course_code"] for p in recorded} == {offering["course_code"]}
 
 
 def test_bookmark(world) -> None:

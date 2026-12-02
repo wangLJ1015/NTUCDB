@@ -224,8 +224,37 @@ def run_course_summary(
     return summarize_rows(db, ai, rows)
 
 
-def extract_remark_tags(db: Database, ai: AiClient | None, remark_id: int) -> bool:
-    """W-28：U05（Admin 身分）讀內文與版本 → AI 抽取 → 版本相同才寫回。"""
+class TagRetryList:
+    """標籤抽取失敗的評價（藍圖 3.0.12 P5-8）：下一輪摘要批次開始前先重試。
+
+    放在後端行程的記憶體，後端重新啟動時清空（已知限制，api_spec.md 第 9 節）。
+    """
+
+    def __init__(self) -> None:
+        self._ids: set[int] = set()
+        self._lock = threading.Lock()
+
+    def add(self, remark_id: int) -> None:
+        with self._lock:
+            self._ids.add(remark_id)
+
+    def discard(self, remark_id: int) -> None:
+        with self._lock:
+            self._ids.discard(remark_id)
+
+    def snapshot(self) -> list[int]:
+        with self._lock:
+            return sorted(self._ids)
+
+
+def extract_remark_tags(
+    db: Database, ai: AiClient | None, remark_id: int, retry: TagRetryList | None = None
+) -> bool:
+    """W-28：U05（Admin 身分）讀內文與版本 → AI 抽取 → 版本相同才寫回。
+
+    AI 或寫回失敗時把評價放進重試清單；寫入成功、或評價已不需要抽取（不再公開、
+    版本已改變）時從清單移除。
+    """
     if ai is None:
         return False
     try:
@@ -238,14 +267,35 @@ def extract_remark_tags(db: Database, ai: AiClient | None, remark_id: int) -> bo
         logger.info("U05 尚未完成，略過標籤抽取")
         return False
     if not rows or rows[0]["kind"] != "internal" or rows[0]["status"] != "Published":
+        if retry is not None:
+            retry.discard(remark_id)
         return False
     row = rows[0]
     try:
         tags = ai.extract_tags(row["content"] or "")
+        written = db.write(lambda tx: write_ai_tags(tx, remark_id, row["updated_at"], tags))
     except Exception:
-        logger.exception("評價 %s 的標籤抽取失敗，下次批次重試", remark_id)
+        logger.exception("評價 %s 的標籤抽取失敗，下一輪批次重試", remark_id)
+        if retry is not None:
+            retry.add(remark_id)
         return False
-    return db.write(lambda tx: write_ai_tags(tx, remark_id, row["updated_at"], tags))
+    if retry is not None:
+        retry.discard(remark_id)  # 寫入成功，或版本已改變而丟棄結果
+    return written
+
+
+def run_batch(
+    db: Database,
+    ai: AiClient | None,
+    retry: TagRetryList,
+    *,
+    limit: int,
+    max_remarks: int,
+) -> list[SummaryOutcome]:
+    """每小時的批次：先重試標籤抽取失敗的評價（P5-8），再生成需要更新的摘要。"""
+    for remark_id in retry.snapshot():
+        extract_remark_tags(db, ai, remark_id, retry)
+    return run_summary_batch(db, ai, limit=limit, max_remarks=max_remarks)
 
 
 class JobRunner:
@@ -270,6 +320,7 @@ class JobRunner:
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ntucdb-jobs")
         self._stop = threading.Event()
         self._timer: threading.Thread | None = None
+        self.tag_retry = TagRetryList()
 
     def start(self) -> None:
         if self.periodic and self._timer is None:
@@ -278,11 +329,12 @@ class JobRunner:
 
     def _loop(self) -> None:
         while not self._stop.wait(self.interval_seconds):
-            self.submit(
-                lambda: run_summary_batch(
-                    self.db, self.ai, limit=self.batch_size, max_remarks=self.max_remarks
-                )
-            )
+            self.submit(self.run_batch)
+
+    def run_batch(self) -> list[SummaryOutcome]:
+        return run_batch(
+            self.db, self.ai, self.tag_retry, limit=self.batch_size, max_remarks=self.max_remarks
+        )
 
     def submit(self, fn: Callable[[], Any]) -> Future[Any] | None:
         if self._stop.is_set():
@@ -303,7 +355,7 @@ class JobRunner:
         )
 
     def queue_tag_extraction(self, remark_id: int) -> Future[Any] | None:
-        return self.submit(lambda: extract_remark_tags(self.db, self.ai, remark_id))
+        return self.submit(lambda: extract_remark_tags(self.db, self.ai, remark_id, self.tag_retry))
 
     def close(self) -> None:
         self._stop.set()

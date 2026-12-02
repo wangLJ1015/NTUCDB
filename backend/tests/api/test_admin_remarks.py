@@ -182,6 +182,8 @@ def test_article_status_transitions(world, events) -> None:
         client.put("/api/admin/articles/999/status", json={"status": "Broken"}).status_code == 404
     )
     assert ("article.changed", {"article_id": article["article_id"]}) in events
+    # Active 與 Broken 互轉也通知後臺佇列（link_status 改變）
+    assert ("queue.changed", {"queue": "remarks"}) in events
 
 
 def test_move_remark_and_invalidate_source_summary(world, events) -> None:

@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import Depends, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
-from app.api.common import db_of, make_router, validation_error
+from app.api.common import db_of, make_router
 from app.auth import (
     Viewer,
     clear_session_cookie,
@@ -150,8 +150,6 @@ def change_password(
     body: PasswordBody, request: Request, viewer: Viewer = Depends(require_user)
 ) -> Response:
     """API-05（W-02）。"""
-    if body.new_password == body.current_password:
-        raise validation_error("new_password", "新密碼與目前密碼相同")
     new_hash = hash_password(body.new_password, request.app.state.settings.bcrypt_cost)
     assert viewer.user_id is not None
     db_of(request).write(

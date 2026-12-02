@@ -495,3 +495,57 @@ def test_analytics(world) -> None:
     )
     assert res.status_code == 501 and res.json()["error"]["query_id"] == "N01"
     assert world.client(world.user()).get("/api/admin/analytics/X01").status_code == 403
+
+
+def test_course_name_sync_invalidates_summary(world) -> None:
+    """P5-11：API-55、API-56 的課名同步實際改變 COURSE.course_name 時讓摘要失效。"""
+    offering = world.offering(academic_year=115, term=1)
+    code = offering["course_code"]
+    client = world.client(world.user(admin=True))
+
+    def set_summary() -> None:
+        world.conn.execute(
+            "UPDATE course SET ai_summary = 'S', ai_summary_updated_at = now() "
+            "WHERE course_code = %(c)s",
+            {"c": code},
+        )
+
+    set_summary()
+    res = client.post(
+        "/api/admin/offerings",
+        json={
+            "course_code": code,
+            "academic_year": 115,
+            "term": 1,
+            "serial_no": "70001",
+            "class_code": "02",
+            "instructor_ids": [offering["instructor_id"]],
+        },
+    )
+    assert res.status_code == 201
+    assert _course(world, code)["ai_summary"] == "S"  # 沿用既有學期，課名沒變
+    res = client.post(
+        "/api/admin/offerings",
+        json={
+            "course_code": code,
+            "academic_year": 115,
+            "term": 2,
+            "serial_no": "70002",
+            "offering_course_name": "下學期新名",
+            "instructor_ids": [offering["instructor_id"]],
+        },
+    )
+    assert res.status_code == 201
+    assert _course(world, code)["course_name"] == "下學期新名"
+    assert _course(world, code)["ai_summary"] is None
+    set_summary()
+    path = f"/api/admin/offerings/{offering['offering_id']}"
+    assert client.patch(path, json={"offering_course_name": "舊學期改名"}).status_code == 200
+    assert _course(world, code)["ai_summary"] == "S"  # 不是最新學期，COURSE 不變
+    new_id = res.json()["offering_id"]
+    res = client.patch(
+        f"/api/admin/offerings/{new_id}", json={"offering_course_name": "最新學期改名"}
+    )
+    assert res.status_code == 200
+    assert _course(world, code)["course_name"] == "最新學期改名"
+    assert _course(world, code)["ai_summary"] is None

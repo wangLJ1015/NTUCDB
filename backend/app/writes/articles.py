@@ -42,7 +42,7 @@ SET status = 'Hidden'
 FROM course_offering AS o
 WHERE r.remark_id = ANY(%(remark_ids)s) AND r.status = 'Published'
   AND o.offering_id = r.offering_id
-RETURNING r.remark_id, o.course_code
+RETURNING r.remark_id, o.course_code -- AL-11（經由班次讀出 course_code 供 SSE，P5-10）
 """
 
 INSERT_HIDE_LOG = """
@@ -113,6 +113,7 @@ def set_status(
             for r in sorted(changed, key=lambda item: item["remark_id"]):
                 hidden.append(r["remark_id"])
                 tx.emit("remark.changed", remark_id=r["remark_id"], course_code=r["course_code"])
-            tx.emit("queue.changed", queue="remarks")
     tx.emit("article.changed", article_id=article_id)
+    # 任何轉移都會改變後臺佇列中站外評價的 link_status（P5-r1 建議 4）
+    tx.emit("queue.changed", queue="remarks")
     return {"article_id": article_id, "status": status, "hidden_remark_ids": hidden}

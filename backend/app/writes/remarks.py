@@ -154,13 +154,14 @@ WHERE user_id = %(user_id)s AND remark_id = %(remark_id)s
 RETURNING remark_id
 """
 
-# T-01：以「目前值加減 1」的單一 UPDATE 完成；不更新 updated_at。
+# T-01：以「目前值加減 1」的單一 UPDATE 完成；不更新 updated_at。經由班次讀出
+# course_code 供 SSE 事件使用（AL-03，P5-10）。
 ADJUST_LIKE_COUNT = """
 UPDATE remark AS r
 SET like_count = r.like_count + %(delta)s
 FROM course_offering AS o
 WHERE r.remark_id = %(remark_id)s AND o.offering_id = r.offering_id
-RETURNING o.course_code
+RETURNING o.course_code -- AL-03
 """
 
 INSERT_BOOKMARK = """
@@ -171,9 +172,11 @@ RETURNING remark_id
 """
 
 DELETE_BOOKMARK = """
-DELETE FROM bookmark
-WHERE user_id = %(user_id)s AND remark_id = %(remark_id)s
-RETURNING remark_id
+DELETE FROM bookmark AS b
+USING remark AS r, course_offering AS o
+WHERE b.user_id = %(user_id)s AND b.remark_id = %(remark_id)s
+  AND r.remark_id = b.remark_id AND o.offering_id = r.offering_id
+RETURNING b.remark_id, o.course_code -- AL-03
 """
 
 INSERT_COMMENT = """
@@ -412,13 +415,14 @@ def set_bookmark(tx: Tx, user_id: int, remark_id: int, bookmarked: bool) -> dict
             "remark_kind": info["kind"],
             "course_code": info["course_code"],
         }
-    if tx.one(DELETE_BOOKMARK, params) is None:
+    deleted = tx.one(DELETE_BOOKMARK, params)
+    if deleted is None:
         return None
     return {
         "event_type": "unbookmark",
         "remark_id": remark_id,
         "remark_kind": None,
-        "course_code": None,
+        "course_code": deleted["course_code"],
     }
 
 

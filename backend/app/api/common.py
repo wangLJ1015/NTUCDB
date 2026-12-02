@@ -183,7 +183,9 @@ def is_recently_offered(request: Request, row: Row) -> bool:
     """BR-51：目前學期或前一個學期有 Active 的班次。
 
     依藍圖 3.0.7 P4-19，以 U02／U01 回傳的 last_offered_*（最晚的 Active 班次）判斷：
-    最晚的 Active 班次不早於前一個學期，就表示這兩個學期（或之後）有開課。
+    最晚的 Active 班次不早於前一個學期，就表示這兩個學期（或之後）有開課。已知限制
+    （README「後端 API」）：最晚的班次是前一學期之後的暑期或比目前學期更晚時，即使
+    這兩個學期都沒有開課也會判為真。
     """
     settings = request.app.state.settings
     last = term_tuple(row["last_offered_year"], row["last_offered_term"])

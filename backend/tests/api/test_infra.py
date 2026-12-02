@@ -151,10 +151,10 @@ def test_events_are_published_only_after_commit(world, events) -> None:
 # ----------------------------------------------------------------------
 
 
-def _error(conn, statement: str) -> psycopg.Error:
+def _error(conn, statement: str, **params) -> psycopg.Error:
     with pytest.raises(psycopg.Error) as info:
         with conn.transaction():
-            conn.execute(statement)
+            conn.execute(statement, params)
     return info.value
 
 
@@ -163,7 +163,7 @@ def test_db_error_mapping(world) -> None:
     world.internal(offering, world.user())  # 評價以 RESTRICT 參照班次
     conn = world.conn
     restrict = _error(
-        conn, f"DELETE FROM course_offering WHERE offering_id = {offering['offering_id']}"
+        conn, "DELETE FROM course_offering WHERE offering_id = %(o)s", o=offering["offering_id"]
     )
     assert restrict.sqlstate in {"23001", "23503"}
     if restrict.sqlstate == "23001":  # PostgreSQL 18：RESTRICT 是程式錯誤
@@ -183,15 +183,16 @@ def test_db_error_mapping(world) -> None:
     assert map_db_error(check).status_code == 422
     dept = world.f.insert("department")
     unique = _error(
-        conn, f"INSERT INTO department VALUES ('{dept['dept_code']}', 'x', 'y', 'Active')"
+        conn, "INSERT INTO department VALUES (%(d)s, 'x', 'y', 'Active')", d=dept["dept_code"]
     )
     assert (map_db_error(unique).status_code, map_db_error(unique).code) == (409, "duplicate")
     a = world.f.insert("course")
     b = world.f.insert("course", merged_into=a["course_code"])
     cycle = _error(
         conn,
-        f"UPDATE course SET merged_into = '{b['course_code']}' WHERE course_code = "
-        f"'{a['course_code']}'",
+        "UPDATE course SET merged_into = %(b)s WHERE course_code = %(a)s",
+        a=a["course_code"],
+        b=b["course_code"],
     )
     assert (map_db_error(cycle).status_code, map_db_error(cycle).code) == (409, "merge_cycle")
 
@@ -308,3 +309,42 @@ def test_summary_batch_picks_courses_that_need_it(world, app, fake_ai) -> None:
     # 寫回仍以樂觀鎖保護，結果照常寫入。
     again = run_summary_batch(app.state.db, fake_ai, limit=20, max_remarks=10)
     assert [o.course_code for o in again] == [with_data["course_code"]]
+
+
+def test_failed_tag_extraction_is_retried_in_next_batch(world, app, fake_ai) -> None:
+    """P5-8：抽取失敗的評價放進重試清單，下一輪批次開始前先重試。"""
+    from app.jobs import TagRetryList, extract_remark_tags, run_batch
+
+    offering = world.offering()
+    remark = world.internal(offering, world.user())
+
+    class FailingAi:
+        def extract_tags(self, content: str) -> list[str]:
+            raise RuntimeError("Gemini 暫時無法使用")
+
+        def summarize(self, course):  # pragma: no cover
+            raise RuntimeError("不應呼叫")
+
+    retry = TagRetryList()
+    assert extract_remark_tags(app.state.db, FailingAi(), remark["remark_id"], retry) is False
+    assert retry.snapshot() == [remark["remark_id"]]
+    run_batch(app.state.db, fake_ai, retry, limit=20, max_remarks=10)
+    assert retry.snapshot() == []
+    tags = world.rows(
+        "SELECT tag FROM remark_tag WHERE remark_id = %(r)s ORDER BY tag", r=remark["remark_id"]
+    )
+    assert [r["tag"] for r in tags] == ["涼課", "甜課"]
+
+
+def test_retry_list_drops_remarks_that_no_longer_need_tags(world, app, fake_ai) -> None:
+    from app.jobs import TagRetryList, run_batch
+
+    offering = world.offering()
+    hidden = world.internal(offering, world.user(), status="Hidden")
+    retry = TagRetryList()
+    retry.add(hidden["remark_id"])
+    run_batch(app.state.db, fake_ai, retry, limit=20, max_remarks=10)
+    assert retry.snapshot() == []
+    assert (
+        world.rows("SELECT 1 FROM remark_tag WHERE remark_id = %(r)s", r=hidden["remark_id"]) == []
+    )

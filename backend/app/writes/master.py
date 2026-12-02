@@ -170,6 +170,7 @@ WHERE c.course_code = %(course_code)s
       LIMIT 1
   ) -- AL-22
   AND c.course_name IS DISTINCT FROM t.course_name
+RETURNING c.course_code
 """
 
 RENAME_LATEST_TERM = """
@@ -264,7 +265,7 @@ INSERT INTO course_term (course_code, academic_year, term, course_name)
 SELECT course_code, %(new_year)s, %(new_term)s, course_name
 FROM course_term
 WHERE course_code = %(course_code)s AND academic_year = %(old_year)s AND term = %(old_term)s
-ON CONFLICT DO NOTHING -- AL-15
+ON CONFLICT DO NOTHING -- AL-21（API-56 改學期時讀原學期的課名，P5-9）
 """
 
 RENAME_COURSE_TERM = """
@@ -363,9 +364,9 @@ def _set_instructors(tx: Tx, offering_id: int, instructor_ids: list[int], *, rep
     )
 
 
-def sync_course_name(tx: Tx, course_code: str) -> None:
-    """P4-33：COURSE.course_name 等於最新學期的 COURSE_TERM.course_name。"""
-    tx.execute(SYNC_COURSE_NAME, {"course_code": course_code})
+def sync_course_name(tx: Tx, course_code: str) -> bool:
+    """P4-33：COURSE.course_name 等於最新學期的 COURSE_TERM.course_name；回傳是否實際改變。"""
+    return tx.one(SYNC_COURSE_NAME, {"course_code": course_code}) is not None
 
 
 def _target_missing_or_inactive(tx: Tx, lock_sql: str, key_name: str, key: Any) -> None:
@@ -503,8 +504,8 @@ def create_offering(tx: Tx, values: dict[str, Any], instructor_ids: list[int]) -
     )
     assert row is not None
     _set_instructors(tx, row["offering_id"], instructor_ids, replace=False)
-    if inserted_term:
-        sync_course_name(tx, course_code)
+    if inserted_term and sync_course_name(tx, course_code):
+        invalidate_summary(tx, course_code)  # 課名是 S01 用到的欄位（BR-41，P5-11）
     tx.emit("course.changed", course_code=course_code)
     return row
 
@@ -577,12 +578,11 @@ def update_offering(
                 "course_name": name,
             },
         )
-    if name is not None or term_changed:
-        sync_course_name(tx, course_code)
+    renamed = (name is not None or term_changed) and sync_course_name(tx, course_code)
     if values.get("instructor_ids") is not None:
         _set_instructors(tx, offering_id, values["instructor_ids"], replace=True)
-    if term_changed:
-        invalidate_summary(tx, course_code)
+    if term_changed or renamed:
+        invalidate_summary(tx, course_code)  # 學期改變，或課名同步改變了 COURSE（P5-11）
     tx.emit("course.changed", course_code=course_code)
     return {"offering_id": offering_id}
 
