@@ -8,3 +8,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [lint.isort]
 known-first-party = ["app", "backup", "gate", "migrate", "pgtools", "restore", "tests"]
+
+[lint.flake8-bugbear]
+# FastAPI 的依賴注入寫在參數預設值（P5）。
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

@@ -37,11 +37,24 @@ class Settings(BaseSettings):
     mongodb_test_db: str = "ntucdb_test"
 
     gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
     jwt_secret: str | None = None
     frontend_origins: str = "http://localhost:5173,http://localhost:5174"
 
     current_academic_year: int = 115
     current_term: int = 1
+
+    # 登入（api_spec.md 1.2；藍圖 3.0.12 P5-3、P5-4、P5-6）
+    bcrypt_cost: int = 12
+    session_ttl_seconds: int = 86_400
+    login_max_failures: int = 5
+    login_window_seconds: int = 900
+
+    # 背景工作（api_spec.md 第 9 節）：AI 摘要批次每小時一次
+    ai_jobs_enabled: bool = True
+    ai_summary_interval_seconds: int = 3600
+    ai_summary_batch_size: int = 20
+    ai_summary_max_remarks: int = 30
 
     @property
     def is_production(self) -> bool:

@@ -93,6 +93,26 @@ cd NTUCDB
 
 展示併行控制時要開第二個前端：`npm run dev --prefix frontend -- --port 5174`。
 
+## 後端 API（P5）
+
+端點、權限與錯誤碼見 [`docs/spec/api_spec.md`](docs/spec/api_spec.md)，寫入交易與併行控制見 [`docs/spec/transactions.md`](docs/spec/transactions.md)。
+
+- 種子的 Admin（`admin1`、`admin2`）要先設定密碼才能登入。密碼以 getpass 讀入，不經命令列：
+
+  ```bash
+  uv run --project backend python scripts/set_password.py admin1
+  ```
+
+- 資料庫角色：`DATABASE_URL`（pooled 端點）給 API 用，使用只有 DML 權限的角色；`DATABASE_URL_DIRECT`（direct 端點）給 migration、`COPY`、`pg_dump`、ETL 用，使用 owner 角色。API 角色先在 Neon 主控台建立，再以 owner 角色授權：
+
+  ```bash
+  uv run --project backend python scripts/api_role.py ntucdb_api
+  ```
+
+- 登入以 JWT 放在 httpOnly cookie（有效期 1 天）；寫入請求的 `Origin` 必須列在 `.env` 的 `FRONTEND_ORIGINS`。
+- 有設定 `GEMINI_API_KEY` 時，後端每小時為資料有變動的課程重新生成 AI 摘要，Admin 核准站內評價後自動抽取標籤。
+- 已知限制：登入失敗次數記在後端行程的記憶體，重新啟動後歸零、多個後端行程不共用；登出只清除 cookie，已發出的 token 在到期前仍有效（停權與刪除每次請求都會擋下）；SSE 廣播在後端行程內完成，展示時只啟動一個後端行程；標籤抽取失敗的評價記在後端行程記憶體中的重試清單，下一輪摘要批次前重試，重新啟動後清單清空（藍圖 3.0.12 P5-8）；「近期開課」依藍圖 3.0.7 P4-19 以最晚的 Active 班次判斷，最晚的班次是前一學期之後的暑期（或比目前學期更晚）時，即使目前學期與前一學期都沒有開課也會顯示為近期開課。
+
 ## 資料建置（P4）
 
 課程主檔來自台大課程網，站外評價來自 PTT NTUcourse 版（Gemini 抽取分數與標籤），成績的等第比例來自 Dcard 文章附的成績表單統計，其餘為合成資料；來源、各表筆數與界線見 [`docs/report/data_provenance.md`](docs/report/data_provenance.md)。
@@ -130,6 +150,7 @@ uv run --project backend python -m pytest backend/tests scripts/tests
 - 自動測試只連 `.env` 中的 `TEST_DATABASE_URL`（Neon 的 `test` branch）與 MongoDB 的 `MONGODB_TEST_DB`，不會碰開發或正式資料。
 - 缺少連線設定時，需要資料庫的測試會直接失敗，不會跳過。
 - 查詢的合約測試（`backend/tests/queries/`）：每個查詢一個測試檔，每個測試跑兩次，`[fake]` 用 Python 算出的預期結果，`[sql]`／`[mongo]` 執行 `backend/app/sql/queries/` 的查詢檔；查詢檔仍是空白時後者顯示為 `xfailed`（待完成）。走 `TEST_DATABASE_URL_DIRECT`，每次在名稱隨機的 schema 中進行，結束時刪除。組員怎麼寫查詢見 [`docs/team/sql_guide.md`](docs/team/sql_guide.md)。
+- API 的測試（`backend/tests/api/`）走 `TEST_DATABASE_URL_DIRECT`，每次在名稱隨機的 schema 中進行，結束時刪除；併行情境 T-01～T-07 各以多執行緒重複 20 輪，整組約需 15 分鐘。
 - schema 的測試（`backend/tests/schema/`）走 `TEST_DATABASE_URL_DIRECT`，在 test branch 的專用 schema `schema_test` 套用 migration，每次重建，不動 `public`。
 - `python scripts/gate.py P1` 執行某一階段的關卡（測試、前端建置、查詢邊界、規格鎖定、機密掃描），結果寫到 `.gate/P1.json`。檢查項目見 `scripts/gate.py` 開頭與 `docs/plan/roadmap.md` 5.4 節。
 - Lint：`uv run --project backend ruff check .`、`uv run --project backend ruff format --check .`
