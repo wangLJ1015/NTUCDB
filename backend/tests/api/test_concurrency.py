@@ -608,3 +608,40 @@ def test_api54_concurrent_renames_keep_course_name_redundancy(world) -> None:
         assert current["course_name"] == latest["course_name"], round_no
         assert current["course_name"] in {f"新名 {round_no}", "原名"}, round_no
         assert older["course_name"] == "原名", round_no  # 只改最新學期
+
+
+def test_api54_rename_waits_for_concurrent_rename_and_keeps_redundancy(world, manual) -> None:
+    """指定交錯（P5-r3 建議 1）：另一個交易已把課名改成 B（含最新學期）但尚未提交，
+    API-54 送回原課名 A 時會等課程列的鎖；對方提交後，API-54 的課名同時寫進 COURSE
+    與最新學期的 COURSE_TERM，舊學期不受影響。"""
+    client = world.client(world.user(admin=True))
+    course = world.f.insert("course", course_name="原名", credits=3)
+    code = course["course_code"]
+    for year, term in ((114, 2), (115, 1)):
+        world.f.insert(
+            "course_term", course_code=code, academic_year=year, term=term, course_name="原名"
+        )
+    manual.execute("UPDATE course SET course_name = '改名' WHERE course_code = %(c)s", {"c": code})
+    manual.execute(
+        "UPDATE course_term SET course_name = '改名' "
+        "WHERE course_code = %(c)s AND academic_year = 115 AND term = 1",
+        {"c": code},
+    )
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(
+            client.patch, f"/api/admin/courses/{code}", json={"course_name": "原名", "credits": 2}
+        )
+        assert blocked(future)
+        manual.commit()
+        assert future.result(timeout=30).status_code == 200
+    current = world.row("SELECT course_name, credits FROM course WHERE course_code = %(c)s", c=code)
+    terms = {
+        (r["academic_year"], r["term"]): r["course_name"]
+        for r in world.rows(
+            "SELECT academic_year, term, course_name FROM course_term WHERE course_code = %(c)s",
+            c=code,
+        )
+    }
+    assert current == {"course_name": "原名", "credits": 2}
+    assert terms[(115, 1)] == current["course_name"]
+    assert terms[(114, 2)] == "原名"  # 只改最新學期
