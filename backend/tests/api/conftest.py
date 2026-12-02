@@ -133,17 +133,28 @@ def app(api_db: tuple[str, str], fake_ai: FakeAi) -> Iterator[FastAPI]:
         db.close()
 
 
-@pytest.fixture
-def conn(api_db: tuple[str, str]) -> Iterator[psycopg.Connection]:
-    """測試用的直接連線（autocommit）；每個測試開始前清空資料並重新寫入種子。"""
+@pytest.fixture(scope="session")
+def setup_conn(api_db: tuple[str, str]) -> Iterator[psycopg.Connection]:
+    """整個測試期間共用的直接連線（autocommit）：每次連線要約 1 秒，所以只連一次。"""
     url, schema = api_db
     connection = connect(url, schema)
-    connection.execute(TRUNCATE_ALL_SQL)
-    connection.execute((MIGRATIONS / "0003_seed.sql").read_text(encoding="utf-8"))
     try:
         yield connection
     finally:
         connection.close()
+
+
+SEED_SQL = (MIGRATIONS / "0003_seed.sql").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def conn(setup_conn: psycopg.Connection) -> psycopg.Connection:
+    """每個測試開始前清空資料並重新寫入種子。"""
+    if setup_conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        setup_conn.rollback()  # 前一個測試留下未結束的交易
+    setup_conn.execute(TRUNCATE_ALL_SQL)
+    setup_conn.execute(SEED_SQL)
+    return setup_conn
 
 
 @pytest.fixture

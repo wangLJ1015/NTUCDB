@@ -34,7 +34,7 @@ T = TypeVar("T")
 
 # AL-17（docs/spec/transactions.md 第 4 節）：健康檢查的連線測試，不讀任何表。
 PING_SQL = "SELECT 1 -- AL-17"
-SNAPSHOT_SQL = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+SNAPSHOT_BEGIN = "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY"
 
 # transactions.md 1.1「重試」：第一次加上重試 3 次。
 MAX_ATTEMPTS = 4
@@ -116,7 +116,10 @@ class Database:
                 open=False,
                 timeout=5,
                 configure=configure,
-                kwargs={"prepare_threshold": None, "connect_timeout": 5},
+                # 連線以 autocommit 開啟：只呼叫一個查詢的讀取直接以單一語句執行（READ
+                # COMMITTED，一個語句就是一個快照），不必另送 BEGIN 與 COMMIT；寫入與快照
+                # 讀取仍明確開始交易。每次往返 Neon 約 100 ms，這樣讀取只需一次往返。
+                kwargs={"prepare_threshold": None, "connect_timeout": 5, "autocommit": True},
             )
 
     @property
@@ -136,7 +139,7 @@ class Database:
             self._pool.close()
 
     def connection(self) -> AbstractContextManager[psycopg.Connection]:
-        """取得一條連線；離開 with 區塊時提交，發生例外時回滾。"""
+        """取得一條 autocommit 的連線；交易由呼叫者明確開始（read、write）。"""
         if self._pool is None:
             raise unavailable()
         return self._pool.connection()
@@ -157,13 +160,23 @@ class Database:
     # ------------------------------------------------------------------
 
     def read(self, fn: Callable[[SqlQueryRepository], T], *, snapshot: bool = False) -> T:
-        """在一個讀取交易中執行查詢。snapshot=True 時整個交易看到同一個快照（R-05）。"""
+        """執行讀取。只呼叫一個查詢時以單一語句執行（預設的 READ COMMITTED）；
+        snapshot=True 時整段在一個 REPEATABLE READ READ ONLY 交易中執行，所有查詢看到
+        同一個快照（R-05，transactions.md 第 6 節）。"""
         try:
             with self.connection() as conn:
-                with conn.transaction():
-                    if snapshot:
-                        conn.execute(SNAPSHOT_SQL)
-                    return fn(SqlQueryRepository(conn, self.catalog))
+                repo = SqlQueryRepository(conn, self.catalog)
+                if not snapshot:
+                    return fn(repo)
+                conn.execute(SNAPSHOT_BEGIN)
+                try:
+                    result = fn(repo)
+                except BaseException:
+                    if conn.info.transaction_status != psycopg.pq.TransactionStatus.UNKNOWN:
+                        conn.execute("ROLLBACK")
+                    raise
+                conn.execute("COMMIT")
+                return result
         except (psycopg.OperationalError, PoolTimeout) as exc:
             logger.warning("讀取時資料庫無法連線：%s", exc)
             raise unavailable() from None
