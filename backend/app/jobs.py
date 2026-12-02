@@ -247,16 +247,15 @@ class TagRetryList:
             return sorted(self._ids)
 
 
-def extract_remark_tags(
-    db: Database, ai: AiClient | None, remark_id: int, retry: TagRetryList | None = None
-) -> bool:
-    """W-28：U05（Admin 身分）讀內文與版本 → AI 抽取 → 版本相同才寫回。
+def _extract(db: Database, ai: AiClient, remark_id: int, retry: TagRetryList | None) -> str:
+    """回傳 written、discarded、failed、quota 或 skipped（U05 尚未完成）。"""
 
-    AI 或寫回失敗時把評價放進重試清單；寫入成功、或評價已不需要抽取（不再公開、
-    版本已改變）時從清單移除。
-    """
-    if ai is None:
-        return False
+    def failed(status: str) -> str:
+        logger.exception("評價 %s 的標籤抽取失敗，下一輪批次重試", remark_id)
+        if retry is not None:
+            retry.add(remark_id)
+        return status
+
     try:
         rows = db.read(
             lambda repo: repo.run(
@@ -265,23 +264,37 @@ def extract_remark_tags(
         )
     except QueryNotImplemented:
         logger.info("U05 尚未完成，略過標籤抽取")
-        return False
+        return "skipped"
+    except Exception:
+        return failed("failed")
     if not rows or rows[0]["kind"] != "internal" or rows[0]["status"] != "Published":
         if retry is not None:
             retry.discard(remark_id)
-        return False
+        return "discarded"
     row = rows[0]
     try:
         tags = ai.extract_tags(row["content"] or "")
         written = db.write(lambda tx: write_ai_tags(tx, remark_id, row["updated_at"], tags))
+    except AiQuotaExhausted:
+        return failed("quota")
     except Exception:
-        logger.exception("評價 %s 的標籤抽取失敗，下一輪批次重試", remark_id)
-        if retry is not None:
-            retry.add(remark_id)
-        return False
+        return failed("failed")
     if retry is not None:
         retry.discard(remark_id)  # 寫入成功，或版本已改變而丟棄結果
-    return written
+    return "written" if written else "discarded"
+
+
+def extract_remark_tags(
+    db: Database, ai: AiClient | None, remark_id: int, retry: TagRetryList | None = None
+) -> bool:
+    """W-28：U05（Admin 身分）讀內文與版本 → AI 抽取 → 版本相同才寫回。
+
+    讀取內文、呼叫 AI、寫回任一步失敗都把評價放進重試清單（P5-13）；寫入成功、或評價
+    已不需要抽取（不再公開、版本已改變）時從清單移除。
+    """
+    if ai is None:
+        return False
+    return _extract(db, ai, remark_id, retry) == "written"
 
 
 def run_batch(
@@ -293,8 +306,12 @@ def run_batch(
     max_remarks: int,
 ) -> list[SummaryOutcome]:
     """每小時的批次：先重試標籤抽取失敗的評價（P5-8），再生成需要更新的摘要。"""
-    for remark_id in retry.snapshot():
-        extract_remark_tags(db, ai, remark_id, retry)
+    if ai is not None:
+        for remark_id in retry.snapshot():
+            if _extract(db, ai, remark_id, retry) == "quota":
+                # 配額用盡：停止本輪剩下的重試，留在清單中（P5-13）
+                logger.warning("Gemini 配額用盡，停止本輪的標籤重試")
+                break
     return run_summary_batch(db, ai, limit=limit, max_remarks=max_remarks)
 
 

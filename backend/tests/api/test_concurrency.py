@@ -559,3 +559,52 @@ def test_t07_course_without_public_data_gets_empty_summary(world, app) -> None:
     outcomes = summarize_rows(app.state.db, None, rows)
     assert outcomes[0].written is True and outcomes[0].cleared is True
     assert _summary(world, code)["ai_summary"] is None
+
+
+# ----------------------------------------------------------------------
+# W-24 API-54 的課名冗餘（藍圖 3.0.12 P5-12）
+# ----------------------------------------------------------------------
+
+
+def test_api54_concurrent_renames_keep_course_name_redundancy(world) -> None:
+    """兩位 Admin 同時改同一門課（一位拿著舊畫面送回原課名）：後寫入者的課名同時寫進
+    COURSE 與最新學期的 COURSE_TERM，兩者不會各留一個版本。"""
+    a, b = world.client(world.user(admin=True)), world.client(world.user(admin=True))
+    for round_no in range(ROUNDS):
+        course = world.f.insert("course", course_name="原名")
+        world.f.insert(
+            "course_term",
+            course_code=course["course_code"],
+            academic_year=114,
+            term=2,
+            course_name="原名",
+        )
+        world.f.insert(
+            "course_term",
+            course_code=course["course_code"],
+            academic_year=115,
+            term=1,
+            course_name="原名",
+        )
+        path = f"/api/admin/courses/{course['course_code']}"
+        results = race(
+            partial(a.patch, path, json={"course_name": f"新名 {round_no}"}),
+            partial(b.patch, path, json={"course_name": "原名", "credits": 2}),
+        )
+        assert [r.status_code for r in results] == [200, 200], round_no
+        current = world.row(
+            "SELECT course_name FROM course WHERE course_code = %(c)s", c=course["course_code"]
+        )
+        latest = world.row(
+            "SELECT course_name FROM course_term WHERE course_code = %(c)s "
+            "AND academic_year = 115 AND term = 1",
+            c=course["course_code"],
+        )
+        older = world.row(
+            "SELECT course_name FROM course_term WHERE course_code = %(c)s "
+            "AND academic_year = 114 AND term = 2",
+            c=course["course_code"],
+        )
+        assert current["course_name"] == latest["course_name"], round_no
+        assert current["course_name"] in {f"新名 {round_no}", "原名"}, round_no
+        assert older["course_name"] == "原名", round_no  # 只改最新學期

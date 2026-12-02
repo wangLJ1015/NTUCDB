@@ -348,3 +348,47 @@ def test_retry_list_drops_remarks_that_no_longer_need_tags(world, app, fake_ai) 
     assert (
         world.rows("SELECT 1 FROM remark_tag WHERE remark_id = %(r)s", r=hidden["remark_id"]) == []
     )
+
+
+def test_tag_read_failure_goes_to_retry_list(world, app, fake_ai, monkeypatch) -> None:
+    """P5-13：讀取內文失敗也放進重試清單。"""
+    from app.errors import ApiError
+    from app.jobs import TagRetryList, extract_remark_tags
+
+    offering = world.offering()
+    remark = world.internal(offering, world.user())
+    db = app.state.db
+
+    def broken_read(fn, *, snapshot=False):
+        raise ApiError(503, "service_unavailable", "資料庫暫時無法連線")
+
+    monkeypatch.setattr(db, "read", broken_read)
+    retry = TagRetryList()
+    assert extract_remark_tags(db, fake_ai, remark["remark_id"], retry) is False
+    assert retry.snapshot() == [remark["remark_id"]]
+
+
+def test_tag_retry_stops_when_quota_exhausted(world, app) -> None:
+    """P5-13：重試時遇到配額用盡就停止本輪剩下的重試，留在清單中。"""
+    from app.jobs import AiQuotaExhausted, TagRetryList, run_batch
+
+    offering = world.offering()
+    first = world.internal(offering, world.user())
+    second = world.internal(offering, world.user())
+
+    class QuotaAi:
+        calls = 0
+
+        def extract_tags(self, content: str) -> list[str]:
+            QuotaAi.calls += 1
+            raise AiQuotaExhausted("配額用盡")
+
+        def summarize(self, course):
+            raise AiQuotaExhausted("配額用盡")
+
+    retry = TagRetryList()
+    retry.add(first["remark_id"])
+    retry.add(second["remark_id"])
+    run_batch(app.state.db, QuotaAi(), retry, limit=20, max_remarks=10)
+    assert QuotaAi.calls == 1
+    assert retry.snapshot() == sorted([first["remark_id"], second["remark_id"]])

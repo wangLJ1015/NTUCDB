@@ -183,6 +183,7 @@ WHERE course_code = %(course_code)s
       ORDER BY academic_year DESC, term DESC
       LIMIT 1
   ) -- AL-22
+  AND course_name IS DISTINCT FROM %(course_name)s
 """
 
 # ----------------------------------------------------------------------
@@ -246,10 +247,8 @@ SET course_name = COALESCE(%(course_name)s, c.course_name),
             OR COALESCE(%(credits)s, c.credits) IS DISTINCT FROM c.credits
             OR COALESCE(%(dept_code)s, c.dept_code) IS DISTINCT FROM c.dept_code)
         THEN clock_timestamp() ELSE c.ai_summary_updated_at END
-FROM course AS old
 WHERE c.course_code = %(course_code)s AND c.status = 'Active'
-  AND old.course_code = c.course_code
-RETURNING c.course_code, (c.course_name IS DISTINCT FROM old.course_name) AS name_changed
+RETURNING c.course_code
 """
 
 INSERT_COURSE_TERM = """
@@ -447,7 +446,11 @@ def create_course(tx: Tx, values: dict[str, Any]) -> dict[str, Any]:
 def update_course(
     tx: Tx, course_code: str, course_name: str | None, credits: int | None, dept_code: str | None
 ) -> dict[str, Any]:
-    """API-54：單一 UPDATE；課名實際改變時同步最新學期的 COURSE_TERM（P4-33）。"""
+    """API-54：單一 UPDATE；請求有給課名時同步最新學期的 COURSE_TERM（P4-33）。
+
+    不比對更新前的課名（藍圖 3.0.12 P5-12）：課程列的 UPDATE 把列鎖到交易結束，
+    兩個 API-54 依序執行，後寫入者的課名同時寫進兩張表。
+    """
     if dept_code is not None:
         _require_active_dept(tx, dept_code)
     row = tx.one(
@@ -462,7 +465,7 @@ def update_course(
     if row is None:
         _target_missing_or_inactive(tx, LOCK_COURSE_TARGET, "course_code", course_code)
     assert row is not None
-    if row["name_changed"]:
+    if course_name is not None:
         tx.execute(RENAME_LATEST_TERM, {"course_code": course_code, "course_name": course_name})
     tx.emit("course.changed", course_code=course_code)
     return {"course_code": course_code}
