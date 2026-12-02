@@ -33,7 +33,7 @@ P6 關卡「API 延遲不受記錄影響」由 `backend/tests/api/test_behavior_
 | `search_events` | `has_more`、`latency_ms` | 結果量的粗估；U01 實際執行時間，P11 效能分析的參考 |
 | `course_view_events` | `course_code` | N02：依課程分組 |
 | `course_view_events` | `referrer`、`search_event_id` | 從搜尋到點擊的轉換率；搜尋結果的點擊位置 |
-| `interaction_events` | `event_type`、`remark_id`、`course_code` | 按讚後又取消的比例、讚數隨時間的變化、被收藏最多的課程（R-03）。不存評價種類，需要時以 `remark_id` 對回 PostgreSQL（藍圖 3.0.13 裁決，評價種類不會變） |
+| `interaction_events` | `event_type`、`remark_id`、`course_code` | 按讚後又取消的比例、讚數隨時間的變化、被收藏最多的課程（R-03）。不存評價種類，需要時以 `remark_id` 對回 PostgreSQL（藍圖 3.0.13 P6-1，評價種類不會變） |
 
 ## 3 合成資料
 
@@ -71,5 +71,5 @@ P6 關卡「API 延遲不受記錄影響」由 `backend/tests/api/test_behavior_
 
 ## 5 P6 期間的裁決（wangLJ1015，12/2）
 
-- `interaction_events` 不存 `remark_kind`：取消按讚、取消收藏的寫入語句不讀評價種類（AL-03 不改），四種事件都不存，需要時以 `remark_id` 對回 PostgreSQL。`nosql_spec.md` 2.3 由協調者另以 docs PR 修改，記入藍圖 3.0.13。
-- API-60 執行 N01、N02 的 MongoDB pipeline（`app.state.mongo_runner`）延到 P9：要呼叫 `.aggregate()`，需先新增允許清單項目並調整 `scripts/gate.py`。P6 期間 API-60 的 N01、N02 回 501。
+- P6-1 `interaction_events` 不存 `remark_kind`：取消按讚、取消收藏的寫入語句不讀評價種類（AL-03 不改），四種事件都不存，需要時以 `remark_id` 對回 PostgreSQL。`nosql_spec.md` 2.3 已同步修改（藍圖 3.0.13）。
+- P6-2 API-60 執行 N01、N02 的 MongoDB pipeline（`app.state.mongo_runner`）延到 P9：要呼叫 `.aggregate()`，需先新增允許清單項目並調整 `scripts/gate.py`。P6 期間 API-60 的 N01、N02 回 501。

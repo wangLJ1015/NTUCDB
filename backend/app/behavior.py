@@ -372,7 +372,8 @@ def course_view_document(request: Request, payload: Mapping[str, Any]) -> dict[s
 def interaction_document(request: Request, payload: Mapping[str, Any]) -> dict[str, Any]:
     """2.3：交易提交後才呼叫，所以 `ts` 是寫入事件時的時間。
 
-    不存評價種類（藍圖 3.0.13 裁決）：需要時以 `remark_id` 對回 PostgreSQL，評價種類不會變。
+    不存評價種類（nosql_spec.md 2.3，藍圖 3.0.13 P6-1）：需要時以 `remark_id` 對回
+    PostgreSQL，評價種類不會變。
     """
     return {
         "_id": ObjectId(),
