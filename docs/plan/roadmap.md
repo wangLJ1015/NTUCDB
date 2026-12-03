@@ -229,14 +229,19 @@ P5-r1 的其他建議交給實作者處理，不改規格：建議 4 補送 `que
 
 ### 3.0.13 P6 實作時的裁決（12/2）
 
-P6 實作者回報兩處規格衝突，wangLJ1015 依協調者的建議裁決，都不改 schema。
+P6 實作者回報兩處規格衝突，wangLJ1015 依協調者的建議裁決，都不改 schema。P6-3～P6-5 是 P6 第一輪檢查（`docs/reviews/P6-r1.md`，PASS 另有 6 項建議）後的裁決，12/3 補記。
 
 | 項目 | 結果 |
 |---|---|
 | P6-1 `interaction_events.remark_kind` | `nosql_spec.md` 2.3 原本把 `remark_kind` 列為必填，但取消按讚、取消收藏的交易依 AL-03 只經由班次讀出 `course_code`，不讀評價種類，`unlike`、`unbookmark` 事件寫不出這個欄位。改為四種事件都不存 `remark_kind`：種類在評價建立後不會改變，需要時以 `remark_id` 對回關聯式資料庫；`query_catalog.md` 也沒有查詢用到這個集合。AL-03 與 P5 的交易不變。不採用的做法：擴充 AL-03 在取消時一併讀出種類（要改已合併的 P5 交易），或只讓取消事件的種類可為空值（同一集合格式不一致） |
 | P6-2 API-60 執行 N01、N02 的 MongoDB 部分 | P6 的工作不含執行組員撰寫的 aggregation pipeline，API-60 的 N01、N02 在 P6 維持 501。後端以 `.aggregate()` 執行查詢檔的 pipeline 時，`scripts/gate.py` 的 query-boundary 會視為查詢檔以外的 MongoDB 讀取，允許清單也沒有對應項目；這部分移到 P9 接上組員查詢時處理，屆時由協調者提出新增 AL 項目與調整 `scripts/gate.py` 的做法，經 wangLJ1015 同意後實作（H-04） |
+| P6-3 從互動事件反推使用者（P6-r1 建議 1） | `nosql_spec.md` 第 3 節原本寫「無法從行為資料反推使用者」，但 `interaction_events` 的 `remark_id` 與 `ts` 可以和 `REMARK_LIKE`、`BOOKMARK` 比對出註冊使用者，再經 `visitor_id` 串到其搜尋與瀏覽事件。修正第 3 節的說法，列為已知限制：MongoDB 只有後端能存取，系統只開放給一般使用者與業務經營者，分析不做這種串接。程式不變。不採用的做法：降低 `interaction_events` 的時間精度（只能降低對出使用者的機率，不能杜絕） |
+| P6-4 合成資料沒有舊課號的瀏覽（P6-r1 建議 3） | 開發 branch 沒有整併過的課程，寫入 Atlas 的合成資料沒有已併入他課的舊課號。接受這個落差：沒有整併過的課程時，N02 本來就沒有可對應的舊課號；對應規則以測試資料驗證，展示時現場整併課程即可產生這類事件。不為此在開發 branch 先整併課程（會讓開發 branch 與正式資料差得更多） |
+| P6-5 重新產生合成資料時的刪除（P6-r1 建議 5） | 三個集合「只新增，不更新、不刪除」的例外只限合成資料：合成文件都帶選填欄位 `synthetic: true`，`scripts/gen_behavior.py` 重新產生時只刪除 `synthetic: true` 的文件，不再刪除整個集合，後端記錄的真實事件不帶這個欄位、不會被刪除。與 3.0.7 P4-18 一致：只有合成資料可以硬刪除 |
 
-規格同步修改：`nosql_spec.md` 2.3。
+P6-r1 的其他建議交給實作者處理：建議 4 讓對應到註冊使用者的合成事件不早於註冊時間，並只用 Active 帳號產生（寫進 `nosql_spec.md` 第 6 節），修正後重新產生資料；建議 2（合成 `visitor_id` 的雜湊種子在版控中）與建議 6（搜尋與瀏覽判斷 `is_registered` 的方式不同）寫進 `docs/report/behavior_data.md` 的已知限制。
+
+規格同步修改：`nosql_spec.md` 第 2 節、2.3、第 3 節、第 6 節。
 
 ### 3.1 會影響階段規劃的決策
 
