@@ -79,6 +79,8 @@ _COMMON = {
     "ts": {"bsonType": "date"},
     "visitor_id": _VISITOR,
     "is_registered": {"bsonType": "bool"},
+    # 只有合成資料帶這個欄位；重新產生時只刪除它們（第 2 節，藍圖 3.0.13 P6-5）
+    "synthetic": {"bsonType": "bool", "enum": [True]},
 }
 
 SCHEMAS: dict[str, dict[str, Any]] = {

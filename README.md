@@ -138,7 +138,7 @@ uv run --project backend python scripts/gen_behavior.py --end 2026-12-02
 ```
 
 - `mongo_setup.py` 建立三個集合、`$jsonSchema` validator 與索引，可以重複執行；後端寫入前也以同一份定義檢查（`backend/app/behavior.py`）。
-- `gen_behavior.py` 依 `DATABASE_URL_DIRECT` 的課程、按讚與收藏產生約 62 萬筆事件寫入 `MONGODB_DB`；同樣的資料、`--seed` 與 `--end` 產生同樣的結果。`--dry-run` 只列出統計；集合已有文件時拒絕寫入，`--replace` 才會刪除重建。`--target test` 改用 test branch 與 `MONGODB_TEST_DB`。
+- `gen_behavior.py` 依 `DATABASE_URL_DIRECT` 的課程、按讚與收藏產生約 62 萬筆事件寫入 `MONGODB_DB`；同樣的資料、`--seed` 與 `--end` 產生同樣的結果。`--dry-run` 只列出統計。合成文件都帶 `synthetic: true`；已有合成資料時拒絕寫入，`--replace` 先刪除舊的合成資料，後端記錄的真實事件不會被刪除。`--target test` 改用 test branch 與 `MONGODB_TEST_DB`。
 - 後端有設定 `MONGODB_URI` 時才記錄事件，以背景執行緒寫入，MongoDB 連不上或逾時（500 ms）只寫日誌，不影響 API。
 
 ## 備份與還原

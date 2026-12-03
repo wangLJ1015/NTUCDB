@@ -291,12 +291,18 @@ def valid_interaction() -> dict[str, Any]:
         ({"visitor_id": "abc"}, "visitor_id：格式不符"),
         ({"user_id": 1}, "user_id：規格沒有這個欄位"),
         ({"ts": "2026-12-01"}, "ts：型態應為 date"),
+        ({"synthetic": False}, "synthetic：False 不在允許的值"),  # 只有合成資料帶 true（P6-5）
     ],
 )
 def test_validator_rejects(change: dict[str, Any], message: str) -> None:
     doc = {**valid_interaction(), **change}
     assert validate_event(INTERACTION_EVENTS, valid_interaction()) == []
     assert any(message in p for p in validate_event(INTERACTION_EVENTS, doc))
+
+
+def test_synthetic_flag_is_optional() -> None:
+    assert validate_event(INTERACTION_EVENTS, {**valid_interaction(), "synthetic": True}) == []
+    assert validate_event(INTERACTION_EVENTS, valid_interaction()) == []
 
 
 def test_validator_requires_fields() -> None:

@@ -44,9 +44,15 @@ def make_source() -> g.Source:
         for rid in range(1, 81)
     }
     users = list(range(100, 160))
+    inactive = [160, 161, 162]  # 停權或刪除的帳號：只保留現存列的最後一筆事件
+    # 部分使用者在期間中才註冊（期間是 2026-08-04 起的 120 天）
+    registered_at = {
+        u: datetime(2026, 5, 1, tzinfo=UTC) + timedelta(days=2 * (u - 100))
+        for u in users + inactive
+    }
     likes = [
-        (u, r, remarks[r].published_at + timedelta(days=3, hours=u % 7))
-        for u in users
+        (u, r, max(remarks[r].published_at, registered_at[u]) + timedelta(days=3, hours=u % 7))
+        for u in users + inactive
         for r in range(1 + u % 5, 81, 9)
     ]
     bookmarks = [(u, r, remarks[r].published_at + timedelta(hours=5)) for u, r, _ in likes[::4]]
@@ -60,6 +66,7 @@ def make_source() -> g.Source:
         remarks=remarks,
         likes=likes,
         bookmarks=bookmarks,
+        registered_at=registered_at,
     )
 
 
@@ -74,6 +81,8 @@ def generated() -> g.Generated:
 
 def test_every_document_passes_the_spec(generated: g.Generated) -> None:
     assert g.validation_problems(generated) == []
+    for docs in generated.by_collection().values():
+        assert all(d["synthetic"] is True for d in docs)  # P6-5
     assert len(generated.searches) == CONFIG.searches
     assert len(generated.views) == CONFIG.views
 
@@ -171,10 +180,18 @@ def test_visitors(generated: g.Generated) -> None:
     assert len(per_visitor) > 0.9 * CONFIG.visitors
     counts = sorted(per_visitor.values(), reverse=True)
     assert counts[0] > 10 * statistics.median(counts)  # 每位訪客的事件數呈冪律
-    user_visitors = {g.visitor_for_user(u) for u in SOURCE.user_ids}
+    users = {g.visitor_for_user(u): u for u in SOURCE.user_ids}
     registered = [d for d in docs if d["is_registered"]]
-    assert registered and all(d["visitor_id"] in user_visitors for d in registered)
+    assert registered and all(d["visitor_id"] in users for d in registered)
     assert g.visitor_for_user(100) == g.visitor_for_user(100) != g.visitor_for_user(101)
+    # 註冊前以訪客身分瀏覽（同一個識別碼），註冊後的事件才是 is_registered
+    for doc in registered:
+        assert doc["ts"] >= SOURCE.registered_at[users[doc["visitor_id"]]]
+    late = {v for v, u in users.items() if SOURCE.registered_at[u] > CONFIG.start}
+    assert any(d["visitor_id"] in late and not d["is_registered"] for d in docs)
+    # 停權或刪除的帳號不產生搜尋與瀏覽事件
+    inactive = {g.visitor_for_user(u) for u in (160, 161, 162)}
+    assert not any(d["visitor_id"] in inactive for d in docs)
 
 
 @pytest.mark.parametrize(
@@ -184,7 +201,7 @@ def test_visitors(generated: g.Generated) -> None:
 def test_interactions_match_the_relational_database(
     generated: g.Generated, rows: list[Any], on: str, off: str
 ) -> None:
-    users = {g.visitor_for_user(u): u for u in SOURCE.user_ids}
+    users = {g.visitor_for_user(u): u for u in SOURCE.registered_at}
     history: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
     for doc in generated.interactions:
         if doc["event_type"] in {on, off}:
@@ -195,6 +212,8 @@ def test_interactions_match_the_relational_database(
         events = sorted(history[key], key=lambda d: d["ts"])
         assert events[-1]["event_type"] == on
         assert [d["event_type"] for d in events] in ([on], [on, off, on])
+        if key[0] not in SOURCE.user_ids:  # 非 Active：只有現存列的最後一筆
+            assert len(events) == 1
     # 按讚後取消的事件對：關聯式資料庫中不存在該列
     cancelled = [key for key in history if key not in existing]
     assert len(cancelled) == round(len(rows) * CONFIG.cancel_share)
@@ -202,10 +221,12 @@ def test_interactions_match_the_relational_database(
         events = sorted(history[key], key=lambda d: d["ts"])
         assert [d["event_type"] for d in events] == [on, off]
         assert SOURCE.remarks[key[1]].status == "Published"
+        assert key[0] in SOURCE.user_ids  # 只用 Active 的使用者
     for events in history.values():
         for doc in events:
             remark = SOURCE.remarks[int(doc["remark_id"])]
             assert doc["ts"] >= remark.published_at  # 不早於評價公開時間
+            assert doc["ts"] >= SOURCE.registered_at[users[doc["visitor_id"]]]  # 不早於註冊時間
             assert doc["ts"] <= NOW
             assert "remark_kind" not in doc
             assert doc["course_code"] == remark.course_code
@@ -219,28 +240,44 @@ def test_summary(generated: g.Generated) -> None:
 
 
 class FakeCollection:
-    def __init__(self, count: int) -> None:
-        self.count = count
+    """文件只記 synthetic 與否；delete_many 只接受「synthetic: true」的條件。"""
 
-    def estimated_document_count(self) -> int:
-        return self.count
+    def __init__(self, synthetic: int, real: int) -> None:
+        self.synthetic = synthetic
+        self.real = real
+
+    def count_documents(self, query: dict[str, Any]) -> int:
+        assert query == {"synthetic": True}
+        return self.synthetic
+
+    def delete_many(self, query: dict[str, Any]) -> Any:
+        assert query == {"synthetic": True}
+        deleted, self.synthetic = self.synthetic, 0
+        return type("Result", (), {"deleted_count": deleted})()
 
 
-class FakeDb:
-    def __init__(self, counts: dict[str, int]) -> None:
-        self.counts = counts
-
+class FakeDb(dict):
     def list_collection_names(self) -> list[str]:
-        return list(self.counts)
-
-    def __getitem__(self, name: str) -> FakeCollection:
-        return FakeCollection(self.counts[name])
+        return list(self)
 
 
-def test_write_refuses_when_collections_have_documents() -> None:
-    empty = g.Generated([], [], [])
+def test_existing_synthetic_data_needs_replace() -> None:
+    db = FakeDb(search_events=FakeCollection(3, 5), course_view_events=FakeCollection(0, 2))
     with pytest.raises(mongotools.ToolError, match="--replace"):
-        g.write(FakeDb({"search_events": 3}), empty, replace=False)
+        g.write(db, g.Generated([], [], []), replace=False)
+    assert db["search_events"].synthetic == 3
+
+
+def test_replace_deletes_only_synthetic_documents() -> None:
+    db = FakeDb(search_events=FakeCollection(3, 5), course_view_events=FakeCollection(0, 2))
+    assert g.clear_synthetic(db, replace=True) == {"search_events": 3}
+    assert (db["search_events"].synthetic, db["search_events"].real) == (0, 5)
+    assert db["course_view_events"].real == 2
+
+
+def test_real_events_alone_do_not_block_writing() -> None:
+    db = FakeDb(search_events=FakeCollection(0, 5))
+    assert g.clear_synthetic(db, replace=False) == {}
 
 
 def test_parse_end() -> None:

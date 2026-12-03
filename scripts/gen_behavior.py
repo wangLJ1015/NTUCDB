@@ -5,7 +5,7 @@
 
     uv run --project backend python scripts/gen_behavior.py --dry-run     # 只產生並列出統計
     uv run --project backend python scripts/gen_behavior.py               # 寫入 MONGODB_DB
-    uv run --project backend python scripts/gen_behavior.py --replace     # 先刪掉三個集合再寫入
+    uv run --project backend python scripts/gen_behavior.py --replace     # 先刪掉舊的合成資料再寫入
     uv run --project backend python scripts/gen_behavior.py --target test # 測試用的資料庫
 
 資料來源是同一份設定檔的 PostgreSQL（`--target dev` 讀 DATABASE_URL_DIRECT，`--target test`
@@ -16,8 +16,10 @@
 可重現：同一份關聯式資料、同樣的 `--seed` 與 `--end` 產生同樣的文件（含 `_id`）。
 `--end` 預設為今天 00:00（UTC），時間分布在它之前的 `--days` 天。
 
-集合已有文件時拒絕寫入；`--replace` 會先刪除三個集合（連同展示期間記錄的真實事件），再重建
-validator 與索引。寫入前每份文件都以 `app.behavior.validate_event` 檢查，有任何一份不符合
+每筆合成文件都帶 `synthetic: true`（nosql_spec.md 第 2 節，藍圖 3.0.13 P6-5）。集合中已有合成
+資料時拒絕寫入；`--replace` 先刪除 `synthetic: true` 的文件再寫入，後端記錄的真實事件不帶這個
+欄位，不會被刪除。對應到註冊使用者的事件不早於註冊時間，搜尋、瀏覽與取消事件對只用 Active
+的帳號（第 6 節）。寫入前每份文件都以 `app.behavior.validate_event` 檢查，有任何一份不符合
 第 2 節就不寫入。
 """
 
@@ -114,10 +116,11 @@ class Source:
     tags: list[str]
     instructor_ids: list[int]
     terms: list[tuple[int, int]]  # 由新到舊
-    user_ids: list[int]
+    user_ids: list[int]  # 帳號狀態為 Active 的使用者
     remarks: dict[int, Remark]
     likes: list[tuple[int, int, datetime]]  # (user_id, remark_id, created_at)
     bookmarks: list[tuple[int, int, datetime]]
+    registered_at: dict[int, datetime] = field(default_factory=dict)  # 所有使用者的註冊時間
 
 
 SOURCE_SQL = {
@@ -135,7 +138,8 @@ SOURCE_SQL = {
     "tags": "SELECT DISTINCT tag FROM remark_tag ORDER BY tag",
     "instructors": "SELECT DISTINCT instructor_id FROM offering_instructor ORDER BY 1",
     "terms": "SELECT DISTINCT academic_year, term FROM course_offering ORDER BY 1 DESC, 2 DESC",
-    "users": "SELECT user_id FROM app_user WHERE username <> 'system' ORDER BY user_id",
+    "users": "SELECT user_id, account_status, created_at FROM app_user "
+    "WHERE username <> 'system' ORDER BY user_id",
     "remarks": """
         SELECT r.remark_id, r.published_at, r.status, o.course_code
         FROM remark AS r
@@ -156,6 +160,7 @@ def load_source(conninfo: str) -> Source:
         def rows(name: str) -> list[tuple[Any, ...]]:
             return conn.execute(SOURCE_SQL[name]).fetchall()
 
+        users = rows("users")
         return Source(
             courses=[
                 Course(code, name, dept, merged, status, list(old))
@@ -165,13 +170,14 @@ def load_source(conninfo: str) -> Source:
             tags=[r[0] for r in rows("tags")],
             instructor_ids=[r[0] for r in rows("instructors")],
             terms=[(y, t) for y, t in rows("terms")],
-            user_ids=[r[0] for r in rows("users")],
+            user_ids=[uid for uid, status, _ in users if status == "Active"],
             remarks={
                 rid: Remark(rid, published, status, code)
                 for rid, published, status, code in rows("remarks")
             },
             likes=[tuple(r) for r in rows("likes")],
             bookmarks=[tuple(r) for r in rows("bookmarks")],
+            registered_at={uid: created for uid, _, created in users},
         )
 
 
@@ -286,24 +292,27 @@ def object_id(rng: random.Random, ts: datetime) -> ObjectId:
 @dataclass
 class Visitors:
     ids: list[str]
-    registered: list[bool]  # 是否對應到某位使用者
+    registered_at: list[datetime | None]  # 對應到使用者時為其註冊時間；匿名訪客為 None
     activity: Weighted  # 每位訪客的事件數呈冪律（Pareto）
 
-    def pick(self, rng: random.Random) -> tuple[str, bool]:
+    def pick(self, rng: random.Random, ts: datetime) -> tuple[str, bool]:
         index = self.activity.pick(rng)
-        is_user = self.registered[index]
-        # 使用者偶爾在登出狀態下瀏覽，識別碼不變（nosql_spec.md 第 3 節）
-        return self.ids[index], is_user and rng.random() < 0.8
+        registered_at = self.registered_at[index]
+        # 使用者偶爾在登出狀態下瀏覽，註冊前也以訪客身分瀏覽過；識別碼不變（第 3 節）
+        logged_in = rng.random() < 0.8
+        is_registered = registered_at is not None and ts >= registered_at and logged_in
+        return self.ids[index], is_registered
 
 
 def make_visitors(rng: random.Random, source: Source, total: int) -> Visitors:
+    """Active 的使用者各對應一個固定的識別碼，其餘是隨機的匿名訪客。"""
     ids = [visitor_for_user(u) for u in source.user_ids]
-    registered = [True] * len(ids)
+    registered_at: list[datetime | None] = [source.registered_at[u] for u in source.user_ids]
     for _ in range(max(0, total - len(ids))):
         ids.append(str(uuid.UUID(int=rng.getrandbits(128), version=4)))
-        registered.append(False)
+        registered_at.append(None)
     activity = [min(rng.paretovariate(1.3), 300.0) for _ in ids]
-    return Visitors(ids, registered, Weighted(range(len(ids)), activity))
+    return Visitors(ids, registered_at, Weighted(range(len(ids)), activity))
 
 
 # ---- 搜尋 -----------------------------------------------------------------
@@ -435,7 +444,7 @@ def make_searches(
     keywords = make_keywords(rng, source, config)
     docs = []
     for ts in times.sample(rng, config.searches):
-        visitor_id, is_registered = visitors.pick(rng)
+        visitor_id, is_registered = visitors.pick(rng, ts)
         roll = rng.random()
         if roll < config.empty_query_share:
             term = ""
@@ -455,6 +464,7 @@ def make_searches(
             {
                 "_id": object_id(rng, ts),
                 "schema_version": SCHEMA_VERSION,
+                "synthetic": True,
                 "ts": ts,
                 "visitor_id": visitor_id,
                 "is_registered": is_registered,
@@ -500,6 +510,7 @@ def make_views(
         doc = {
             "_id": object_id(rng, ts),
             "schema_version": SCHEMA_VERSION,
+            "synthetic": True,
             "ts": ts,
             "visitor_id": visitor[0],
             "is_registered": visitor[1],
@@ -536,7 +547,8 @@ def make_views(
         referrer = rng.choices(
             ["direct", "remark", "bookmark", "other", "search"], [40, 25, 15, 15, 5]
         )[0]
-        add(when(code, ts), visitors.pick(rng), code, referrer)
+        ts = when(code, ts)
+        add(ts, visitors.pick(rng, ts), code, referrer)
     return docs
 
 
@@ -546,16 +558,26 @@ def make_views(
 def make_interactions(
     rng: random.Random, source: Source, config: Config, now: datetime
 ) -> list[dict[str, Any]]:
-    """現存的每一列，該使用者對該評價的最後一筆事件是 like／bookmark；另有部分取消的事件對。"""
+    """現存的每一列，該使用者對該評價的最後一筆事件是 like／bookmark；另有部分取消的事件對。
+
+    事件時間不早於評價公開時間與使用者的註冊時間。現存的列不論帳號狀態都要有最後一筆事件
+    （與關聯式資料庫一致）；之前多出的一組 like、unlike 與取消事件對只用 Active 的使用者。
+    """
     published = [r for r in source.remarks.values() if r.status == "Published"]
     docs: list[dict[str, Any]] = []
     limit = min(now, config.end)
+    active = set(source.user_ids)
+    epoch = datetime.min.replace(tzinfo=UTC)
+
+    def earliest(user_id: int, remark: Remark) -> datetime:
+        return max(remark.published_at, source.registered_at.get(user_id, epoch))
 
     def add(ts: datetime, kind: str, user_id: int, remark: Remark) -> None:
         docs.append(
             {
                 "_id": object_id(rng, ts),
                 "schema_version": SCHEMA_VERSION,
+                "synthetic": True,
                 "ts": ts,
                 "event_type": kind,
                 "visitor_id": visitor_for_user(user_id),
@@ -574,10 +596,11 @@ def make_interactions(
             remark = source.remarks.get(remark_id)
             if remark is None:
                 continue  # 沒有公開時間的評價不會有讚或收藏
-            final = _ms(max(created_at, remark.published_at))
+            low = earliest(user_id, remark)
+            final = _ms(max(created_at, low))
             # 少數人先按過、取消過，最後才是現在這一列
-            if rng.random() < 0.05 and final - remark.published_at > timedelta(hours=2):
-                first = _uniform_time(rng, remark.published_at, final - timedelta(hours=1))
+            if rng.random() < 0.05 and user_id in active and final - low > timedelta(hours=2):
+                first = _uniform_time(rng, low, final - timedelta(hours=1))
                 add(first, on, user_id, remark)
                 add(_uniform_time(rng, first, final), off, user_id, remark)
             add(final, on, user_id, remark)
@@ -594,7 +617,7 @@ def make_interactions(
             key = (user_id, remark.remark_id)
             if key in existing or key in used:
                 continue
-            low = max(remark.published_at, config.start)
+            low = max(earliest(user_id, remark), config.start)
             if low >= limit:
                 continue
             first = _uniform_time(rng, low, limit)
@@ -630,6 +653,10 @@ def summarize(generated: Generated) -> dict[str, Any]:
     return {
         "search_events": len(searches),
         "course_view_events": len(generated.views),
+        "views_from_search": sum(1 for d in generated.views if "search_event_id" in d),
+        "registered_events": sum(
+            1 for d in generated.searches + generated.views if d["is_registered"]
+        ),
         "interaction_events": len(generated.interactions),
         "total": len(searches) + len(generated.views) + len(generated.interactions),
         "zero_result_share": round(len(zero) / max(1, len(searches)), 4),
@@ -654,24 +681,37 @@ def validation_problems(generated: Generated, limit: int = 10) -> list[str]:
     return problems
 
 
+SYNTHETIC = {"synthetic": True}
+
+
 def write(db: Any, generated: Generated, *, replace: bool, batch: int = 5000) -> None:
-    existing = {
-        name: db[name].estimated_document_count()
-        for name in COLLECTIONS
-        if name in set(db.list_collection_names())
-    }
-    if any(existing.values()) and not replace:
-        raise mongotools.ToolError(f"集合已有文件 {existing}；確定要刪除重建時加上 --replace。")
-    if replace:
-        for name in COLLECTIONS:
-            db.drop_collection(name)
-    mongotools.setup_collections(db, indexes=False)  # 先寫入、後建索引比較快
+    """寫入合成資料，再建立索引。"""
+    clear_synthetic(db, replace=replace)
+    mongotools.setup_collections(db, indexes=False)  # 新集合先寫入、後建索引比較快
     for collection, docs in generated.by_collection().items():
         started = time.perf_counter()
         for i in range(0, len(docs), batch):
             db[collection].insert_many(docs[i : i + batch], ordered=False)
         print(f"{collection}：寫入 {len(docs):,} 筆（{time.perf_counter() - started:.0f} 秒）")
         mongotools.create_indexes(db, collection)
+
+
+def clear_synthetic(db: Any, *, replace: bool) -> dict[str, int]:
+    """只刪除 `synthetic: true` 的文件，後端記錄的真實事件不動（P6-5）。回傳刪除的筆數。"""
+    names = set(db.list_collection_names())
+    existing = {name: db[name].count_documents(SYNTHETIC) for name in COLLECTIONS if name in names}
+    existing = {name: count for name, count in existing.items() if count}
+    if existing and not replace:
+        raise mongotools.ToolError(
+            f"已有合成資料 {existing}；要刪除舊的合成資料再寫入時加上 --replace。"
+        )
+    deleted = {}
+    for name in existing:
+        started = time.perf_counter()
+        deleted[name] = db[name].delete_many(SYNTHETIC).deleted_count
+        elapsed = time.perf_counter() - started
+        print(f"{name}：刪除舊的合成資料 {deleted[name]:,} 筆（{elapsed:.0f} 秒）")
+    return deleted
 
 
 def parse_end(text: str | None) -> datetime:
@@ -693,7 +733,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--searches", type=int, default=200_000)
     parser.add_argument("--views", type=int, default=300_000)
     parser.add_argument("--visitors", type=int, default=20_000)
-    parser.add_argument("--replace", action="store_true", help="先刪除三個集合再寫入")
+    parser.add_argument(
+        "--replace", action="store_true", help="先刪除 synthetic: true 的文件再寫入"
+    )
     parser.add_argument("--dry-run", action="store_true", help="只產生並列出統計，不寫入")
     args = parser.parse_args(argv)
     try:
