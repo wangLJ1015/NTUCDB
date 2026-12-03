@@ -248,7 +248,9 @@ P6-r1 的其他建議交給實作者處理：建議 4 讓對應到註冊使用�
 
 ### 3.0.14 P7、P8 介面準則（12/3）
 
-第 6 節原本只寫「基本對比度達標」「手機與桌面寬度都不破版」「手機寬度可用」，沒有可以檢查的標準。wangLJ1015 同意參考 [`LemonFace0309/charles-skills`](https://github.com/LemonFace0309/charles-skills)（commit `575d72b`，MIT）design 類 skill 中的規則與數值，整理成下表，給 P7、P8 的實作者與檢查者共同依據。只引用規則，不安裝 skill，也不執行其中的腳本（需要另外安裝 Node 套件、Chrome 與 Python 套件，部分只支援 macOS），截圖與量測改用瀏覽器。英文排版的規則（字距、sentence case、每行字元數）已改寫成適用繁體中文的版本。UI-6 的「方向」改編自 `charles-unslop`，該 skill 依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 改編自 Damir Sokolovsky 的 [unslop](https://github.com/heydamir/unslop)。
+第 6 節原本只寫「基本對比度達標」「手機與桌面寬度都不破版」「手機寬度可用」，沒有可以檢查的標準。wangLJ1015 同意參考 [`LemonFace0309/charles-skills`](https://github.com/LemonFace0309/charles-skills)（commit `575d72b`，MIT）design 類 skill 中的規則與數值，整理成下表，給 P7、P8 的實作者與檢查者共同依據（部分項目延伸到 P9、P10，見「適用」欄）。只引用規則，不安裝 skill，也不執行其中的腳本（需要另外安裝 Node 套件、Chrome 與 Python 套件，部分只支援 macOS），截圖與量測改用瀏覽器。英文排版的規則（字距、sentence case、每行字元數）已改寫成適用繁體中文的版本。UI-6 的「方向」改編自 `charles-unslop`，該 skill 依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 改編自 Damir Sokolovsky 的 [unslop](https://github.com/heydamir/unslop)。
+
+UI-11～UI-14 另外參考 [`finfin/awesome-frontend-skills`](https://github.com/finfin/awesome-frontend-skills)（commit `02eaf8c`）列出、與本專案技術棧相符的 skill，同樣只引用規則：Vercel 的 Web Interface Guidelines（`vercel-labs/agent-skills` `5a37a63` 的 `web-design-guidelines`，規則檔 SHA-256 與該 skill 固定的雜湊相符）、`deckardger/tanstack-agent-skills`（`b2fc14c`）的 `tanstack-query`、`currents-dev/playwright-best-practices-skill`（`0b75b58`）、`addyosmani/web-quality-skills`（`afa8da9`）的 `accessibility`、`remix-run/agent-skills`（`33578aa`）的 `react-router-declarative-mode`，都是 MIT。新增套件（例如以 axe-core 自動檢查無障礙）不在本節範圍，需要時另外提出。
 
 | 項目 | 準則 | 適用 |
 |---|---|---|
@@ -262,8 +264,12 @@ P6-r1 的其他建議交給實作者處理：建議 4 讓對應到註冊使用�
 | UI-8 讀取、錯誤與空狀態 | 讀取超過 300ms 才顯示讀取提示，超過 1 秒改用和結果同尺寸的骨架，載入後版面不跳動；錯誤訊息顯示在出錯的區塊或欄位旁，文字依 `pages.md` 4.2；空狀態說明這裡會出現什麼，並提供下一步（例如搜尋零結果時提示放寬條件） | P8 |
 | UI-9 表單與按鈕 | 欄位標籤放在輸入框上方，不只用 placeholder；按鈕寫出實際動作（「發表評價」「核准」），不寫「送出」；每個畫面只有一個主要動作；刪除、下架、停權、刪除帳號等破壞性動作與主要動作分開擺放並二次確認；422 時保留已填寫的內容 | P8 |
 | UI-10 動態 | 只用在說明變化的地方：SSE 同步後更新的讚數與列表、彈出視窗、提示訊息；頁面載入時不播進場動畫；只對 `transform`、`opacity` 做動畫；hover 與按下 100～150ms，彈出視窗 200～300ms；鍵盤操作與高頻操作不加動畫；支援 `prefers-reduced-motion`（保留淡入淡出，取消位移） | P8、P10 |
+| UI-11 網址與連結 | 搜尋的關鍵字、篩選、排序、分頁與課程頁的站內／站外切換、班次與標籤篩選都放在網址的查詢參數（React Router 的 `useSearchParams`），可以分享、重新整理後不變、按上一頁能回到前一個狀態；換頁用 `<a>`／`<Link>`，動作用 `<button>`，不用帶點擊事件的 `<div>`、`<span>` | P8 |
+| UI-12 無障礙與在地化 | `<html lang="zh-Hant-TW">`；每頁有「跳到主要內容」連結，標題層級依序；固定的頁首不遮住取得焦點的元素；放大到 200% 仍可使用；只有圖示的按鈕要有 `aria-label`，裝飾用圖示加 `aria-hidden`；SSE 同步後的更新、提示訊息與送出結果放在 `aria-live="polite"` 區域；日期與數字以 `Intl.DateTimeFormat`、`Intl.NumberFormat` 依 `zh-TW` 格式化 | P8、P10 |
+| UI-13 長內容與反模式 | 評價、課名、教師名都要預想極短、一般、極長三種長度：長文以 `line-clamp` 收合並可展開，flex 子元素加 `min-width: 0`，空字串與空陣列不產生破損的畫面；表單有未儲存的內容時，離開頁面前提示（P-07、P-08、P-09）。程式中不得出現：`transition: all`、沒有替代樣式的 `outline: none`、`maximum-scale` 或 `user-scalable=no`、帶點擊事件的 `<div>`／`<span>`、沒有標籤的輸入框、阻擋貼上、寫死格式的日期與數字、沒有理由的 `autoFocus`。檢查者依此清單讀程式碼 | P7、P8 |
+| UI-14 資料讀取 | query key 依「資源 → 識別碼 → 篩選條件」分層，集中在一個 key factory，讓 `pages.md` 第 5 節的 SSE 事件只讓對應的快取失效；4xx 與 501 不重試（TanStack Query 預設重試 3 次，`QueryPending` 會晚數秒才出現），只有網路錯誤與 5xx 重試；送出中的按鈕依 `isPending` 顯示狀態並避免重複送出；樂觀更新只用在可以回復的按讚、收藏，失敗時回復原狀；審核、整併、成績審核等可能回 409 的操作不做樂觀更新，以伺服器回應為準 | P8、P9 |
 
-第 6 節 P7、P8 的關卡與查核改為依本節檢查。
+第 6 節 P7、P8、P10 的關卡與查核改為依本節檢查。
 
 ### 3.1 會影響階段規劃的決策
 
@@ -516,14 +522,14 @@ P6-r1 的其他建議交給實作者處理：建議 4 讓對應到註冊使用�
 | 數據 | 雷達圖與分布圖為主、儀表板版面 | 強調成績與分數分析 |
 
 - 關卡：五種都可在瀏覽器開啟；對比度符合 3.0.14 UI-1（前端測試）；手機與桌面寬度符合 UI-2（協調者截圖確認）。
-- 查核：符合 3.0.14 UI-3～UI-7；每種風格附 UI-6 的方向說明。
+- 查核：符合 3.0.14 UI-3～UI-7、UI-13；每種風格附 UI-6 的方向說明。
 - 人工關卡：你選定一種，或指定混合方式。
 
 ### P8 前端實作
 
 - 工作：實作 `pages.md` 全部頁面；訪客、註冊使用者、Admin 共用一個前端，依權限顯示；查詢未完成時顯示 501 提示。
 - 關卡：Playwright 在模擬資料下走完主要流程，並在 375px 寬度確認主要頁面沒有水平捲動（3.0.14 UI-2）；TypeScript 與 lint 通過；對比度符合 UI-1。
-- 查核：每個頁面都對應規格；權限不只靠隱藏按鈕，API 也有擋；AI 生成的評價有標註（BR-18）；匿名與狀態顯示正確；符合 3.0.14 UI-1～UI-10。
+- 查核：每個頁面都對應規格；權限不只靠隱藏按鈕，API 也有擋；AI 生成的評價有標註（BR-18）；匿名與狀態顯示正確；符合 3.0.14 UI-1～UI-14。
 
 ### T 軌：組員 SQL（平行）
 
@@ -551,14 +557,14 @@ P6-r1 的其他建議交給實作者處理：建議 4 讓對應到註冊使用�
 ### P9 組員 SQL 整合
 
 - 進入條件：所有查詢的合約測試都通過。實作者不修改查詢，有失敗就回報給組員。
-- 工作：關閉模擬資料，前後端接上真實查詢；Playwright 改跑真實資料；修正整合問題時不得更動組員的查詢。
+- 工作：關閉模擬資料，前後端接上真實查詢；Playwright 改跑真實資料；修正整合問題時不得更動組員的查詢。接上真實後端後，501 與其他錯誤的重試行為依 3.0.14 UI-14。
 - 人工關卡：組員確認自己負責的查詢都看過、能說明寫法，版本已鎖定。
 
 ### P10 同步與併行展示
 
 - 工作：完成 D-08 的同步機制；把 T-01～T-05 做成可在畫面上重現的腳本；至少兩個前端同時連線的展示流程 `docs/report/concurrency_demo.md`。
-- 關卡：Playwright 用兩個瀏覽器情境自動驗證同步與衝突處理。
-- 查核：衝突時使用者看到合理訊息；沒有資料遺失或狀態不一致；展示步驟他人照做可重現。
+- 關卡：Playwright 用兩個瀏覽器情境（各自獨立的 browser context，模擬兩位使用者）自動驗證同步與衝突處理，以會自動等待的斷言判斷更新，不用固定秒數的等待。
+- 查核：衝突時使用者看到合理訊息；沒有資料遺失或狀態不一致；展示步驟他人照做可重現；同步後的更新符合 3.0.14 UI-10、UI-12。
 
 ### P11 效能分析
 
