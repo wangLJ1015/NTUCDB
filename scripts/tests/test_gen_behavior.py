@@ -247,8 +247,10 @@ class FakeCollection:
         self.real = real
 
     def count_documents(self, query: dict[str, Any]) -> int:
-        assert query == {"synthetic": True}
-        return self.synthetic
+        if query == {"synthetic": True}:
+            return self.synthetic
+        assert query == {"synthetic": {"$ne": True}}
+        return self.real
 
     def delete_many(self, query: dict[str, Any]) -> Any:
         assert query == {"synthetic": True}
@@ -259,6 +261,10 @@ class FakeCollection:
 class FakeDb(dict):
     def list_collection_names(self) -> list[str]:
         return list(self)
+
+    def drop_collection(self, name: str) -> None:
+        assert self[name].real == 0  # 只有合成資料的集合才整個刪除
+        del self[name]
 
 
 def test_existing_synthetic_data_needs_replace() -> None:
@@ -273,6 +279,13 @@ def test_replace_deletes_only_synthetic_documents() -> None:
     assert g.clear_synthetic(db, replace=True) == {"search_events": 3}
     assert (db["search_events"].synthetic, db["search_events"].real) == (0, 5)
     assert db["course_view_events"].real == 2
+
+
+def test_collections_with_only_synthetic_data_are_dropped() -> None:
+    db = FakeDb(search_events=FakeCollection(3, 0), interaction_events=FakeCollection(4, 1))
+    assert g.clear_synthetic(db, replace=True) == {"search_events": 3, "interaction_events": 4}
+    assert "search_events" not in db  # 之後由 write 重建 validator 與索引
+    assert (db["interaction_events"].synthetic, db["interaction_events"].real) == (0, 1)
 
 
 def test_real_events_alone_do_not_block_writing() -> None:

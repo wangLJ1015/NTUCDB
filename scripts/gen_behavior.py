@@ -18,8 +18,10 @@
 
 每筆合成文件都帶 `synthetic: true`（nosql_spec.md 第 2 節，藍圖 3.0.13 P6-5）。集合中已有合成
 資料時拒絕寫入；`--replace` 先刪除 `synthetic: true` 的文件再寫入，後端記錄的真實事件不帶這個
-欄位，不會被刪除。對應到註冊使用者的事件不早於註冊時間，搜尋、瀏覽與取消事件對只用 Active
-的帳號（第 6 節）。寫入前每份文件都以 `app.behavior.validate_event` 檢查，有任何一份不符合
+欄位，不會被刪除；刪除後集合變空時整個刪除重建，先寫資料、後建索引（P6-6）。
+
+對應到註冊使用者的事件不早於註冊時間，搜尋、瀏覽與取消事件對只用 Active 的帳號（第 6 節）。
+寫入前每份文件都以 `app.behavior.validate_event` 檢查，有任何一份不符合
 第 2 節就不寫入。
 """
 
@@ -682,22 +684,33 @@ def validation_problems(generated: Generated, limit: int = 10) -> list[str]:
 
 
 SYNTHETIC = {"synthetic": True}
+REAL = {"synthetic": {"$ne": True}}
 
 
 def write(db: Any, generated: Generated, *, replace: bool, batch: int = 5000) -> None:
-    """寫入合成資料，再建立索引。"""
+    """先寫資料，再設定 validator 與建立索引（P6-6）。
+
+    已刪除或原本不存在的集合由第一次寫入建立；寫完後 `setup_collections` 以 collMod 加上
+    validator、建立第 5 節的索引。保留了真實事件的集合，validator 與索引原本就在，重設不影響。
+    索引在寫入後一次建立，比寫入時逐筆更新的索引小。
+    """
     clear_synthetic(db, replace=replace)
-    mongotools.setup_collections(db, indexes=False)  # 新集合先寫入、後建索引比較快
     for collection, docs in generated.by_collection().items():
         started = time.perf_counter()
         for i in range(0, len(docs), batch):
             db[collection].insert_many(docs[i : i + batch], ordered=False)
         print(f"{collection}：寫入 {len(docs):,} 筆（{time.perf_counter() - started:.0f} 秒）")
-        mongotools.create_indexes(db, collection)
+    started = time.perf_counter()
+    for line in mongotools.setup_collections(db):
+        print(line)
+    print(f"validator 與索引完成（{time.perf_counter() - started:.0f} 秒）")
 
 
 def clear_synthetic(db: Any, *, replace: bool) -> dict[str, int]:
-    """只刪除 `synthetic: true` 的文件，後端記錄的真實事件不動（P6-5）。回傳刪除的筆數。"""
+    """只刪除 `synthetic: true` 的文件，後端記錄的真實事件不動（P6-5）。回傳刪除的筆數。
+
+    集合因此變空時整個刪除，由 `write` 重建 validator 與索引（P6-6）。
+    """
     names = set(db.list_collection_names())
     existing = {name: db[name].count_documents(SYNTHETIC) for name in COLLECTIONS if name in names}
     existing = {name: count for name, count in existing.items() if count}
@@ -706,11 +719,20 @@ def clear_synthetic(db: Any, *, replace: bool) -> dict[str, int]:
             f"已有合成資料 {existing}；要刪除舊的合成資料再寫入時加上 --replace。"
         )
     deleted = {}
-    for name in existing:
+    for name, count in existing.items():
         started = time.perf_counter()
-        deleted[name] = db[name].delete_many(SYNTHETIC).deleted_count
+        real = db[name].count_documents(REAL)
+        if real == 0:
+            # 刪掉合成文件後集合就空了：整個刪除，之後重建 validator 與索引，先寫資料、
+            # 後建索引，避免刪除留下的空間與逐筆更新的索引讓儲存量膨脹（P6-6）
+            db.drop_collection(name)
+            deleted[name] = count
+            action = "集合只有合成資料，整個刪除"
+        else:
+            deleted[name] = db[name].delete_many(SYNTHETIC).deleted_count
+            action = f"保留 {real:,} 筆真實事件，刪除合成資料"
         elapsed = time.perf_counter() - started
-        print(f"{name}：刪除舊的合成資料 {deleted[name]:,} 筆（{elapsed:.0f} 秒）")
+        print(f"{name}：{action} {deleted[name]:,} 筆（{elapsed:.0f} 秒）")
     return deleted
 
 

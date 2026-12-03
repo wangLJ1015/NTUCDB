@@ -56,21 +56,22 @@ P6 關卡「API 延遲不受記錄影響」由 `backend/tests/api/test_behavior_
 
 開發 branch 目前沒有整併過的課程（`merged_into` 全為空），所以實際寫入的資料中沒有舊課號的瀏覽。依藍圖 3.0.13 P6-4 接受這個落差：規則由 `scripts/tests/test_gen_behavior.py::test_views_use_existing_courses` 以測試資料驗證，N02 的對應規則另由 `backend/tests/queries/test_n02.py` 的資料集測試；展示時現場整併課程，之後的瀏覽就會產生這類事件。
 
-重新產生（`--replace`）時只刪除 `synthetic: true` 的文件，後端記錄的真實事件不動（P6-5）；集合中已有合成資料而沒有加 `--replace` 時拒絕寫入。
+重新產生（`--replace`）時只刪除 `synthetic: true` 的文件，後端記錄的真實事件不動（P6-5）；集合中已有合成資料而沒有加 `--replace` 時拒絕寫入。刪除合成資料後集合變空時，整個刪除並重建 validator 與索引，先寫資料、後建索引（P6-6，原因見第 4 節）。
 
 ## 4 實測資料量
 
-2026-12-03 寫入 Atlas 免費叢集的 `ntucdb`（`gen_behavior.py --end 2026-12-02 --replace`，寫入約 10 分鐘）。寫入後以伺服器端的 `$jsonSchema` 查詢不符合的文件，三個集合都是 0 筆；第 5 節的索引都已建立。
+2026-12-03 寫入 Atlas 免費叢集的 `ntucdb`（`gen_behavior.py --end 2026-12-02`）：先寫資料（約 10 分鐘），再設定 validator、建立第 5 節的索引（6 秒）。寫入後以伺服器端的 `$jsonSchema` 查詢不符合的文件，三個集合都是 0 筆；三個集合都沒有非合成文件。
 
 | 集合 | 筆數 | 平均文件大小 | 資料量（未壓縮） | 儲存量（壓縮後） | 索引 |
 |---|---|---|---|---|---|
-| `search_events` | 200,000 | 302 bytes | 57.8 MB | 27.7 MB | 18.3 MB |
-| `course_view_events` | 300,000 | 181 bytes | 52.1 MB | 25.4 MB | 29.7 MB |
-| `interaction_events` | 122,766 | 189 bytes | 22.2 MB | 6.0 MB | 10.0 MB |
-| 合計 | 622,766 | | 132.0 MB | 59.0 MB | 58.0 MB |
+| `search_events` | 200,000 | 317 bytes | 60.5 MB | 27.0 MB | 19.2 MB |
+| `course_view_events` | 300,000 | 193 bytes | 55.5 MB | 27.2 MB | 28.3 MB |
+| `interaction_events` | 122,808 | 201 bytes | 23.6 MB | 6.7 MB | 10.0 MB |
+| 合計 | 622,808 | | 139.6 MB | 60.9 MB | 57.5 MB |
 
-- Atlas 免費叢集的上限 512 MB 計算的是儲存量加索引。`ntucdb` 佔 117.5 MB，低於規格預估的 255 MB（文件比預估小，WiredTiger 壓縮後約剩一半）。
-- 同一個叢集上另有 Atlas 的範例資料庫 `sample_mflix`（141.5 MB），不是本專案的資料；整個叢集合計 258.5 MB，低於規格的警戒線 350 MB。刪除 `sample_mflix` 可再空出 141.5 MB，是否刪除由 wangLJ1015 決定，P6 沒有動它。
+- Atlas 免費叢集的上限 512 MB 計算的是儲存量加索引。`ntucdb` 佔 119.0 MB，低於規格預估的 255 MB（文件比預估小，WiredTiger 壓縮後不到一半）。
+- 同一個叢集上另有 Atlas 的範例資料庫 `sample_mflix`（141.5 MB），不是本專案的資料；整個叢集合計 260.5 MB，低於規格的警戒線 350 MB。
+- 重新產生的經過（P6-6）：依 P6-5 在原集合中刪除舊合成資料再寫入時，叢集一度到 362.6 MB。筆數只多約 5%，但刪除後的空間沒有釋放（約 38 MB），而且索引已存在時逐筆寫入，索引由 58 MB 漲到 126 MB。因此三個集合全是合成文件時改為整個刪除，先寫資料、後建索引，用量回到上表。
 - 展示期間的真實事件每筆約 200～300 bytes，即使記錄 10 萬筆也只增加約 30 MB。
 
 ## 5 P6 期間的裁決（wangLJ1015，12/2～12/3）
@@ -81,6 +82,7 @@ P6 關卡「API 延遲不受記錄影響」由 `backend/tests/api/test_behavior_
 - P6-4 合成資料沒有舊課號的瀏覽：接受，見第 3 節。
 - P6-5 合成資料帶 `synthetic: true`，重新產生時只刪除這些文件。
 - P6-r1 建議 4（註冊時間與帳號狀態）改程式並重新產生；建議 2、6 寫進第 6 節。
+- P6-6 `--replace` 刪除合成資料後集合變空時整個刪除重建（12/3，見第 4 節）。
 
 ## 6 已知限制
 
