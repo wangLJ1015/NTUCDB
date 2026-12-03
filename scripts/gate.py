@@ -660,7 +660,11 @@ def evaluate_junit(xml_text: str, phase: str) -> tuple[list[str], list[str]]:
     return problems, info
 
 
-def _run(cmd: list[str], cwd: Path, timeout: int = 1800) -> tuple[int, str]:
+# 整套測試含 P5 的併行測試，連 Neon、Atlas 的延遲較高時會超過 30 分鐘；P8、P9 還會再增加。
+TEST_TIMEOUT_SECONDS = 3600
+
+
+def _run(cmd: list[str], cwd: Path, timeout: int = TEST_TIMEOUT_SECONDS) -> tuple[int, str]:
     try:
         proc = subprocess.run(
             cmd,
