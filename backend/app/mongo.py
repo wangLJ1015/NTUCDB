@@ -1,6 +1,7 @@
 """MongoDB 連線（行為資料，規格見 docs/spec/nosql_spec.md）。
 
-MongoDB 連不上不影響 API：健康檢查回報 down，其餘寫入在 P6 以背景工作處理。
+MongoDB 連不上不影響 API：健康檢查回報 down。行為事件的寫入另用一條逾時較短的連線，
+在背景執行緒進行（app.behavior）。
 """
 
 import logging

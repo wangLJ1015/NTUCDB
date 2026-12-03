@@ -125,6 +125,22 @@ uv run --project backend python scripts/etl.py all
 - 需要 `.env` 的 `DATABASE_URL_DIRECT` 與 `GEMINI_API_KEY`。PTT 文章的內文只在處理時留在記憶體，不寫入任何檔案；課程網的查詢結果與 Gemini 的抽取結果快取在 `data/cache/`（不進版控）。
 - 寫入 production 時加 `--env-file .env.prod`（migration 的 `scripts/migrate.py` 也一樣）；後端則在啟動前設定環境變數 `NTUCDB_ENV_FILE=.env.prod`。只由 wangLJ1015 執行。
 
+## 行為資料（P6）
+
+搜尋、課程瀏覽、按讚與收藏事件寫入 MongoDB（規格見 [`docs/spec/nosql_spec.md`](docs/spec/nosql_spec.md)，合成資料的統計見 [`docs/report/behavior_data.md`](docs/report/behavior_data.md)）。
+
+```bash
+uv run --project backend python scripts/mongo_setup.py --stats
+```
+
+```bash
+uv run --project backend python scripts/gen_behavior.py --end 2026-12-02
+```
+
+- `mongo_setup.py` 建立三個集合、`$jsonSchema` validator 與索引，可以重複執行；後端寫入前也以同一份定義檢查（`backend/app/behavior.py`）。
+- `gen_behavior.py` 依 `DATABASE_URL_DIRECT` 的課程、按讚與收藏產生約 62 萬筆事件寫入 `MONGODB_DB`；同樣的資料、`--seed` 與 `--end` 產生同樣的結果。`--dry-run` 只列出統計。合成文件都帶 `synthetic: true`；已有合成資料時拒絕寫入，`--replace` 先刪除舊的合成資料，後端記錄的真實事件不會被刪除；集合因此變空時整個刪除重建，先寫資料、後建索引。`--target test` 改用 test branch 與 `MONGODB_TEST_DB`。
+- 後端有設定 `MONGODB_URI` 時才記錄事件，以背景執行緒寫入，MongoDB 連不上或逾時（500 ms）只寫日誌，不影響 API。
+
 ## 備份與還原
 
 需要 PostgreSQL 的用戶端工具（`pg_dump`、`psql`），主版本不得低於資料庫的版本；不在 `PATH` 時把環境變數 `PG_BIN` 設為它們所在的目錄。
@@ -140,6 +156,19 @@ uv run --project backend python scripts/restore.py data/backups/<備份檔>.sql
 - 備份是純文字的 SQL 檔，預設寫到 `data/backups/`（不進版控）；加 `--target test` 改用 test branch。
 - 還原只能在空的資料庫上進行：目標已經有資料表時會拒絕，不會刪除或覆寫任何東西。
 - 還原後會對整個資料庫執行 `ANALYZE`：備份不含統計資訊，不更新的話查詢計畫會依空表估計。直接用 `psql` 還原時，之後另外執行 `psql --command=ANALYZE <連線字串>`。
+
+MongoDB 的行為資料用 MongoDB Database Tools（100.3 版以上）的 `mongodump`、`mongorestore`；不在 `PATH` 時把環境變數 `MONGO_TOOLS_BIN` 設為它們所在的目錄。
+
+```bash
+uv run --project backend python scripts/mongo_backup.py
+```
+
+```bash
+uv run --project backend python scripts/mongo_restore.py data/backups/<備份檔>.archive.gz
+```
+
+- 只備份 `MONGODB_DB`（`ntucdb`），封存檔含文件、索引與 validator，預設寫到 `data/backups/`。連線字串寫在暫存設定檔，不出現在命令列。
+- 還原同樣只能寫入空的資料庫；`--target test` 還原到 `MONGODB_TEST_DB`。沒有 `.env` 時可以直接執行 `mongorestore --uri=<連線字串> --archive=<封存檔> --gzip --nsInclude="ntucdb.*"`。
 
 ## 測試與關卡
 
@@ -161,7 +190,7 @@ uv run --project backend python -m pytest backend/tests scripts/tests
 |---|---|
 | `backend/` | FastAPI 後端：`app/`（API 與交易）、`app/sql/queries/`（組員撰寫的查詢）、`etl/`（P4 資料建置，不在 `app/` 中）、`migrations/`、`tests/` |
 | `frontend/` | React 前端（Vite、TypeScript、TanStack Query、React Router） |
-| `scripts/` | 關卡腳本 `gate.py`、migration 腳本 `migrate.py`、備份還原 `backup.py` 與 `restore.py`、查詢試寫用的 `query_sandbox.py`、資料建置的入口 `etl.py`、實測腳本 `spike/` |
+| `scripts/` | 關卡腳本 `gate.py`、migration 腳本 `migrate.py`、備份還原 `backup.py` 與 `restore.py`、行為資料的 `mongo_setup.py`、`gen_behavior.py`、`mongo_backup.py` 與 `mongo_restore.py`、查詢試寫用的 `query_sandbox.py`、資料建置的入口 `etl.py`、實測腳本 `spike/` |
 | `data/` | ETL 的中間產物（不進版控） |
 | `docs/` | 規格、藍圖、角色、檢查報告；`docs/report/` 是資料來源說明與人工標註 |
 

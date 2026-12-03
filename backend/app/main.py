@@ -11,7 +11,14 @@ from fastapi import APIRouter, FastAPI, Request, Response
 
 from app.api import accounts, admin, health, members, public, stream
 from app.auth import COOKIE_PATH, SESSION_COOKIE
-from app.behavior import BehaviorSink, NullBehaviorSink
+from app.behavior import (
+    BehaviorSink,
+    MongoBehaviorSink,
+    MongoEventWriter,
+    NullBehaviorSink,
+    begin_request,
+    set_visitor_cookie,
+)
 from app.config import Settings, get_settings
 from app.db import Database
 from app.errors import error_response, install_error_handlers
@@ -32,6 +39,13 @@ def _tokens(settings: Settings) -> TokenCodec:
         raise RuntimeError("正式環境必須設定 JWT_SECRET")
     logger.warning("沒有設定 JWT_SECRET，改用每次啟動隨機產生的金鑰（重新啟動後需重新登入）")
     return TokenCodec.ephemeral(settings.session_ttl_seconds)
+
+
+def _behavior(settings: Settings) -> BehaviorSink:
+    """有設定 MongoDB 時把行為事件寫入（nosql_spec.md）；沒有時不記錄。"""
+    if not settings.mongodb_uri:
+        return NullBehaviorSink()
+    return MongoBehaviorSink(MongoEventWriter(settings.mongodb_uri, settings.mongodb_db))
 
 
 def create_app(
@@ -63,6 +77,7 @@ def create_app(
             yield
         finally:
             app.state.jobs.close()
+            app.state.behavior.close()
             app.state.db.close()
             app.state.mongo.close()
 
@@ -76,8 +91,8 @@ def create_app(
     app.state.mongo = Mongo(settings.mongodb_uri, settings.mongodb_db)
     app.state.events = broker
     app.state.jobs = jobs
-    app.state.behavior = behavior or NullBehaviorSink()
-    app.state.mongo_runner = None  # 執行 N01、N02 的 MongoDB 部分（P6）
+    app.state.behavior = behavior or _behavior(settings)
+    app.state.mongo_runner = None  # 執行 N01、N02 的 MongoDB 部分（P9）
     app.state.tokens = _tokens(settings)
     app.state.login_limiter = LoginLimiter(
         settings.login_max_failures, settings.login_window_seconds
@@ -95,7 +110,11 @@ def create_app(
             origin = request.headers.get("origin")
             if origin not in settings.frontend_origin_list:
                 return error_response(403, "forbidden", "不允許的來源")
+        # 匿名訪客識別碼（nosql_spec.md 第 3 節）：沒有 cookie 時產生，回應時發給前端。
+        new_visitor = request.url.path.startswith("/api/") and begin_request(request)
         response = await call_next(request)
+        if new_visitor:
+            set_visitor_cookie(request, response, secure=settings.is_production)
         if getattr(request.state, "clear_session", False):
             response.delete_cookie(
                 SESSION_COOKIE,
