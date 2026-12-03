@@ -416,7 +416,8 @@ def test_unreachable_mongodb_does_not_affect_the_api(caplog: pytest.LogCaptureFi
 
 
 def test_create_app_picks_the_sink_from_settings() -> None:
-    plain = Settings(_env_file=None, jwt_secret="x" * 40)
+    # 明確清掉 MONGODB_URI：_env_file=None 只略過 .env，仍會讀環境變數（CI 有設定）
+    plain = Settings(_env_file=None, jwt_secret="x" * 40, mongodb_uri=None)
     app = create_app(plain, db=Database(None), start_jobs=False)
     assert isinstance(app.state.behavior, NullBehaviorSink)
     configured = plain.model_copy(
