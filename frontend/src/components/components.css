@@ -1,0 +1,327 @@
+/* 共用元件的樣式。斷點一律 900px（手機與平板直式用單欄，桌面用帳冊的多欄版面）。 */
+
+/* ── 只在某個寬度顯示 ── */
+@media (max-width: 899.98px) {
+  .only-desktop {
+    display: none !important;
+  }
+}
+
+@media (min-width: 900px) {
+  .only-mobile {
+    display: none !important;
+  }
+}
+
+/* ── 區塊標籤（「課程資料」「四項分數」） ── */
+.eyebrow {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  letter-spacing: 0;
+}
+
+/* ── 點線引導 ── */
+.leaders {
+  display: grid;
+}
+
+.leader {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) 0;
+}
+
+.leader dt {
+  flex: none;
+  color: var(--mute);
+}
+
+.leader dd {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.leader__dots {
+  flex: 1 1 var(--space-3);
+  min-width: var(--space-2);
+  border-bottom: 2px dotted var(--line);
+  transform: translateY(-0.3em);
+}
+
+.score {
+  font-size: var(--fs-heading);
+  font-weight: var(--fw-bold);
+}
+
+.leader--emphasis .score {
+  color: var(--accent);
+}
+
+.score__tag {
+  font-size: var(--fs-caption);
+  color: var(--accent);
+  font-weight: var(--fw-medium);
+}
+
+/* ── 印章 ── */
+.seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--accent);
+  transform: rotate(-6deg);
+  border: 1.5px solid var(--accent);
+  box-shadow:
+    inset 0 0 0 2px var(--paper),
+    inset 0 0 0 3px var(--accent);
+}
+
+.seal--page {
+  width: var(--seal-size);
+  height: var(--seal-size);
+}
+
+.seal--row {
+  width: 64px;
+  height: 64px;
+}
+
+.seal__label {
+  font-size: var(--fs-caption);
+  line-height: 1.2;
+  letter-spacing: 0.2em;
+  /* 字距會在最後一字右側多出空白，補回讓字置中 */
+  margin-right: -0.2em;
+}
+
+.seal__value {
+  font-family: var(--font-serif);
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  font-size: var(--fs-display);
+}
+
+.seal--row .seal__value {
+  font-size: var(--fs-heading);
+}
+
+@media (min-width: 900px) {
+  .seal--page {
+    border-width: 4px;
+    box-shadow:
+      inset 0 0 0 4px var(--paper),
+      inset 0 0 0 6px var(--accent);
+    transform: rotate(-8deg);
+  }
+
+  .seal--page .seal__value {
+    /* 桌面的印章數字與課名同級（display），由印章尺寸撐出份量 */
+    font-size: var(--fs-display);
+  }
+}
+
+/* ── 狀態標示 ── */
+.flag {
+  display: inline-block;
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  border-bottom: 1px dashed currentColor;
+  white-space: nowrap;
+}
+
+.flag--accent {
+  color: var(--accent);
+}
+
+.flag--mute {
+  color: var(--mute);
+}
+
+/* ── 查詢未完成 ── */
+.query-pending {
+  padding: var(--space-4);
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-m);
+  color: var(--ink);
+}
+
+.query-pending .caption {
+  margin-top: var(--space-1);
+}
+
+/* ── 長文收合 ── */
+.clamp--collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--clamp-mobile);
+  line-clamp: var(--clamp-mobile);
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .clamp--collapsed {
+    -webkit-line-clamp: var(--clamp-desktop);
+    line-clamp: var(--clamp-desktop);
+  }
+}
+
+.clamp__toggle {
+  margin-top: var(--space-1);
+}
+
+/* ── 熱度格 ── */
+.heat--1 {
+  background: var(--heat-1);
+  color: var(--heat-text-1);
+}
+
+.heat--2 {
+  background: var(--heat-2);
+  color: var(--heat-text-2);
+}
+
+.heat--3 {
+  background: var(--heat-3);
+  color: var(--heat-text-3);
+}
+
+.heat--4 {
+  background: var(--heat-4);
+  color: var(--heat-text-4);
+}
+
+.heat--5 {
+  background: var(--heat-5);
+  color: var(--heat-text-5);
+}
+
+/* 桌面熱度表 */
+.grade-heat__table-wrap {
+  overflow-x: auto;
+}
+
+.grade-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-table th,
+.grade-table td {
+  border: 1px solid var(--line);
+  padding: var(--space-1) var(--space-2);
+  text-align: right;
+}
+
+.grade-table thead th {
+  font-weight: var(--fw-medium);
+  color: var(--mute);
+  font-size: var(--fs-caption);
+}
+
+.grade-table .grade-table__term {
+  text-align: left;
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.grade-table__total {
+  font-weight: var(--fw-bold);
+}
+
+/* 手機：分段切換 */
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(96px, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-m);
+  background: var(--hair);
+  overflow-x: auto;
+}
+
+.segmented__option {
+  min-width: 0;
+  min-height: var(--hit);
+  padding: 0 var(--space-2);
+  border-radius: 6px;
+  font-size: var(--fs-small);
+  color: var(--mute);
+}
+
+.segmented__text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.segmented__option[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  box-shadow:
+    0 1px 1px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 2px 2px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.grade-heat__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--fs-small);
+}
+
+.grade-heat__total b {
+  font-size: var(--fs-display);
+  font-weight: var(--fw-medium);
+  color: var(--accent);
+}
+
+.heat-strip {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.heat-strip__item {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.heat-strip dt {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  text-align: center;
+}
+
+.heat-strip .heat {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border-radius: 3px;
+  font-size: var(--fs-caption);
+}
+
+.heat-strip .heat--0 {
+  background: var(--hair);
+  color: var(--mute);
+}

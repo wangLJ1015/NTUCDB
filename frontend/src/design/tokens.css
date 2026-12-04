@@ -1,0 +1,92 @@
+/*
+ * 設計 token：帳冊版面＋朱印米紙配色（藍圖 3.0.15 定案）。
+ * 所有頁面只用這裡的變數，不在元件中寫死顏色、字級或字型。
+ * 顏色的對比度由 tests/contrast.test.ts 逐一計算（藍圖 3.0.14 UI-1）。
+ * 方向說明見 docs/design/p7-style/direction.md。
+ */
+:root {
+  /* ── 顏色：中性色全部取自同一個暖褐色系 ── */
+  --paper: #f8f3eb; /* 頁面底色 */
+  --paper2: #ede3d5; /* 第二色塊（AI 摘要帶） */
+  --hair: #ece5da; /* 暖灰：熱度空白格、分段切換底色、手機版細分隔線 */
+  --ink: #251e18; /* 主要文字 */
+  --mute: #6a615b; /* 次要文字、標籤、控制項外框 */
+  --accent: #b14420; /* 平均分數印章、最高分項、熱度最高階、焦點外框 */
+  --line: color-mix(in oklch, var(--ink) 18%, var(--paper)); /* 分隔線、點線引導（裝飾用） */
+
+  /* 熱度 1～5 階的底色與文字色 */
+  --heat-1: #f1d2c8;
+  --heat-2: #e5b3a4;
+  --heat-3: #d6927c;
+  --heat-4: #c66f55;
+  --heat-5: #b14420;
+  --heat-text-1: var(--ink);
+  --heat-text-2: var(--ink);
+  --heat-text-3: var(--ink);
+  --heat-text-4: var(--ink);
+  --heat-text-5: var(--paper);
+
+  /* 角色別名：元件只用這些名稱，日後調整配色只改上面 */
+  --focus-ring: var(--accent);
+  --control-border: var(--mute);
+  --button-bg: var(--ink);
+  --button-text: var(--paper);
+
+  /* ── 字型 ── */
+  --font-serif: "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
+  --font-sans: "Noto Sans TC", "Source Han Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Noto Sans Mono", monospace;
+
+  /* ── 字級：五級（UI-7）；display 依寬度取 24px 或 40px ── */
+  --fs-caption: 12px; /* 說明文字、熱度格、標籤 */
+  --fs-small: 14px; /* 次要資訊、表格、按鈕 */
+  --fs-body: 15px; /* 內文 */
+  --fs-heading: 18px; /* 區塊標題、四項分數 */
+  --fs-display: 24px; /* 課名、平均分數 */
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 600;
+
+  --lh-body: 1.7;
+  --lh-tight: 1.25;
+  --measure: 36em; /* 中文內文每行約 30～40 字 */
+
+  /* ── 間距、圓角、線 ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --rule-double: 3px double var(--ink);
+
+  /* ── 操作 ── */
+  --hit: 44px; /* 觸控點擊範圍（UI-3） */
+  --dur-press: 120ms;
+  --dur-overlay: 240ms;
+
+  /* ── 版面 ── */
+  --page-max: 1240px;
+  --gutter: 20px;
+  --seal-size: 64px;
+}
+
+/* 桌面寬度：課名與印章放大、左右留白加寬 */
+@media (min-width: 900px) {
+  :root {
+    --fs-display: 40px;
+    --gutter: 48px;
+    --seal-size: 150px;
+  }
+}
+
+/* 有精準指標的裝置：點擊範圍可降到 40px（UI-3） */
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --hit: 40px;
+  }
+}
