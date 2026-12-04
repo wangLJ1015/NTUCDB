@@ -34,5 +34,68 @@
 -- tests: backend/tests/queries/test_x02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+WITH term_stats AS (
+    -- 第一步：每位教師每個學期一列。合授的班次在 offering_instructor 有多列，
+    -- 所以兩位教師都會算到同一份評價；同一位教師對同一班次只有一列，不會重複。
+    SELECT
+        oi.instructor_id,
+        o.academic_year,
+        o.term,
+        COUNT(*) AS remark_count,
+        SUM(r.quality_score) AS quality_sum
+    FROM remark AS r
+    JOIN course_offering AS o ON o.offering_id = r.offering_id
+    JOIN offering_instructor AS oi ON oi.offering_id = o.offering_id
+    JOIN instructor AS i ON i.instructor_id = oi.instructor_id
+    WHERE r.status = 'Published'
+      AND i.status = 'Active'
+      AND (%(instructor_id)s::bigint IS NULL OR oi.instructor_id = %(instructor_id)s::bigint)
+      AND (%(dept_code)s::text IS NULL OR i.dept_code = %(dept_code)s::text)
+    GROUP BY oi.instructor_id, o.academic_year, o.term
+    -- 第二步：門檻在 window function 之前篩掉，「前一學期」才會是保留下來的學期。
+    HAVING COUNT(*) >= %(min_remarks)s
+),
+kept AS (
+    SELECT
+        ts.*,
+        ROUND(ts.quality_sum::numeric / ts.remark_count, 2) AS avg_quality
+    FROM term_stats AS ts
+),
+trend AS (
+    -- 第三步：同一位教師的保留學期依學年度、學期排序（暑期 3 排在 2 之後）。
+    SELECT
+        k.*,
+        LAG(k.avg_quality) OVER w AS prev_avg_quality,
+        AVG(k.avg_quality) OVER (w ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving_avg,
+        -- 累積平均依評價數加權：累加分數總和與評價數，而不是把各學期平均再平均。
+        SUM(k.quality_sum) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_sum,
+        SUM(k.remark_count) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_count
+    FROM kept AS k
+    WINDOW w AS (PARTITION BY k.instructor_id ORDER BY k.academic_year, k.term)
+),
+chosen AS (
+    -- limit 作用在教師：依保留學期的評價總數由多到少、再依 instructor_id 排名。
+    SELECT
+        k.instructor_id,
+        ROW_NUMBER() OVER (ORDER BY SUM(k.remark_count) DESC, k.instructor_id) AS instructor_rank
+    FROM kept AS k
+    GROUP BY k.instructor_id
+)
+SELECT
+    t.instructor_id,
+    i.instructor_name::text AS instructor_name,
+    t.academic_year,
+    t.term,
+    t.remark_count,
+    t.avg_quality,
+    t.prev_avg_quality,
+    t.avg_quality - t.prev_avg_quality AS delta,
+    ROUND(t.moving_avg, 2) AS moving_avg_3,
+    ROUND(t.cum_sum / t.cum_count, 2) AS cumulative_avg
+FROM trend AS t
+JOIN chosen AS c ON c.instructor_id = t.instructor_id
+JOIN instructor AS i ON i.instructor_id = t.instructor_id
+WHERE %(instructor_id)s::bigint IS NOT NULL
+   OR c.instructor_rank <= %(limit)s
+ORDER BY c.instructor_rank, t.academic_year, t.term
 -- END SQL
