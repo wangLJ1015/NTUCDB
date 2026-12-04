@@ -176,10 +176,15 @@
   min-width: 0;
 }
 
-@media (min-width: 900px) {
+/*
+ * 下方兩欄從 1200px 起才並排：成績表有學期欄、十個等第與兩個合計欄，
+ * 左欄要約 520px 才放得下一位小數（例如 21.5）。900～1199px 先排成單欄，
+ * 成績表用整個內容寬度，數字不會超出儲存格（P7-r2 建議 1）。
+ */
+@media (min-width: 1200px) {
   .course-body {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
       "grades reviews"

@@ -222,9 +222,10 @@
   width: 4.5em;
 }
 
+/* 數字靠右，左側不留內距：相鄰兩格的數字之間靠右側內距隔開，窄寬度時多留一點空間給一位小數 */
 .grade-table th,
 .grade-table td {
-  padding: var(--space-2) var(--space-1);
+  padding: var(--space-2) var(--space-1) var(--space-2) 0;
   text-align: right;
   border-top: 1px solid var(--line);
 }
