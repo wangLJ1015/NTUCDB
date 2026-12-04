@@ -32,5 +32,99 @@
 -- tests: backend/tests/queries/test_x04.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
+WITH params AS (
+    -- 在台北的當地時間（timestamp without time zone）上截斷與遞增，
+    -- 區間邊界才會是台北的午夜，也不受 session 的 TimeZone 影響。
+    SELECT
+        date_trunc(%(bucket)s::text, %(from_time)s::timestamptz AT TIME ZONE 'Asia/Taipei') AS local_start,
+        %(to_time)s::timestamptz AT TIME ZONE 'Asia/Taipei' AS local_end,
+        CASE WHEN %(bucket)s::text = 'week' THEN interval '7 days' ELSE interval '1 day' END AS step
+),
+buckets AS (
+    -- 要求 1：連續的區間，沒有審核的區間也保留。
+    SELECT
+        gs AT TIME ZONE 'Asia/Taipei' AS period_start,
+        (gs + p.step) AT TIME ZONE 'Asia/Taipei' AS period_end
+    FROM params AS p
+    CROSS JOIN generate_series(p.local_start, p.local_end, p.step) AS gs
+    WHERE gs AT TIME ZONE 'Asia/Taipei' < %(to_time)s::timestamptz
+),
+first_decisions AS (
+    -- 要求 2：每份評價只取最早一筆 Approve 或 Reject；作者修改後的再次審核不計入。
+    SELECT DISTINCT ON (ml.remark_id)
+        ml.remark_id,
+        ml.action,
+        ml.action_at
+    FROM moderation_log AS ml
+    WHERE ml.action IN ('Approve', 'Reject')
+    ORDER BY ml.remark_id, ml.action_at, ml.log_id
+),
+items AS (
+    -- 每個待審項目一列：送出時間、審核時間（未審核為空值）、是否通過、
+    -- 以及未審核時是否算積壓（要求 6：作者已刪除的評價不算）。
+    SELECT
+        'remark'::text AS item_type,
+        r.created_at AS opened_at,
+        fd.action_at AS decided_at,
+        fd.action = 'Approve' AS approved,
+        r.status <> 'Deleted' AS open_counts
+    FROM internal_review AS ir
+    JOIN remark AS r ON r.remark_id = ir.remark_id
+    LEFT JOIN first_decisions AS fd ON fd.remark_id = r.remark_id
 
+    UNION ALL
+
+    -- 要求 3：直接公開的成績不計入——沒有審核者的第一份，
+    -- 以及審核者（經 admin 對應到 user_id）就是投稿者的 Admin 投稿。
+    SELECT
+        'grade'::text,
+        g.submitted_at,
+        g.reviewed_at,
+        g.status = 'Published',
+        true
+    FROM grade_report AS g
+    LEFT JOIN admin AS a ON a.admin_id = g.reviewer_id
+    WHERE NOT (g.reviewer_id IS NULL AND g.status = 'Published')
+      AND (a.user_id IS NULL OR a.user_id <> g.submitter_id)
+),
+decided AS (
+    -- 每個區間 × 項目類型一列；外部連接保留沒有審核的區間。
+    -- 時效先保持為時間間隔，百分位直接在間隔上連續內插，最後才換成小時。
+    SELECT
+        b.period_start,
+        t.item_type,
+        COUNT(i.decided_at) AS decided_count,
+        COUNT(*) FILTER (WHERE i.approved) AS approved_count,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY i.decided_at - i.opened_at) AS median_latency,
+        percentile_cont(0.9) WITHIN GROUP (ORDER BY i.decided_at - i.opened_at) AS p90_latency
+    FROM buckets AS b
+    CROSS JOIN (VALUES ('grade'::text), ('remark'::text)) AS t (item_type)
+    LEFT JOIN items AS i
+        ON i.item_type = t.item_type
+       AND i.decided_at >= b.period_start
+       AND i.decided_at < b.period_end
+    GROUP BY b.period_start, t.item_type
+)
+SELECT
+    d.period_start,
+    d.item_type,
+    d.decided_count,
+    d.approved_count,
+    ROUND(d.approved_count::numeric / NULLIF(d.decided_count, 0), 4) AS approve_rate,
+    ROUND(EXTRACT(EPOCH FROM d.median_latency) / 3600, 2) AS median_latency_hours,
+    ROUND(EXTRACT(EPOCH FROM d.p90_latency) / 3600, 2) AS p90_latency_hours,
+    -- 要求 6：區間結束時仍待審的數量。
+    (
+        SELECT COUNT(*)
+        FROM items AS i
+        WHERE i.item_type = d.item_type
+          AND i.opened_at < b.period_end
+          AND CASE
+                  WHEN i.decided_at IS NULL THEN i.open_counts
+                  ELSE i.decided_at >= b.period_end
+              END
+    ) AS backlog_at_end
+FROM decided AS d
+JOIN buckets AS b ON b.period_start = d.period_start
+ORDER BY d.period_start, d.item_type
 -- END SQL
