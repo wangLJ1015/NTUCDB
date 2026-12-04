@@ -37,6 +37,25 @@ describe("樣式只用設計 token", () => {
     assert.ok(sizes.length <= 5, `字級 token 有 ${sizes.length} 個：${sizes.join("、")}`);
   });
 
+  test("字級的值與藍圖 3.0.16 一致", () => {
+    const root = readRootTokens();
+    const mobile = Object.fromEntries([...root].filter(([k]) => k.startsWith("--fs-")));
+    assert.deepEqual(mobile, {
+      "--fs-caption": "12px",
+      "--fs-body": "15px",
+      "--fs-heading": "18px",
+      "--fs-figure": "22px",
+      "--fs-display": "32px",
+    });
+    // 桌面寬度只覆寫分數與課名兩級
+    const desktop = /@media \(min-width: 900px\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(readFileSync(TOKENS_CSS, "utf8"));
+    assert.ok(desktop, "tokens.css 找不到 900px 的覆寫");
+    const overrides = Object.fromEntries(
+      [...desktop[1].matchAll(/(--fs-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+    );
+    assert.deepEqual(overrides, { "--fs-figure": "28px", "--fs-display": "56px" });
+  });
+
   test("tokens.css 以外的 font-size 都用 var(--fs-*)", () => {
     assert.deepEqual(findAll(css, /font-size\s*:(?!\s*var\(--fs-[\w-]+\)\s*;)/), []);
   });

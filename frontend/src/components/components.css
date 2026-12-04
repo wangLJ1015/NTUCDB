@@ -13,41 +13,14 @@
   }
 }
 
-/* ── 區塊標籤（「課程資料」「四項分數」） ── */
+/* ── 區塊標籤 ── */
 .eyebrow {
   font-size: var(--fs-caption);
   color: var(--mute);
   letter-spacing: 0;
 }
 
-/* ── 點線引導 ── */
-.leaders {
-  display: grid;
-}
-
-.leader {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-1) 0;
-}
-
-.leader dt {
-  flex: none;
-  color: var(--mute);
-}
-
-.leader dd {
-  flex: 0 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
+/* ── 點線引導（首頁系所目錄） ── */
 .leader__dots {
   flex: 1 1 var(--space-3);
   min-width: var(--space-2);
@@ -55,96 +28,134 @@
   transform: translateY(-0.3em);
 }
 
-.score {
-  font-size: var(--fs-heading);
-  font-weight: var(--fw-bold);
-}
-
-.leader--emphasis .score {
-  color: var(--accent);
-}
-
-.score__tag {
-  font-size: var(--fs-caption);
-  color: var(--accent);
-  font-weight: var(--fw-medium);
-}
-
-/* ── 印章 ── */
-.seal {
-  display: flex;
-  flex-direction: column;
+/* ── 平均與四項分數（3.0.16） ── */
+.scoreboard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
-  flex: none;
-  border-radius: 50%;
-  color: var(--accent);
-  transform: rotate(-6deg);
-  border: 1.5px solid var(--accent);
-  box-shadow:
-    inset 0 0 0 2px var(--paper),
-    inset 0 0 0 3px var(--accent);
+  gap: var(--space-4);
 }
 
-.seal--page {
-  width: var(--seal-size);
-  height: var(--seal-size);
-}
-
-.seal--row {
-  width: 64px;
-  height: 64px;
-}
-
-.seal__label {
-  font-size: var(--fs-caption);
-  line-height: 1.2;
-  letter-spacing: 0.2em;
-  /* 字距會在最後一字右側多出空白，補回讓字置中 */
-  margin-right: -0.2em;
-}
-
-.seal__value {
-  font-family: var(--font-serif);
-  font-weight: var(--fw-bold);
+.avg-figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  white-space: nowrap;
   line-height: 1;
+}
+
+.avg-figure__label {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+}
+
+.avg-figure__value {
+  font-weight: var(--fw-bold);
+  color: var(--accent);
+}
+
+.scoreboard--page .avg-figure__value {
   font-size: var(--fs-display);
 }
 
-.seal--row .seal__value {
+.scoreboard--row .avg-figure__value {
+  font-size: var(--fs-figure);
+}
+
+.scoreboard--empty {
+  grid-template-columns: auto;
+}
+
+.scoreboard--empty .avg-figure__value {
+  color: var(--mute);
+}
+
+.four-scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-3);
+}
+
+.four-scores__item {
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+
+.four-scores__item dt {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.four-scores__value {
+  display: block;
+  font-weight: var(--fw-bold);
+  line-height: 1.15;
+}
+
+.scoreboard--page .four-scores__value {
+  font-size: var(--fs-figure);
+}
+
+.scoreboard--row .four-scores__value {
   font-size: var(--fs-heading);
 }
 
+.four-scores__item--high .four-scores__value {
+  color: var(--accent);
+}
+
+.dots {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.dots__dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.dots__dot--on {
+  background: var(--ink);
+}
+
+.four-scores__item--high .dots__dot--on {
+  background: var(--accent);
+}
+
 @media (min-width: 900px) {
-  .seal--page {
-    border-width: 4px;
-    box-shadow:
-      inset 0 0 0 4px var(--paper),
-      inset 0 0 0 6px var(--accent);
-    transform: rotate(-8deg);
+  .scoreboard {
+    gap: var(--space-6);
+    align-items: end;
   }
 
-  .seal--page .seal__value {
-    /* 桌面的印章數字與課名同級（display），由印章尺寸撐出份量 */
-    font-size: var(--fs-display);
+  .four-scores {
+    grid-template-columns: repeat(4, minmax(5.5em, auto));
+    gap: 0 var(--space-4);
   }
+}
+
+/* 搜尋結果的四項分數在手機也排成一列 */
+.scoreboard--row .four-scores {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 /* ── 狀態標示 ── */
 .flag {
   display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--flag-border);
+  border-radius: var(--radius-s);
   font-size: var(--fs-caption);
   line-height: 1.5;
-  border-bottom: 1px dashed currentColor;
+  color: var(--ink);
   white-space: nowrap;
-}
-
-.flag--accent {
-  color: var(--accent);
-}
-
-.flag--mute {
-  color: var(--mute);
 }
 
 /* ── 查詢未完成 ── */
@@ -179,159 +190,132 @@
   margin-top: var(--space-1);
 }
 
-/* ── 熱度格 ── */
-.heat--1 {
-  background: var(--heat-1);
-  color: var(--heat-text-1);
+/* ── 歷年成績：只列數字（3.0.16） ── */
+.grade-term {
+  font-weight: var(--fw-medium);
 }
 
-.heat--2 {
-  background: var(--heat-2);
-  color: var(--heat-text-2);
+.grade-teacher {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  overflow-wrap: anywhere;
 }
 
-.heat--3 {
-  background: var(--heat-3);
-  color: var(--heat-text-3);
+.is-missing {
+  color: var(--mute);
 }
 
-.heat--4 {
-  background: var(--heat-4);
-  color: var(--heat-text-4);
-}
-
-.heat--5 {
-  background: var(--heat-5);
-  color: var(--heat-text-5);
-}
-
-/* 桌面熱度表 */
-.grade-heat__table-wrap {
-  overflow-x: auto;
-}
-
+/* 桌面：表格，數字靠右（UI-7） */
+/* 固定欄寬：十個等第等寬，學期與合計欄另給寬度 */
 .grade-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
+}
+
+.grade-table thead .grade-table__who {
+  width: 7.5em;
+}
+
+.grade-table .grade-table__sumcol {
+  width: 4.5em;
 }
 
 .grade-table th,
 .grade-table td {
-  border: 1px solid var(--line);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-1);
   text-align: right;
+  border-top: 1px solid var(--line);
 }
 
 .grade-table thead th {
-  font-weight: var(--fw-medium);
-  color: var(--mute);
+  border-top: 0;
+  padding-top: 0;
   font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  color: var(--mute);
 }
 
-.grade-table .grade-table__term {
+.grade-table .grade-table__who {
   text-align: left;
   font-weight: var(--fw-regular);
+}
+
+.grade-table__who .grade-teacher {
+  display: block;
+}
+
+.grade-table__a,
+.grade-table__pass {
+  font-weight: var(--fw-bold);
   white-space: nowrap;
 }
 
-.grade-table__total {
-  font-weight: var(--fw-bold);
+.grade-table__a:not(.is-missing) {
+  color: var(--accent);
 }
 
-/* 手機：分段切換 */
-.segmented {
+/* 手機：共用的等第標頭，每個學期兩行 */
+.grade-strip {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(96px, 1fr);
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--radius-m);
-  background: var(--hair);
-  overflow-x: auto;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+  text-align: right;
 }
 
-.segmented__option {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+.grade-strip > * {
   min-width: 0;
-  min-height: var(--hit);
-  padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
-  font-size: var(--fs-small);
-  line-height: var(--lh-tight);
-  color: var(--mute);
+  padding-right: 2px;
 }
 
-/* 學期與教師分兩行，教師名較長或有多位時換行，不截斷（UI-2、UI-13） */
-.segmented__term,
-.segmented__teacher {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  text-align: center;
-}
-
-.segmented__teacher {
+.grade-strip--head {
   font-size: var(--fs-caption);
+  color: var(--mute);
+  padding-bottom: var(--space-1);
 }
 
-.segmented__option[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-  box-shadow:
-    0 1px 1px color-mix(in srgb, var(--ink) 6%, transparent),
-    0 2px 2px color-mix(in srgb, var(--ink) 6%, transparent);
+.grade-list__item {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
 }
 
-.grade-heat__summary {
+.grade-list__head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin: var(--space-3) 0 var(--space-2);
-  font-size: var(--fs-small);
+  gap: 0 var(--space-3);
+  max-width: none;
+  margin-bottom: var(--space-1);
 }
 
-.grade-heat__total b {
-  font-size: var(--fs-display);
-  font-weight: var(--fw-medium);
-  color: var(--accent);
-}
-
-.heat-strip {
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 2px;
-}
-
-.heat-strip__item {
-  display: grid;
-  gap: var(--space-1);
+.grade-list__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
   min-width: 0;
 }
 
-.heat-strip dt {
-  font-size: var(--fs-caption);
-  color: var(--mute);
-  text-align: center;
-}
-
-.heat-strip .heat {
+.grade-list__sums {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  height: 28px;
-  padding: 0 var(--space-1);
-  border-radius: 3px;
-  font-size: var(--fs-caption);
+  gap: var(--space-3);
+  margin-left: auto;
+  white-space: nowrap;
 }
 
-.heat-strip .heat--0 {
-  background: var(--hair);
+.grade-sum {
+  font-weight: var(--fw-bold);
+}
+
+.grade-sum--a {
+  color: var(--accent);
+}
+
+.grade-sum__label {
+  margin-right: 2px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
   color: var(--mute);
 }

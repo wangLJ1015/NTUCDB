@@ -1,6 +1,6 @@
 // 數字與日期一律以 Intl 依 zh-TW 格式化（藍圖 3.0.14 UI-12），不在元件中寫死格式。
 import type { AcademicTerm, Instructor } from "../api/types";
-import { roundPct } from "../design/heat";
+import { roundPct } from "./pct";
 
 const scoreFormat = new Intl.NumberFormat("zh-TW", {
   minimumFractionDigits: 1,
@@ -30,7 +30,7 @@ export function formatInt(value: number): string {
   return integerFormat.format(value);
 }
 
-/** 成績比例：最多一位小數（與 design/heat.ts 的 roundPct 一致，整數不補 .0） */
+/** 成績比例：最多一位小數（與 lib/pct.ts 的 roundPct 一致，整數不補 .0） */
 export function formatPct(value: number): string {
   return pctFormat.format(roundPct(value));
 }

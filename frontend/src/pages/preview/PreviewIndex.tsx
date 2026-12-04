@@ -4,11 +4,12 @@ import { Link } from "react-router-dom";
 import { PreviewFrame } from "./PreviewFrame";
 
 const STATES: { name: string; where: string; to: string }[] = [
-  { name: "首頁：系所目錄、發表評價與投稿成績的入口、分數與資料來源說明", where: "首頁", to: "/preview/home" },
+  { name: "首頁：系所目錄、發表評價與投稿成績的入口、分數說明", where: "首頁", to: "/preview/home" },
   { name: "QueryPending（系所目錄等待 M01）", where: "首頁「系所目錄」", to: "/preview/home?case=pending" },
   { name: "此評價由 AI 生成（BR-18）", where: "課程頁「站外文章」", to: "/preview/course?case=typical" },
   { name: "匿名、已刪除的使用者", where: "課程頁「評語」", to: "/preview/course?case=typical" },
   { name: "已停開", where: "課程頁「歷年成績分布」下方", to: "/preview/course?case=typical" },
+  { name: "成績的部分等第或人數沒有提供（「—」）", where: "課程頁「歷年成績分布」", to: "/preview/course?case=typical" },
   { name: "原文連結失效", where: "課程頁「站外文章」", to: "/preview/course?case=typical" },
   { name: "近期未開課", where: "課程頁課名下方；搜尋結果", to: "/preview/course?case=sparse" },
   { name: "尚未產生摘要", where: "課程頁 AI 摘要帶", to: "/preview/course?case=sparse" },
@@ -46,12 +47,12 @@ export function PreviewIndex() {
             <div>
               <dt>世界觀</dt>
               <dd>
-                舊式帳冊與成績簿。米色紙張是底，墨色是字，朱紅只留給印章與最重要的數字；中性色都從同一個暖褐色系調出來。
+                舊式帳冊與成績簿。米色紙張是底，墨色是字，朱紅只留給平均分數、4.3 以上的分數與「A 以上」；中性色都從同一個暖褐色系調出來。
               </dd>
             </div>
             <div>
               <dt>亮點</dt>
-              <dd>平均分數的圓形印章，和以朱紅深淺表示比例的成績熱度表。</dd>
+              <dd>課程頁上排的大字平均分數與附點的四項分數，以及只列數字、加上「A 以上」與「及格」的歷年成績。</dd>
             </div>
           </dl>
         </section>

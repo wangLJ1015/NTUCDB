@@ -84,7 +84,7 @@ button:disabled {
   padding: var(--space-2) var(--space-4);
   background: var(--button-bg);
   color: var(--button-text);
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   transform: translateY(-200%);
 }
 
@@ -162,7 +162,7 @@ button:disabled {
   min-width: var(--hit);
   padding: 0 var(--space-2);
   margin-left: calc(-1 * var(--space-2));
-  font-size: var(--fs-small);
+  font-size: var(--fs-body);
   font-weight: var(--fw-medium);
   color: var(--ink);
   text-decoration: underline;

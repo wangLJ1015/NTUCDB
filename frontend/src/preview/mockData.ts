@@ -49,6 +49,7 @@ const dbm1131 = offering(2, 113, 1, "01", "資料庫管理", [chen]);
 const dbm1122 = offering(3, 112, 2, "02", "資料庫管理", [lin]);
 const dbm1121 = offering(4, 112, 1, "01", "資料庫管理", [chen]);
 const dbm1111 = offering(5, 111, 1, "01", "資料庫系統", [lin]);
+const dbm1101 = offering(6, 110, 1, "01", "資料庫系統", [lin]);
 
 const dbmOfferings: OfferingItem[] = [
   { ...dbm1141, status: "Active", schedule_text: "三 7–9", location_text: "管二 103", remark_count: 2, avg_score: 4.1, has_grade_report: false },
@@ -56,6 +57,7 @@ const dbmOfferings: OfferingItem[] = [
   { ...dbm1122, status: "Cancelled", schedule_text: "四 2–4", location_text: "管一 201", remark_count: 0, avg_score: null, has_grade_report: false },
   { ...dbm1121, status: "Active", schedule_text: "三 7–9", location_text: "管二 103", remark_count: 6, avg_score: 3.8, has_grade_report: true },
   { ...dbm1111, status: "Active", schedule_text: "二 6–8", location_text: "管二 204", remark_count: 4, avg_score: 3.6, has_grade_report: true },
+  { ...dbm1101, status: "Active", schedule_text: "二 6–8", location_text: "管二 204", remark_count: 0, avg_score: null, has_grade_report: true },
 ];
 
 function remark(partial: Partial<RemarkItem> & Pick<RemarkItem, "remark_id" | "offering" | "scores">): RemarkItem {
@@ -200,9 +202,21 @@ const dbmGrades: OfferingGrades[] = [
     reports: [
       {
         report_id: 52,
-        class_size: 78,
-        pct: { a_plus: 8, a: 18, a_minus: 20, b_plus: 20, b: 15, b_minus: 8, c_plus: 5, c: 3, c_minus: 1, f: 2 },
+        class_size: null,
+        pct: { a_plus: 12, a: 18, a_minus: 16, b_plus: 15, b: 13, b_minus: 8, c_plus: null, c: null, c_minus: null, f: 4 },
         submitted_at: "2023-02-11T09:00:00+08:00",
+        is_latest: true,
+      },
+    ],
+  },
+  {
+    offering: dbm1101,
+    reports: [
+      {
+        report_id: 40,
+        class_size: null,
+        pct: { a_plus: null, a: 30, a_minus: null, b_plus: null, b: null, b_minus: null, c_plus: null, c: null, c_minus: null, f: null },
+        submitted_at: "2022-02-11T09:00:00+08:00",
         is_latest: true,
       },
     ],
@@ -211,7 +225,7 @@ const dbmGrades: OfferingGrades[] = [
 
 const typical: CoursePreviewCase = {
   label: "一般",
-  note: "資料齊全：AI 摘要、匿名與已刪除使用者的評價、AI 生成的站外評價、原文連結失效、已停開的班次、併入本課的舊課程。",
+  note: "資料齊全：AI 摘要、匿名與已刪除使用者的評價、AI 生成的站外評價、原文連結失效、已停開的班次、併入本課的舊課程；較早的成績只有部分等第。",
   course: {
     course_code: "IM3009",
     course_identifier: "403 34110",

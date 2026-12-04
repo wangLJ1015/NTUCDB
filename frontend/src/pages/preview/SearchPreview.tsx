@@ -3,8 +3,8 @@
 import { useId, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { Flag, QueryPending, Seal } from "../../components/ledger";
-import { formatInt, formatScore, formatTerm } from "../../lib/format";
+import { Flag, QueryPending, ScoreBoard } from "../../components/ledger";
+import { formatInt, formatTerm } from "../../lib/format";
 import { deptOptions, searchMock, type SearchMockItem } from "../../preview/mockData";
 import { PreviewFrame } from "./PreviewFrame";
 
@@ -59,37 +59,23 @@ function ResultRow({ hit }: { hit: Hit }) {
         </h2>
         {(hit.matched_old_name || !hit.is_recently_offered) && (
           <p className="result__flags">
-            {hit.matched_old_name && <Flag tone="mute">原課名：{hit.matched_old_name}</Flag>}
+            {hit.matched_old_name && <Flag>原課名：{hit.matched_old_name}</Flag>}
             {!hit.is_recently_offered && <Flag>近期未開課</Flag>}
           </p>
         )}
-        <p className="result__meta caption">
-          <span className="mono">{hit.course_code}</span>　<span className="mono">{hit.course_identifier}</span>　{hit.dept_name}，
-          {formatInt(hit.credits)} 學分
-          {hit.last_offered && <>，最近開課 {formatTerm(hit.last_offered)}</>}
+        <p className="result__meta caption num">
+          <span className="mono">{hit.course_code}</span>・{hit.dept_name}・{formatInt(hit.credits)} 學分
+          {hit.last_offered && <>・最近開課 {formatTerm(hit.last_offered)}</>}
+          {count > 0 && (
+            <>
+              ・站內 {formatInt(hit.internal_count)}、站外 {formatInt(hit.external_count)}
+            </>
+          )}
         </p>
         {hit.top_tags.length > 0 && <p className="result__tags caption">{hit.top_tags.map((t) => `＃${t}`).join(" ")}</p>}
       </div>
-      <dl className="result__scores num">
-        {(
-          [
-            ["品質", hit.avg.quality],
-            ["涼度", hit.avg.coolness],
-            ["甜度", hit.avg.sweetness],
-            ["扎實度", hit.avg.substance],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label} className="result__score">
-            <dt>{label}</dt>
-            <dd>{formatScore(value)}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="result__seal">
-        <Seal value={hit.avg.avg_score} size="row" />
-        <p className="caption num">
-          {count === 0 ? "尚無評價" : `站內 ${formatInt(hit.internal_count)}、站外 ${formatInt(hit.external_count)}`}
-        </p>
+      <div className="result__scores">
+        <ScoreBoard avg={hit.avg} size="row" />
       </div>
     </li>
   );

@@ -7,7 +7,7 @@ import { contrast, readRootTokens, resolve } from "./tokens.ts";
 const tokens = readRootTokens();
 const color = (name: string) => resolve(tokens, name).toLowerCase();
 
-describe("token 的值與藍圖 3.0.15 一致", () => {
+describe("token 的值與藍圖 3.0.15、3.0.16 一致", () => {
   const expected: Record<string, string> = {
     "--paper": "#f8f3eb",
     "--paper2": "#ede3d5",
@@ -15,17 +15,6 @@ describe("token 的值與藍圖 3.0.15 一致", () => {
     "--mute": "#6a615b",
     "--accent": "#b14420",
     "--hair": "#ece5da",
-    "--heat-1": "#f1d2c8",
-    "--heat-2": "#e5b3a4",
-    "--heat-3": "#d6927c",
-    "--heat-4": "#c66f55",
-    "--heat-5": "#b14420",
-    // 第 1～4 階用 ink 文字，第 5 階用 paper 文字
-    "--heat-text-1": "#251e18",
-    "--heat-text-2": "#251e18",
-    "--heat-text-3": "#251e18",
-    "--heat-text-4": "#251e18",
-    "--heat-text-5": "#f8f3eb",
   };
   for (const [name, value] of Object.entries(expected)) {
     test(name, () => assert.equal(color(name), value));
@@ -33,6 +22,14 @@ describe("token 的值與藍圖 3.0.15 一致", () => {
 
   test("--line 是 ink 與 paper 以 OKLCH 混合 18%", () => {
     assert.equal(tokens.get("--line"), "color-mix(in oklch, var(--ink) 18%, var(--paper))");
+  });
+
+  // 3.0.16：熱度 1～5 階的顏色與分階不再使用
+  test("沒有熱度 token", () => {
+    assert.deepEqual(
+      [...tokens.keys()].filter((k) => k.startsWith("--heat")),
+      [],
+    );
   });
 });
 
@@ -42,21 +39,16 @@ const NON_TEXT = 3;
 const pairs: [string, string, number, string][] = [
   ["--ink", "--paper", TEXT, "內文"],
   ["--ink", "--paper2", TEXT, "AI 摘要內文、「展開」按鈕"],
-  ["--ink", "--hair", TEXT, "分段切換文字"],
-  ["--mute", "--paper", TEXT, "次要文字、標籤"],
+  ["--ink", "--hair", TEXT, "手機版分隔線旁的文字"],
+  ["--mute", "--paper", TEXT, "次要文字、標籤、「—」"],
   ["--mute", "--paper2", TEXT, "AI 摘要帶的標籤"],
-  ["--mute", "--hair", TEXT, "熱度空白格、分段切換未選取"],
-  ["--accent", "--paper", TEXT, "最高分項、狀態標示、印章"],
+  ["--accent", "--paper", TEXT, "平均分數、≥4.3 的分數、A 以上"],
   ["--button-text", "--button-bg", TEXT, "主要按鈕"],
-  ["--heat-text-1", "--heat-1", TEXT, "熱度第 1 階"],
-  ["--heat-text-2", "--heat-2", TEXT, "熱度第 2 階"],
-  ["--heat-text-3", "--heat-3", TEXT, "熱度第 3 階"],
-  ["--heat-text-4", "--heat-4", TEXT, "熱度第 4 階"],
-  ["--heat-text-5", "--heat-5", TEXT, "熱度第 5 階"],
   ["--focus-ring", "--paper", NON_TEXT, "焦點外框"],
   ["--focus-ring", "--paper2", NON_TEXT, "焦點外框（AI 摘要帶）"],
-  ["--focus-ring", "--hair", NON_TEXT, "焦點外框（分段切換）"],
-  ["--control-border", "--paper", NON_TEXT, "輸入框與選單外框"],
+  ["--control-border", "--paper", NON_TEXT, "輸入框、選單與次要按鈕外框"],
+  ["--control-border", "--paper2", NON_TEXT, "次要按鈕 hover 時的外框"],
+  ["--flag-border", "--paper", NON_TEXT, "狀態標示外框"],
 ];
 
 describe("對比度（UI-1）", () => {

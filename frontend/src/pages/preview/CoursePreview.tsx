@@ -4,8 +4,8 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import type { OfferingItem, RemarkItem } from "../../api/types";
 import { ClampText } from "../../components/ClampText";
-import { GradeHeat } from "../../components/GradeHeat";
-import { Flag, Leader, Leaders, QueryPending, ScoreLeaders, Seal } from "../../components/ledger";
+import { GradeTable } from "../../components/GradeTable";
+import { Flag, QueryPending, ScoreBoard } from "../../components/ledger";
 import { formatInstructors, formatInt, formatMonthDay, formatScore, formatTerm } from "../../lib/format";
 import { coursePreviewCases, isCoursePreviewCase, type CoursePreviewCaseKey } from "../../preview/mockData";
 import { PreviewFrame } from "./PreviewFrame";
@@ -23,7 +23,7 @@ function currentOffering(offerings: OfferingItem[] | string): OfferingItem | und
 function offeringText(o: OfferingItem): string {
   return [`${formatTerm(o)} ${formatInstructors(o.instructors)}`, o.schedule_text && `週${o.schedule_text} 節`, o.location_text]
     .filter(Boolean)
-    .join("，");
+    .join("・");
 }
 
 function scoreLine(r: RemarkItem): string {
@@ -107,7 +107,7 @@ function ArticleList({ remarks }: { remarks: RemarkItem[] }) {
                 <span className="article__title">{a.title}</span>
               )}
               <span className="article__meta caption num">
-                {formatTerm(r.offering)}，均 {formatScore(r.scores.avg_score)}
+                {formatTerm(r.offering)}・平均 {formatScore(r.scores.avg_score)}
                 {r.is_ai_generated && <Flag>此評價由 AI 生成</Flag>}
                 {!linked && <Flag>原文連結失效</Flag>}
               </span>
@@ -132,8 +132,6 @@ export function CoursePreview() {
   const cancelled = typeof data.offerings === "string" ? [] : data.offerings.filter((o) => o.status === "Cancelled");
   const internal = typeof data.remarks === "string" ? data.remarks : data.remarks.filter((r) => r.kind === "internal");
   const external = typeof data.remarks === "string" ? data.remarks : data.remarks.filter((r) => r.kind === "external");
-  const totalCount = course.internal_count + course.external_count;
-  const deptCredits = `${course.dept.dept_name}，${formatInt(course.credits)} 學分`;
 
   return (
     <PreviewFrame>
@@ -142,53 +140,39 @@ export function CoursePreview() {
         <p className="case-note caption">{data.note}</p>
 
         <article className="course">
-          {/* 頂部三欄：課程資料、四項分數、印章 */}
+          {/* 上排（3.0.16）：左側課程資料，右側平均與四項分數 */}
           <header className="course-top">
-            <div className="course-top__facts">
-              <p className="eyebrow only-desktop">課程資料</p>
-              <p className="eyebrow only-mobile">{deptCredits}</p>
+            <div className="course-top__ident">
+              <p className="caption course-top__meta">
+                {course.dept.dept_name}・<span className="mono">{course.course_code}</span>・識別碼{" "}
+                <span className="mono">{course.course_identifier}</span>・{formatInt(course.credits)} 學分
+              </p>
               <h1 className="course-title">{course.course_name}</h1>
+              <p className="course-top__sub">{now ? offeringText(now) : "本學期沒有開課"}</p>
               {!course.is_recently_offered && (
-                <p className="course-flags">
+                <p className="course-top__flags">
                   <Flag>近期未開課</Flag>
-                  {course.last_offered && <span className="caption">　最近一次是 {formatTerm(course.last_offered)}</span>}
+                  {course.last_offered && <span className="caption">最近一次是 {formatTerm(course.last_offered)}</span>}
                 </p>
               )}
-              <Leaders className="only-desktop">
-                <Leader label="課號">
-                  <span className="mono">{course.course_code}</span>
-                </Leader>
-                <Leader label="識別碼">
-                  <span className="mono">{course.course_identifier}</span>
-                </Leader>
-                <Leader label="系所／學分">{deptCredits}</Leader>
-                <Leader label="本學期">{now ? offeringText(now) : "本學期沒有開課"}</Leader>
-              </Leaders>
-              <p className="course-top__compact only-mobile">
-                <span className="mono">{course.course_code}</span>　識別碼 <span className="mono">{course.course_identifier}</span>
-                <br />
-                {now ? offeringText(now) : "本學期沒有開課"}
-              </p>
               {course.merged_from.length > 0 && (
                 <p className="caption course-top__merged">
                   併入本課的舊課程：
-                  {course.merged_from.map((m) => `${m.course_code} ${m.course_name}`).join("、")}
+                  {course.merged_from.map((m, i) => (
+                    <span key={m.course_code}>
+                      {i > 0 && "、"}
+                      <span className="mono">{m.course_code}</span> {m.course_name}
+                    </span>
+                  ))}
                 </p>
               )}
             </div>
 
             <div className="course-top__scores">
-              <p className="eyebrow only-desktop">四項分數（1–5）</p>
-              <ScoreLeaders avg={course.avg} className="score-grid" />
-              <p className="caption">
-                站內評價 {formatInt(course.internal_count)} 篇、站外評價 {formatInt(course.external_count)} 篇
-                <span className="only-mobile">，各項 1 到 5 分</span>
+              <ScoreBoard avg={course.avg} size="page" />
+              <p className="caption course-top__basis">
+                站內評價 {formatInt(course.internal_count)} 篇、站外評價 {formatInt(course.external_count)} 篇，各項 1 到 5 分
               </p>
-            </div>
-
-            <div className="course-top__seal">
-              <Seal value={course.avg.avg_score} />
-              <p className="caption">共 {formatInt(totalCount)} 篇評價</p>
             </div>
           </header>
 
@@ -226,8 +210,10 @@ export function CoursePreview() {
                 </div>
               ) : (
                 <>
-                  <GradeHeat grades={data.grades} />
-                  <p className="caption grade-note">格子顏色越深，該等第比例越高；「—」表示投稿時沒有填。</p>
+                  <GradeTable grades={data.grades} />
+                  <p className="caption grade-note">
+                    「—」表示來源沒有提供。A 以上＝A+、A、A- 合計；及格＝100% 減去 F。人數有提供時才顯示。
+                  </p>
                 </>
               )}
               {cancelled.map((o) => (

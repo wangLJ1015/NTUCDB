@@ -74,23 +74,7 @@ const SCORE_GUIDE: { name: string; text: string }[] = [
   { name: "涼度", text: "負擔輕重。分數越高負擔越輕，5 分是最涼的課。" },
   { name: "甜度", text: "給分寬鬆程度。分數越高給分越甜。" },
   { name: "扎實度", text: "內容的份量與收穫。分數越高學到越多。" },
-  { name: "平均", text: "四項分數的平均，由系統計算；課程頁的平均分數印章就是這個值。" },
-];
-
-const SOURCE_GUIDE: { name: string; text: string }[] = [
-  { name: "站內評價", text: "註冊使用者發表，可以選擇匿名。審核通過後才公開。" },
-  {
-    name: "站外文章",
-    text: "從 PTT 與 Dcard 收錄，只存標題與連結，不存全文。原文刪除或失效時標示「原文連結失效」。",
-  },
-  {
-    name: "AI 生成的分數",
-    text: "站外文章的四項分數由 AI 從原文判讀，標示「此評價由 AI 生成」；業務經營者修改過的分數不再標示。",
-  },
-  {
-    name: "成績分布",
-    text: "來自站內投稿、校方公布或論壇整理。每個班次的第一份直接公開，之後的投稿要經過審核；同一班次有多份時分開顯示，不合併計算。",
-  },
+  { name: "平均", text: "四項分數的平均，由系統計算；課程頁與搜尋結果上的大字分數就是這個值。" },
 ];
 
 export function HomePreview() {
@@ -141,22 +125,9 @@ export function HomePreview() {
             <h2 id="score-guide-title" className="section-title">
               分數怎麼看
             </h2>
-            <p className="caption home-guides__lead">每份評價的四項分數都是 1 到 5 分。</p>
+            <p className="caption home-guides__lead">每份評價的四項分數都是 1 到 5 分；課程的分數是所有評價的平均，4.3 以上的項目以朱紅色標示。</p>
             <dl className="guide-list">
               {SCORE_GUIDE.map((g) => (
-                <div key={g.name}>
-                  <dt>{g.name}</dt>
-                  <dd>{g.text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-          <section aria-labelledby="source-guide-title">
-            <h2 id="source-guide-title" className="section-title">
-              資料從哪來
-            </h2>
-            <dl className="guide-list">
-              {SOURCE_GUIDE.map((g) => (
                 <div key={g.name}>
                   <dt>{g.name}</dt>
                   <dd>{g.text}</dd>
