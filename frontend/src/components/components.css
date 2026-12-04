@@ -1,0 +1,341 @@
+/* 共用元件的樣式。斷點一律 900px（手機與平板直式用單欄，桌面用帳冊的多欄版面）。 */
+
+/* ── 只在某個寬度顯示 ── */
+@media (max-width: 899.98px) {
+  .only-desktop {
+    display: none !important;
+  }
+}
+
+@media (min-width: 900px) {
+  .only-mobile {
+    display: none !important;
+  }
+}
+
+/* ── 區塊標籤 ── */
+.eyebrow {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  letter-spacing: 0;
+}
+
+/* ── 點線引導（首頁系所目錄） ── */
+.leader__dots {
+  flex: 1 1 var(--space-3);
+  min-width: var(--space-2);
+  border-bottom: 2px dotted var(--line);
+  transform: translateY(-0.3em);
+}
+
+/* ── 平均與四項分數（3.0.16） ── */
+.scoreboard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.avg-figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.avg-figure__label {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+}
+
+.avg-figure__value {
+  font-weight: var(--fw-bold);
+  color: var(--accent);
+}
+
+.scoreboard--page .avg-figure__value {
+  font-size: var(--fs-display);
+}
+
+.scoreboard--row .avg-figure__value {
+  font-size: var(--fs-figure);
+}
+
+.scoreboard--empty {
+  grid-template-columns: auto;
+}
+
+.scoreboard--empty .avg-figure__value {
+  color: var(--mute);
+}
+
+.four-scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-3);
+}
+
+.four-scores__item {
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
+}
+
+.four-scores__item dt {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.four-scores__value {
+  display: block;
+  font-weight: var(--fw-bold);
+  line-height: 1.15;
+}
+
+.scoreboard--page .four-scores__value {
+  font-size: var(--fs-figure);
+}
+
+.scoreboard--row .four-scores__value {
+  font-size: var(--fs-heading);
+}
+
+.four-scores__item--high .four-scores__value {
+  color: var(--accent);
+}
+
+.dots {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+/* 點不可被壓扁（P7-r2 建議 2） */
+.dots__dot {
+  flex: none;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.dots__dot--on {
+  background: var(--ink);
+}
+
+.four-scores__item--high .dots__dot--on {
+  background: var(--accent);
+}
+
+@media (min-width: 900px) {
+  .scoreboard {
+    gap: var(--space-6);
+    align-items: end;
+  }
+
+  .four-scores {
+    grid-template-columns: repeat(4, minmax(5.5em, auto));
+    gap: 0 var(--space-4);
+  }
+}
+
+/* 搜尋結果的四項分數在手機也排成一列 */
+.scoreboard--row .four-scores {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* 一列四格時每格較窄，點的間距縮小，讓 5 顆點放得下（5×7px＋4×2px＝43px） */
+.scoreboard--row .dots {
+  gap: 2px;
+}
+
+.scoreboard--row .four-scores__item {
+  padding-left: var(--space-2);
+}
+
+/* 手機的搜尋結果：「平均」放在四項分數上方一行，四項分數用整列寬度 */
+@media (max-width: 899.98px) {
+  .scoreboard--row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}
+
+/* ── 狀態標示 ── */
+.flag {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--flag-border);
+  border-radius: var(--radius-s);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* ── 查詢未完成 ── */
+.query-pending {
+  padding: var(--space-4);
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-m);
+  color: var(--ink);
+}
+
+.query-pending .caption {
+  margin-top: var(--space-1);
+}
+
+/* ── 長文收合 ── */
+.clamp--collapsed {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--clamp-mobile);
+  line-clamp: var(--clamp-mobile);
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .clamp--collapsed {
+    -webkit-line-clamp: var(--clamp-desktop);
+    line-clamp: var(--clamp-desktop);
+  }
+}
+
+.clamp__toggle {
+  margin-top: var(--space-1);
+}
+
+/* ── 歷年成績：只列數字（3.0.16） ── */
+.grade-term {
+  font-weight: var(--fw-medium);
+}
+
+.grade-teacher {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+
+.is-missing {
+  color: var(--mute);
+}
+
+/* 桌面：表格，數字靠右（UI-7） */
+/* 固定欄寬：十個等第等寬，學期與合計欄另給寬度 */
+.grade-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-table thead .grade-table__who {
+  width: 7.5em;
+}
+
+.grade-table .grade-table__sumcol {
+  width: 4.5em;
+}
+
+/* 數字靠右，左側不留內距：相鄰兩格的數字之間靠右側內距隔開，窄寬度時多留一點空間給一位小數 */
+.grade-table th,
+.grade-table td {
+  padding: var(--space-2) var(--space-1) var(--space-2) 0;
+  text-align: right;
+  border-top: 1px solid var(--line);
+}
+
+.grade-table thead th {
+  border-top: 0;
+  padding-top: 0;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  color: var(--mute);
+}
+
+.grade-table .grade-table__who {
+  text-align: left;
+  font-weight: var(--fw-regular);
+}
+
+.grade-table__who .grade-teacher {
+  display: block;
+}
+
+.grade-table__a,
+.grade-table__pass {
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.grade-table__a:not(.is-missing) {
+  color: var(--accent);
+}
+
+/* 手機：共用的等第標頭，每個學期兩行 */
+.grade-strip {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+  text-align: right;
+}
+
+.grade-strip > * {
+  min-width: 0;
+  padding-right: 2px;
+}
+
+.grade-strip--head {
+  font-size: var(--fs-caption);
+  color: var(--mute);
+  padding-bottom: var(--space-1);
+}
+
+.grade-list__item {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.grade-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  max-width: none;
+  margin-bottom: var(--space-1);
+}
+
+.grade-list__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.grade-list__sums {
+  display: flex;
+  gap: var(--space-3);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.grade-sum {
+  font-weight: var(--fw-bold);
+}
+
+.grade-sum--a {
+  color: var(--accent);
+}
+
+.grade-sum__label {
+  margin-right: 2px;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  color: var(--mute);
+}

@@ -1,0 +1,81 @@
+/*
+ * 設計 token：帳冊版面＋朱印米紙配色（藍圖 3.0.15 定案、3.0.16 調整）。
+ * 所有頁面只用這裡的變數，不在元件中寫死顏色、字級或字型。
+ * 顏色的對比度由 tests/contrast.test.ts 逐一計算（藍圖 3.0.14 UI-1）。
+ * 方向說明見 docs/design/p7-style/direction.md。
+ */
+:root {
+  /* ── 顏色：中性色全部取自同一個暖褐色系 ── */
+  --paper: #f8f3eb; /* 頁面底色 */
+  --paper2: #ede3d5; /* 第二色塊（AI 摘要帶） */
+  --hair: #ece5da; /* 暖灰：手機版細分隔線 */
+  --ink: #251e18; /* 主要文字 */
+  --mute: #6a615b; /* 次要文字、標籤、控制項外框 */
+  --accent: #b14420; /* 只用在：平均分數、四項分數中 ≥4.3 的項目、歷年成績的「A 以上」（3.0.16） */
+  --line: color-mix(in oklch, var(--ink) 18%, var(--paper)); /* 分隔線、點線引導、分數點的空點（裝飾用） */
+
+  /* 角色別名：元件只用這些名稱，日後調整配色只改上面 */
+  --focus-ring: var(--ink);
+  --control-border: var(--mute);
+  --flag-border: var(--mute);
+  --button-bg: var(--ink);
+  --button-text: var(--paper);
+
+  /* ── 字型 ── */
+  --font-serif: "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
+  --font-sans: "Noto Sans TC", "Source Han Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "Noto Sans Mono", monospace;
+
+  /* ── 字級：五級（UI-7、3.0.16）；figure 與 display 依寬度取值 ── */
+  --fs-caption: 12px; /* 說明文字、標籤 */
+  --fs-body: 15px; /* 內文、按鈕、表格數字 */
+  --fs-heading: 18px; /* 區塊標題 */
+  --fs-figure: 22px; /* 分數數字（桌面 28px） */
+  --fs-display: 32px; /* 課名與平均分數（桌面 56px） */
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 600;
+
+  --lh-body: 1.7;
+  --lh-tight: 1.25;
+  --measure: 36em; /* 中文內文每行約 30～40 字 */
+
+  /* ── 間距、圓角、線 ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --rule-double: 3px double var(--ink);
+  --dot-size: 7px; /* 四項分數的點 */
+
+  /* ── 操作 ── */
+  --hit: 44px; /* 觸控點擊範圍（UI-3） */
+  --dur-press: 120ms;
+  --dur-overlay: 240ms;
+
+  /* ── 版面 ── */
+  --page-max: 1240px;
+  --gutter: 20px;
+}
+
+/* 桌面寬度：分數與課名放大、左右留白加寬 */
+@media (min-width: 900px) {
+  :root {
+    --fs-figure: 28px;
+    --fs-display: 56px;
+    --gutter: 48px;
+  }
+}
+
+/* 有精準指標的裝置：點擊範圍可降到 40px（UI-3） */
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --hit: 40px;
+  }
+}
