@@ -75,6 +75,9 @@ button:disabled {
 /* 跳到主要內容（UI-12） */
 .skip-link {
   position: absolute;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit);
   left: var(--space-3);
   top: var(--space-3);
   z-index: 10;
@@ -135,6 +138,22 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* 次要動作按鈕：外框用 --control-border（UI-1 非文字 3:1） */
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--hit);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-m);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 /* 文字按鈕：「展開」「看全部」這類次要動作，點擊範圍仍至少 --hit 高 */
 .button-text {
   display: inline-flex;
@@ -157,6 +176,10 @@ button:disabled {
 
   .button-primary:hover {
     opacity: 0.88;
+  }
+
+  .button-secondary:hover {
+    background: var(--paper2);
   }
 
   .button-text:hover {

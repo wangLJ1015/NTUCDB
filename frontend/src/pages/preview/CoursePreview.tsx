@@ -43,7 +43,8 @@ function CaseSwitcher({ active }: { active: CoursePreviewCaseKey }) {
   );
 }
 
-function ReviewList({ remarks, courseCode }: { remarks: RemarkItem[]; courseCode: string }) {
+/** total 是課程的站內評價數（API-11 internal_count），不是這一頁載入的筆數（API-13 會分頁） */
+function ReviewList({ remarks, total, courseCode }: { remarks: RemarkItem[]; total: number; courseCode: string }) {
   const [showAll, setShowAll] = useState(false);
   if (remarks.length === 0) {
     return (
@@ -75,9 +76,9 @@ function ReviewList({ remarks, courseCode }: { remarks: RemarkItem[]; courseCode
           </li>
         ))}
       </ol>
-      {remarks.length > 2 && !showAll && (
+      {total > 2 && !showAll && (
         <button type="button" className="button-text only-mobile" onClick={() => setShowAll(true)}>
-          看全部 {formatInt(remarks.length)} 篇
+          看全部 {formatInt(total)} 篇
         </button>
       )}
     </>
@@ -240,7 +241,7 @@ export function CoursePreview() {
               <div className="section-head">
                 <h2 id="reviews-title" className="section-title">
                   評語
-                  {typeof internal !== "string" && <span className="section-title__count">{formatInt(internal.length)} 篇</span>}
+                  <span className="section-title__count">{formatInt(course.internal_count)} 篇</span>
                 </h2>
                 <Link className="button-primary only-desktop" to={`/remarks/new?course=${course.course_code}`}>
                   發表評價
@@ -249,14 +250,14 @@ export function CoursePreview() {
               {typeof internal === "string" ? (
                 <QueryPending queryId={internal} />
               ) : (
-                <ReviewList remarks={internal} courseCode={course.course_code} />
+                <ReviewList remarks={internal} total={course.internal_count} courseCode={course.course_code} />
               )}
             </section>
 
             <section className="course-body__articles" aria-labelledby="articles-title">
               <h2 id="articles-title" className="section-title">
                 站外文章
-                {typeof external !== "string" && <span className="section-title__count">{formatInt(external.length)} 篇</span>}
+                <span className="section-title__count">{formatInt(course.external_count)} 篇</span>
               </h2>
               {typeof external === "string" ? <QueryPending queryId={external} /> : <ArticleList remarks={external} />}
             </section>

@@ -18,6 +18,7 @@ export function PreviewFrame({ children }: { children: ReactNode }) {
             <NavLink to="/preview" end>
               狀態目錄
             </NavLink>
+            <NavLink to="/preview/home">首頁</NavLink>
             <NavLink to="/preview/course">課程頁</NavLink>
             <NavLink to="/preview/search">搜尋結果</NavLink>
           </nav>

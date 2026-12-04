@@ -253,19 +253,29 @@
 }
 
 .segmented__option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
   min-height: var(--hit);
-  padding: 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: 6px;
   font-size: var(--fs-small);
+  line-height: var(--lh-tight);
   color: var(--mute);
 }
 
-.segmented__text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* 學期與教師分兩行，教師名較長或有多位時換行，不截斷（UI-2、UI-13） */
+.segmented__term,
+.segmented__teacher {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.segmented__teacher {
+  font-size: var(--fs-caption);
 }
 
 .segmented__option[aria-pressed="true"] {

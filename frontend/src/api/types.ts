@@ -1,5 +1,5 @@
 // API 回應的型別，欄位名稱依 docs/spec/api_spec.md。
-// P7 只定義預覽頁用到的部分（API-10～14），其餘在 P8 補上。
+// P7 只定義預覽頁用到的部分（API-07、API-10～14），其餘在 P8 補上。
 
 /** 1 上學期、2 下學期、3 暑期（data_dictionary COURSE_TERM） */
 export type Term = 1 | 2 | 3;
@@ -21,6 +21,15 @@ export interface OfferingBrief extends AcademicTerm {
   class_code: string;
   offering_course_name: string;
   instructors: Instructor[];
+}
+
+/** API-07 系所列表的一筆 */
+export interface DepartmentItem {
+  dept_code: string;
+  dept_name: string;
+  college_name: string;
+  status: "Active" | "Deleted";
+  course_count: number;
 }
 
 /** 四項平均與總平均；沒有已公開評價時為 null */

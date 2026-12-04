@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 import type { GradeKey, GradeReport, OfferingGrades } from "../api/types";
-import { heatLevel } from "../design/heat";
-import { formatInstructors, formatInt, formatTerm } from "../lib/format";
+import { heatLevel, roundPct } from "../design/heat";
+import { formatInstructors, formatInt, formatPct, formatTerm } from "../lib/format";
 
 export const GRADE_COLUMNS: { key: GradeKey; label: string }[] = [
   { key: "a_plus", label: "A+" },
@@ -19,14 +19,14 @@ export const GRADE_COLUMNS: { key: GradeKey; label: string }[] = [
   { key: "f", label: "F" },
 ];
 
-/** A 以上 = A+、A、A-；三者有任一項沒有資料時不計算 */
+/** A 以上 = A+、A、A-；三者有任一項沒有資料時不計算。以各格的顯示值相加，和畫面上的數字一致 */
 function aOrAbove(report: GradeReport): number | null {
   const parts = [report.pct.a_plus, report.pct.a, report.pct.a_minus];
-  return parts.some((p) => p === null) ? null : parts.reduce<number>((sum, p) => sum + (p ?? 0), 0);
+  return parts.some((p) => p === null) ? null : roundPct(parts.reduce<number>((sum, p) => sum + roundPct(p ?? 0), 0));
 }
 
 function pctText(value: number | null): string {
-  return value === null ? "—" : formatInt(value);
+  return value === null ? "—" : formatPct(value);
 }
 
 interface Row {
@@ -61,7 +61,7 @@ function HeatCell({ value, as: Tag }: { value: number | null; as: "td" | "span" 
           <span className="visually-hidden">沒有資料</span>
         </>
       ) : (
-        formatInt(value)
+        formatPct(value)
       )}
     </Tag>
   );
@@ -76,8 +76,8 @@ export function GradeHeat({ grades }: { grades: OfferingGrades[] }) {
 
   let trend = "";
   if (current.aAbove !== null && previous?.aAbove != null) {
-    const diff = current.aAbove - previous.aAbove;
-    trend = diff === 0 ? "，與前一學期相同" : `，比前一學期${diff > 0 ? "多" : "少"} ${formatInt(Math.abs(diff))} 個百分點`;
+    const diff = roundPct(current.aAbove - previous.aAbove);
+    trend = diff === 0 ? "，與前一學期相同" : `，比前一學期${diff > 0 ? "多" : "少"} ${formatPct(Math.abs(diff))} 個百分點`;
   }
   const sizeText = current.report.class_size === null ? "人數未提供" : `${formatInt(current.report.class_size)} 人`;
 
@@ -124,20 +124,19 @@ export function GradeHeat({ grades }: { grades: OfferingGrades[] }) {
         <div className="segmented" role="group" aria-label="選擇學期">
           {rows.map((r, i) => (
             <button key={r.key} type="button" className="segmented__option" aria-pressed={i === selected} onClick={() => setSelected(i)}>
-              <span className="segmented__text">
-                {r.term} {r.teacher}
-              </span>
+              <span className="segmented__term">{r.term}</span>
+              <span className="segmented__teacher">{r.teacher}</span>
             </button>
           ))}
         </div>
         <div className="grade-heat__summary" aria-live="polite">
           <span className="mute">
-            {sizeText}
+            {current.teacher}，{sizeText}
             {trend}
           </span>
           <span className="grade-heat__total">
             <span className="mute">A 以上 </span>
-            <b className="num">{current.aAbove === null ? "—" : `${formatInt(current.aAbove)}%`}</b>
+            <b className="num">{current.aAbove === null ? "—" : `${formatPct(current.aAbove)}%`}</b>
           </span>
         </div>
         <dl className="heat-strip num">

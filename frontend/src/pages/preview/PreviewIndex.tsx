@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { PreviewFrame } from "./PreviewFrame";
 
 const STATES: { name: string; where: string; to: string }[] = [
+  { name: "首頁：系所目錄、發表評價與投稿成績的入口、分數與資料來源說明", where: "首頁", to: "/preview/home" },
+  { name: "QueryPending（系所目錄等待 M01）", where: "首頁「系所目錄」", to: "/preview/home?case=pending" },
   { name: "此評價由 AI 生成（BR-18）", where: "課程頁「站外文章」", to: "/preview/course?case=typical" },
   { name: "匿名、已刪除的使用者", where: "課程頁「評語」", to: "/preview/course?case=typical" },
   { name: "已停開", where: "課程頁「歷年成績分布」下方", to: "/preview/course?case=typical" },
@@ -24,7 +26,7 @@ export function PreviewIndex() {
       <div className="page preview-index">
         <h1 className="preview-index__title">帳冊・朱印米紙</h1>
         <p className="preview-index__lead">
-          P7 定案風格的預覽頁。所有資料都是虛構的模擬資料；顏色、字級、間距都來自
+          P7 定案風格的預覽頁：首頁、課程頁與搜尋結果。所有資料都是虛構的模擬資料；顏色、字級、間距都來自
           <span className="mono"> src/design/tokens.css</span>，P8 直接沿用。
         </p>
 

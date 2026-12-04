@@ -2,6 +2,7 @@
 // 欄位依 docs/spec/api_spec.md 的回應格式，P8 可以沿用同一份資料做元件測試。
 import type {
   CourseDetail,
+  DepartmentItem,
   CourseSearchItem,
   OfferingBrief,
   OfferingGrades,
@@ -188,7 +189,7 @@ const dbmGrades: OfferingGrades[] = [
       {
         report_id: 64,
         class_size: 92,
-        pct: { a_plus: 12, a: 22, a_minus: 21, b_plus: 17, b: 12, b_minus: 7, c_plus: 4, c: 2, c_minus: 1, f: 2 },
+        pct: { a_plus: 12, a: 22, a_minus: 21.5, b_plus: 17.5, b: 11, b_minus: 7, c_plus: 4, c: 2, c_minus: 1, f: 2 },
         submitted_at: "2024-02-08T09:00:00+08:00",
         is_latest: true,
       },
@@ -221,8 +222,8 @@ const typical: CoursePreviewCase = {
     redirect_to: null,
     merged_from: [{ course_code: "IM5011", course_name: "資料庫系統" }],
     avg: { quality: 4.3, coolness: 3.1, sweetness: 3.8, substance: 4.5, avg_score: 3.9 },
-    internal_count: 12,
-    external_count: 9,
+    internal_count: 4,
+    external_count: 3,
     ai_summary:
       "多數修課者認為每週 SQL 作業份量重但很練功，期末要分組實作完整系統；考試偏重正規化與交易。近三年給分逐漸變寬，A 以上由 46% 增加到 63%。也有人提醒組員分工會直接影響成績，建議開學第一週就找好組員。",
     ai_summary_updated_at: "2025-11-28T03:00:00+08:00",
@@ -366,8 +367,8 @@ export const searchMock: SearchMockItem[] = [
     dept_code: "7050",
     dept_name: "資訊管理學系",
     avg: typical.course.avg,
-    internal_count: 12,
-    external_count: 9,
+    internal_count: 4,
+    external_count: 3,
     top_tags: ["作業多", "分組報告", "給分甜"],
     old_names: ["資料庫系統"],
     last_offered: { academic_year: 114, term: 1 },
@@ -447,6 +448,27 @@ export const searchMock: SearchMockItem[] = [
   }),
 ];
 
-export const deptOptions = [...new Map(searchMock.map((c) => [c.dept_code, c.dept_name])).entries()].map(
-  ([dept_code, dept_name]) => ({ dept_code, dept_name }),
-);
+// ── 系所目錄（API-07）──────────────────────────────────────────────
+
+function dept(dept_code: string, dept_name: string, college_name: string, course_count: number): DepartmentItem {
+  return { dept_code, dept_name, college_name, status: "Active", course_count };
+}
+
+/** 首頁的系所目錄；課程數是虛構的 */
+export const departmentsMock: DepartmentItem[] = [
+  dept("1010", "中國文學系", "文學院", 186),
+  dept("1020", "外國語文學系", "文學院", 241),
+  dept("1030", "歷史學系", "文學院", 132),
+  dept("2010", "數學系", "理學院", 158),
+  dept("2020", "物理學系", "理學院", 144),
+  dept("5010", "土木工程學系", "工學院", 203),
+  dept("5020", "機械工程學系", "工學院", 197),
+  dept("7030", "財務金融學系", "管理學院", 121),
+  dept("7050", "資訊管理學系", "管理學院", 117),
+  dept("7250", "資訊管理學研究所", "管理學院", 64),
+  dept("9020", "資訊工程學系", "電機資訊學院", 229),
+  dept("9010", "電機工程學系", "電機資訊學院", 312),
+  dept("Z010", "共同教育中心永續發展與社會創新學分學程", "共同教育中心", 18),
+];
+
+export const deptOptions = departmentsMock.map(({ dept_code, dept_name }) => ({ dept_code, dept_name }));

@@ -205,22 +205,30 @@ export function SearchPreview() {
           </aside>
           <details className="search-body__filters-mobile only-mobile">
             <summary>
-              篩選與排序
-              {filtersActive && <span className="caption">（已套用）</span>}
+              <span>
+                篩選與排序
+                {filtersActive && <span className="caption">（已套用條件）</span>}
+              </span>
+              <span className="filters-toggle__state filters-toggle__state--closed" aria-hidden="true">
+                展開 ▾
+              </span>
+              <span className="filters-toggle__state filters-toggle__state--open" aria-hidden="true">
+                收合 ▴
+              </span>
             </summary>
             {filters}
           </details>
 
           <section className="search-body__results" aria-labelledby="results-title">
             <h2 id="results-title" className="section-title" aria-live="polite">
-              {pending ? "搜尋結果" : q ? <>「{q}」的結果</> : "全部課程"}
+              {pending ? "搜尋結果" : q ? <span className="user-text">「{q}」的結果</span> : "全部課程"}
               {!pending && <span className="section-title__count">{formatInt(hits.length)} 門課</span>}
             </h2>
             {pending ? (
               <QueryPending queryId="U01" />
             ) : hits.length === 0 ? (
               <div className="empty empty--search">
-                <p>找不到符合「{q}」的課程。</p>
+                <p>{q ? `找不到符合「${q}」的課程。` : "沒有符合篩選條件的課程。"}</p>
                 <p className="mute">
                   可以試試較短的關鍵字、只輸入課號，或用改名前的舊課名搜尋；
                   {filtersActive ? "目前還有系所或分數門檻的條件，清除後結果可能會變多。" : "也可以先瀏覽全部課程。"}
