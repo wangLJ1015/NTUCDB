@@ -728,34 +728,3 @@
 .home-body__share > .caption {
   margin-top: var(--space-2);
 }
-
-.home-guides {
-  max-width: 48em;
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
-}
-
-.home-guides__lead {
-  margin-bottom: var(--space-2);
-}
-
-.guide-list {
-  display: grid;
-}
-
-.guide-list > div {
-  display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.guide-list > div:last-child {
-  border-bottom: 0;
-}
-
-.guide-list dt {
-  font-weight: var(--fw-medium);
-}

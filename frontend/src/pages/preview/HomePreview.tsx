@@ -69,14 +69,6 @@ function DepartmentDirectory({ departments }: { departments: DepartmentItem[] })
   );
 }
 
-const SCORE_GUIDE: { name: string; text: string }[] = [
-  { name: "品質", text: "整體值不值得修：教學、內容與安排的綜合感受。" },
-  { name: "涼度", text: "負擔輕重。分數越高負擔越輕，5 分是最涼的課。" },
-  { name: "甜度", text: "給分寬鬆程度。分數越高給分越甜。" },
-  { name: "扎實度", text: "內容的份量與收穫。分數越高學到越多。" },
-  { name: "平均", text: "四項分數的平均，由系統計算；課程頁與搜尋結果上的大字分數就是這個值。" },
-];
-
 export function HomePreview() {
   const [params] = useSearchParams();
   const pending = params.get("case") === "pending";
@@ -118,23 +110,6 @@ export function HomePreview() {
             </div>
             <p className="caption">發表評價與投稿成績需要登入，尚未登入時會先到登入頁。</p>
           </aside>
-        </div>
-
-        <div className="home-guides">
-          <section aria-labelledby="score-guide-title">
-            <h2 id="score-guide-title" className="section-title">
-              分數怎麼看
-            </h2>
-            <p className="caption home-guides__lead">每份評價的四項分數都是 1 到 5 分；課程的分數是所有評價的平均，4.3 以上的項目以朱紅色標示。</p>
-            <dl className="guide-list">
-              {SCORE_GUIDE.map((g) => (
-                <div key={g.name}>
-                  <dt>{g.name}</dt>
-                  <dd>{g.text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
         </div>
       </div>
     </PreviewFrame>

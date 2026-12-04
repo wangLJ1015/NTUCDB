@@ -113,7 +113,9 @@
   margin-top: var(--space-1);
 }
 
+/* 點不可被壓扁（P7-r2 建議 2） */
 .dots__dot {
+  flex: none;
   width: var(--dot-size);
   height: var(--dot-size);
   border-radius: 50%;
@@ -144,6 +146,23 @@
 .scoreboard--row .four-scores {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
+}
+
+/* 一列四格時每格較窄，點的間距縮小，讓 5 顆點放得下（5×7px＋4×2px＝43px） */
+.scoreboard--row .dots {
+  gap: 2px;
+}
+
+.scoreboard--row .four-scores__item {
+  padding-left: var(--space-2);
+}
+
+/* 手機的搜尋結果：「平均」放在四項分數上方一行，四項分數用整列寬度 */
+@media (max-width: 899.98px) {
+  .scoreboard--row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
 }
 
 /* ── 狀態標示 ── */

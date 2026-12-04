@@ -1,13 +1,13 @@
 // 數字與日期一律以 Intl 依 zh-TW 格式化（藍圖 3.0.14 UI-12），不在元件中寫死格式。
 import type { AcademicTerm, Instructor } from "../api/types";
-import { roundPct } from "./pct";
+import { roundPct, roundScore } from "./pct";
 
 const scoreFormat = new Intl.NumberFormat("zh-TW", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
 const integerFormat = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
-const pctFormat = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 1 });
+const pctFormat = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
 const monthDayFormat = new Intl.DateTimeFormat("zh-TW", {
   month: "numeric",
   day: "numeric",
@@ -20,9 +20,9 @@ const dateFormat = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
 });
 
-/** 平均分數：一位小數；沒有評價時顯示「—」 */
+/** 平均分數：一位小數（與 lib/pct.ts 的 roundScore 同一種取整）；沒有評價時顯示「—」 */
 export function formatScore(value: number | null): string {
-  return value === null ? "—" : scoreFormat.format(value);
+  return value === null ? "—" : scoreFormat.format(roundScore(value));
 }
 
 /** 整數（人數、篇數） */
@@ -30,7 +30,7 @@ export function formatInt(value: number): string {
   return integerFormat.format(value);
 }
 
-/** 成績比例：最多一位小數（與 lib/pct.ts 的 roundPct 一致，整數不補 .0） */
+/** 成績比例：整數（與 lib/pct.ts 的 roundPct 同一種取整，3.0.16 12/4 補記） */
 export function formatPct(value: number): string {
   return pctFormat.format(roundPct(value));
 }

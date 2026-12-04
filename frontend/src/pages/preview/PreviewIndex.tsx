@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { PreviewFrame } from "./PreviewFrame";
 
 const STATES: { name: string; where: string; to: string }[] = [
-  { name: "首頁：系所目錄、發表評價與投稿成績的入口、分數說明", where: "首頁", to: "/preview/home" },
+  { name: "首頁：搜尋框、系所目錄、發表評價與投稿成績的入口", where: "首頁", to: "/preview/home" },
   { name: "QueryPending（系所目錄等待 M01）", where: "首頁「系所目錄」", to: "/preview/home?case=pending" },
   { name: "此評價由 AI 生成（BR-18）", where: "課程頁「站外文章」", to: "/preview/course?case=typical" },
   { name: "匿名、已刪除的使用者", where: "課程頁「評語」", to: "/preview/course?case=typical" },
