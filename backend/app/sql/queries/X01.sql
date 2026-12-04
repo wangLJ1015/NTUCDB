@@ -34,5 +34,95 @@
 -- tests: backend/tests/queries/test_x01.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-
+WITH eligible_courses AS (
+    SELECT course_code, course_name, dept_code
+    FROM course
+    WHERE status = 'Active'
+        AND merged_into IS NULL
+        AND (
+            %(dept_code)s::text IS NULL
+            OR dept_code = %(dept_code)s::text
+        )
+),
+course_offerings AS (
+    SELECT o.course_code, o.offering_id
+    FROM course_offering AS o
+    JOIN eligible_courses AS c
+        ON c.course_code = o.course_code
+),
+remark_stats AS (
+    SELECT
+        o.course_code,
+        count(*) AS remark_count,
+        round(avg(r.sweetness_score), 2) AS avg_sweetness
+    FROM course_offerings AS o
+    JOIN remark AS r
+        ON r.offering_id = o.offering_id
+    WHERE r.status = 'Published'
+    GROUP BY o.course_code
+    HAVING count(*) >= %(min_remarks)s::int
+),
+latest_grades AS (
+    SELECT DISTINCT ON (o.offering_id)
+        o.course_code,
+        o.offering_id,
+        COALESCE(gr.pct_a_plus, 0)
+            + COALESCE(gr.pct_a, 0)
+            + COALESCE(gr.pct_a_minus, 0) AS offering_high_grade_pct
+    FROM course_offerings AS o
+    JOIN grade_report AS gr
+        ON gr.offering_id = o.offering_id
+    WHERE gr.status = 'Published'
+    ORDER BY o.offering_id, gr.submitted_at DESC, gr.report_id DESC
+),
+grade_stats AS (
+    SELECT
+        course_code,
+        count(*) AS graded_offering_count,
+        round(avg(offering_high_grade_pct), 2) AS high_grade_pct
+    FROM latest_grades
+    GROUP BY course_code
+),
+ranked_courses AS (
+    SELECT
+        c.course_code::text AS course_code,
+        c.course_name::text AS course_name,
+        c.dept_code::text AS dept_code,
+        r.remark_count,
+        r.avg_sweetness,
+        round(
+            (percent_rank() OVER (ORDER BY r.avg_sweetness))::numeric, 4
+        ) AS sweetness_rank_pct,
+        g.graded_offering_count,
+        g.high_grade_pct,
+        round(
+            (percent_rank() OVER (ORDER BY g.high_grade_pct))::numeric, 4
+        ) AS high_grade_rank_pct
+    FROM eligible_courses AS c
+    JOIN remark_stats AS r ON r.course_code = c.course_code
+    JOIN grade_stats AS g ON g.course_code = c.course_code
+),
+course_gaps AS (
+    SELECT
+        ranked_courses.*,
+        sweetness_rank_pct - high_grade_rank_pct AS gap
+    FROM ranked_courses
+)
+SELECT
+    course_code,
+    course_name,
+    dept_code,
+    remark_count,
+    avg_sweetness,
+    sweetness_rank_pct,
+    graded_offering_count,
+    high_grade_pct,
+    high_grade_rank_pct,
+    gap
+FROM course_gaps
+WHERE %(direction)s::text = 'both'
+    OR (%(direction)s::text = 'over' AND gap > 0)
+    OR (%(direction)s::text = 'under' AND gap < 0)
+ORDER BY abs(gap) DESC, course_code
+LIMIT %(limit)s::int;
 -- END SQL
