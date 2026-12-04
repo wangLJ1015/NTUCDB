@@ -1,0 +1,139 @@
+/* P7 第三輪示意：F03 上排＋A 系列成績。顏色沿用 3.0.15 token，字級仍為五級。 */
+:root {
+  --paper: #f8f3eb; --paper2: #ede3d5; --hair: #ece5da; --ink: #251e18; --mute: #6a615b; --accent: #b14420;
+  --line: color-mix(in oklch, var(--ink) 18%, var(--paper));
+  --heat-1: #f1d2c8; --heat-2: #e5b3a4; --heat-3: #d6927c; --heat-4: #c66f55; --heat-5: #b14420;
+  --font-serif: "Noto Serif TC", serif; --font-sans: "Noto Sans TC", sans-serif; --font-mono: ui-monospace, Consolas, monospace;
+  /* 五級字級：手機 */
+  --fs-caption: 12px; --fs-body: 15px; --fs-heading: 18px; --fs-figure: 22px; --fs-display: 32px;
+  --gutter: 20px; --page-max: 1240px;
+}
+@media (min-width: 900px) {
+  :root { --fs-figure: 28px; --fs-display: 56px; --gutter: 48px; }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font: 400 var(--fs-body)/1.7 var(--font-sans); -webkit-font-smoothing: antialiased; }
+ul { list-style: none; }
+a { color: inherit; text-underline-offset: .2em; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+.mute { color: var(--mute); }
+.cap { font-size: var(--fs-caption); }
+.page { max-width: var(--page-max); margin: 0 auto; padding: 24px var(--gutter) 96px; }
+.note { font-size: var(--fs-caption); color: var(--mute); border: 1px solid var(--line); padding: 4px 10px; display: inline-block; margin-bottom: 20px; }
+h1, h2 { font-family: var(--font-serif); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+h2 { font-size: var(--fs-heading); }
+.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 16px; }
+.sec-head > :last-child { font-size: var(--fs-caption); color: var(--mute); }
+
+/* ── 上排（F03）── */
+.top { display: grid; gap: 20px; padding-bottom: 20px; border-bottom: 3px double var(--ink); }
+.ident .meta { font-size: var(--fs-caption); color: var(--mute); }
+.ident h1 { font-size: var(--fs-display); margin: 4px 0 6px; }
+.ident .sub { color: var(--mute); }
+.ident .merged { font-size: var(--fs-caption); color: var(--mute); margin-top: 6px; }
+.scores { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: end; }
+.avg { line-height: 1; }
+.avg b { display: block; font-size: var(--fs-display); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.avg span { display: block; font-size: var(--fs-caption); color: var(--mute); margin-top: 6px; line-height: 1.4; }
+.four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.sc { border-left: 1px solid var(--line); padding-left: 10px; min-width: 0; }
+.sc .lab { font-size: var(--fs-caption); color: var(--mute); display: flex; gap: 6px; white-space: nowrap; }
+.sc .val { font-size: var(--fs-figure); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.sc.top1 .val, .sc.top1 .tag { color: var(--accent); }
+.dots { display: flex; gap: 4px; margin-top: 4px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--ink); }
+.sc.top1 .dots i.on { background: var(--accent); }
+.basis { font-size: var(--fs-caption); color: var(--mute); grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .top { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 40px; }
+  .scores { grid-template-columns: auto auto; gap: 28px; }
+  .four { grid-template-columns: repeat(4, 96px); gap: 0 18px; }
+  .basis { text-align: right; }
+}
+
+/* ── AI 摘要帶（沿用）── */
+.summary { background: var(--paper2); padding: 20px var(--gutter); margin: 0 calc(var(--gutter) * -1); }
+.summary h2 { font-size: var(--fs-caption); font-family: var(--font-sans); font-weight: 400; color: var(--mute); margin-bottom: 6px; }
+.summary p { font-family: var(--font-serif); max-width: 36em; }
+
+/* ── 下方兩欄 ── */
+.lower { display: grid; gap: 40px; margin-top: 32px; }
+@media (min-width: 900px) { .lower { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px; } }
+
+/* ── 歷年成績：完整分布熱度表 ── */
+.heat { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; align-items: center; font-variant-numeric: tabular-nums; }
+.heat + .heat { margin-top: 0; }
+.gh, .gr { border-top: 1px solid var(--line); padding: 10px 0; }
+.gh { border-top: 0; padding: 0 0 4px; font-size: var(--fs-caption); color: var(--mute); }
+.gh .c { text-align: right; padding-right: 4px; }
+.gh .who, .gh .sa, .gh .sp { display: none; }
+.gr .who { grid-column: 1 / 7; grid-row: 1; min-width: 0; }
+.gr .who b { font-weight: 500; }
+.gr .who span { font-size: var(--fs-caption); color: var(--mute); margin-left: 6px; }
+.gr .sa, .gr .sp { grid-row: 1; text-align: right; font-weight: 600; white-space: nowrap; }
+.gr .sa { grid-column: 7 / 9; color: var(--accent); }
+.gr .sp { grid-column: 9 / 11; }
+.gr .sa small, .gr .sp small { font-size: var(--fs-caption); font-weight: 400; color: var(--mute); margin-right: 2px; }
+.gr .c { grid-row: 2; height: 28px; display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; font-size: var(--fs-caption); background: var(--hair); margin-top: 6px; }
+.gr .c.na { background: none; color: var(--mute); }
+.h1 { background: var(--heat-1) !important; } .h2 { background: var(--heat-2) !important; } .h3 { background: var(--heat-3) !important; }
+.h4 { background: var(--heat-4) !important; } .h5 { background: var(--heat-5) !important; color: var(--paper); }
+@media (min-width: 900px) {
+  .heat { grid-template-columns: 112px repeat(10, minmax(0, 1fr)) 56px 48px; }
+  .gh .who, .gh .sa, .gh .sp { display: block; }
+  .gh .who { grid-column: 1; } .gh .sa { grid-column: 12; text-align: right; } .gh .sp { grid-column: 13; text-align: right; }
+  .gr .who { grid-column: 1; }
+  .gr .who span { display: block; margin-left: 0; }
+  .gr .sa { grid-column: 12; } .gr .sp { grid-column: 13; }
+  .gr .c { grid-row: 1; margin-top: 0; }
+  .gr .sa small, .gr .sp small { display: none; }
+}
+.gnote { font-size: var(--fs-caption); color: var(--mute); margin-top: 8px; }
+
+/* ── 站外文章、評語（沿用目前版本，簡化） ── */
+.list li { border-top: 1px solid var(--line); padding: 12px 0; }
+.list .t { font-family: var(--font-serif); }
+.list .m { font-size: var(--fs-caption); color: var(--mute); }
+.flag { font-size: var(--fs-caption); border: 1px solid var(--mute); padding: 0 6px; margin-left: 6px; color: var(--ink); }
+.block + .block { margin-top: 40px; }
+
+/* ── 搜尋結果 ── */
+.res li { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); }
+.res .title { font-family: var(--font-serif); font-size: var(--fs-heading); font-weight: 600; }
+.res .meta { font-size: var(--fs-caption); color: var(--mute); }
+.res .rscore { display: flex; align-items: end; gap: 16px; }
+.res .rscore .avg b { font-size: var(--fs-figure); }
+.res .four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.res .sc .val { font-size: var(--fs-heading); }
+.res .none b { color: var(--mute); }
+@media (min-width: 900px) {
+  .res li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 32px; }
+  .res .four { grid-template-columns: repeat(4, 84px); gap: 12px; }
+}
+.searchbox { display: grid; gap: 8px; padding-bottom: 20px; border-bottom: 3px double var(--ink); margin-bottom: 8px; }
+.searchbox h1 { font-size: var(--fs-display); }
+.searchbox label { font-size: var(--fs-caption); color: var(--mute); }
+.searchbox .row { display: flex; gap: 8px; }
+.searchbox input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 12px; border: 1px solid var(--mute); background: var(--paper); min-height: 44px; }
+.searchbox button { font: inherit; background: var(--ink); color: var(--paper); border: 0; padding: 0 20px; min-height: 44px; }
+
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gr .sa.na { color: var(--mute); }
+.scores { align-items: center; }
+@media (min-width: 900px) { .scores { align-items: end; } }
+
+/* 第三版：平均（小字）＋分數（大字）；成績只列數字 */
+.avg { display: flex; align-items: baseline; gap: 6px; }
+.avg span { display: inline; margin: 0; font-size: var(--fs-caption); color: var(--mute); }
+.avg b { display: inline; }
+.gr .c { background: none; height: auto; padding: 2px 4px 0 0; font-size: var(--fs-body); }
+.gr .c.na { color: var(--mute); }
+@media (min-width: 900px) { .gr .c { font-size: var(--fs-body); } }
+.avg { flex-shrink: 0; white-space: nowrap; }
+.res .rscore { gap: 12px; }
+
+/* 四項分數 ≥ 4.3 用強調色 */
+.sc.hi .val { color: var(--accent); }
+.sc.hi .dots i.on { background: var(--accent); }
