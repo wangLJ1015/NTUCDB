@@ -1,67 +1,69 @@
 <!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="themes.css">
 <style>
 html,body{width:375px;height:auto;overflow-x:hidden;overflow-y:visible}
-:root,body{--line:color-mix(in oklch,var(--ink) 18%,var(--paper))}
-.page{padding:20px 16px 32px}
-h1{font-family:"Noto Serif TC",serif;font-size:30px;font-weight:700;line-height:1.2;margin:2px 0 10px}
-.ld{display:flex;align-items:baseline;gap:6px;font-size:15px;padding:4px 0;min-width:0}
-.ld i{flex:1;min-width:12px;border-bottom:2px dotted var(--line);transform:translateY(-4px)}
-.ld span:last-child{text-align:right}
-.ld b{font-size:20px;font-weight:700}
-.score{display:grid;grid-template-columns:112px 1fr;gap:16px;align-items:center;margin-top:20px}
-.seal{width:108px;height:108px;border:3px solid var(--terra);border-radius:50%;color:var(--terra);display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-8deg);box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 4px var(--terra)}
-.seal b{font-size:40px;line-height:1;font-family:"Noto Serif TC",serif}
-.rule{border-bottom:3px double var(--ink);margin:18px 0 16px}
-.band{background:var(--paper2);padding:12px 14px}
-h2{font-family:"Noto Serif TC",serif;font-size:18px;font-weight:700;margin:28px 0 10px}
+:root,body{--line:#D9CEBE;--hair:#ECE5DA}
+body{font-size:15px;line-height:1.6}
+.page{padding:24px 20px}
+.k{font-size:12px;letter-spacing:0}
+.meta{font-size:12px;color:var(--mute)}
+h1{font-family:"Noto Serif TC",serif;font-size:24px;font-weight:600;line-height:1.2;margin:4px 0 6px;letter-spacing:-.01em}
+.head{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:start}
+.seal{width:64px;height:64px;border:1.5px solid var(--terra);border-radius:50%;color:var(--terra);display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-6deg);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px color-mix(in oklch,var(--terra) 60%,var(--paper))}
+.seal b{font-size:24px;line-height:1;font-family:"Noto Serif TC",serif;font-weight:600}
+.facts{font-size:13px;color:var(--mute);line-height:1.7}
+.four{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin-top:20px;border-top:1px solid var(--line);padding-top:8px}
+.ld{display:flex;align-items:baseline;gap:8px;font-size:14px;padding:5px 0;min-width:0}
+.ld span:first-child{color:var(--mute)}
+.ld i{flex:1;min-width:8px;border-bottom:1px dotted var(--line);transform:translateY(-4px)}
+.ld b{font-size:17px;font-weight:500}
+.band{background:var(--paper2);padding:14px 16px;border-radius:8px;margin-top:24px}
+.band p{font-size:15px;line-height:1.75;margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.link{color:var(--terra);font-size:14px;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;margin:0 -12px -10px}
+h2{font-family:"Noto Serif TC",serif;font-size:17px;font-weight:600;margin:32px 0 12px;display:flex;justify-content:space-between;align-items:baseline}
+h2 span{font-family:"Noto Sans TC";font-size:13px;font-weight:400;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--hair);border-radius:8px;padding:3px;gap:3px}
+.seg span{display:flex;align-items:center;justify-content:center;height:44px;border-radius:6px;font-size:14px;color:var(--mute)}
+.seg span.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 1px rgb(0 0 0/.05),0 2px 2px rgb(0 0 0/.05)}
+.sum{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 8px}
+.sum b{font-size:24px;font-weight:500;color:var(--terra)}
 .g{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;font-variant-numeric:tabular-nums}
 .g span{text-align:center;font-size:12px;color:var(--mute)}
-.g b{display:flex;align-items:center;justify-content:center;height:30px;font-size:13px;font-weight:500;border:1px solid var(--line)}
-.sem{margin-top:12px}
-.sem p{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
-.h1{background:var(--h1);color:var(--t1);border-color:transparent!important}.h2{background:var(--h2);color:var(--t2);border-color:transparent!important}.h3{background:var(--h3);color:var(--t3);border-color:transparent!important}.h4{background:var(--h4);color:var(--t4);border-color:transparent!important}.h5{background:var(--h5);color:var(--t5);border-color:transparent!important}
-.rv{padding:12px 0;border-bottom:1px solid var(--line)}
-.pt{display:grid;grid-template-columns:52px 1fr;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
-.btn{position:sticky;bottom:0;background:var(--paper);padding:12px 16px 16px;border-top:1px solid var(--line)}
-.btn span{display:flex;align-items:center;justify-content:center;height:48px;border-radius:10px;background:var(--ink);color:var(--paper);font-size:16px}
+.g b{display:flex;align-items:center;justify-content:center;height:24px;font-size:12px;font-weight:400;border-radius:3px;background:var(--hair)}
+.h1{background:var(--h1)!important;color:var(--t1)}.h2{background:var(--h2)!important;color:var(--t2)}.h3{background:var(--h3)!important;color:var(--t3)}.h4{background:var(--h4)!important;color:var(--t4)}.h5{background:var(--h5)!important;color:var(--t5)}
+.rv{padding:14px 0;border-bottom:1px solid var(--hair)}
+.rv p.serif{font-size:15px;line-height:1.75}
+.pt{display:grid;grid-template-columns:48px 1fr auto;gap:8px;padding:11px 0;border-bottom:1px solid var(--hair);font-size:14px;align-items:baseline}
+.bar{position:sticky;bottom:0;background:var(--paper);padding:8px 20px 12px;border-top:1px solid var(--hair);display:flex;align-items:center;justify-content:space-between}
+.bar .btn{display:flex;align-items:center;height:44px;padding:0 22px;border-radius:10px;background:var(--ink);color:var(--paper);font-size:15px}
 </style></head><body class="t1">
 <div class="page">
- <div class="k">課程資料</div>
- <h1>資料庫管理</h1>
- <div class="ld"><span>課號</span><i></i><span class="mono">IM3009</span></div>
- <div class="ld"><span>識別碼</span><i></i><span class="mono">403 34110</span></div>
- <div class="ld"><span>系所／學分</span><i></i><span>資訊管理學系 · 3</span></div>
- <div class="ld"><span>本學期</span><i></i><span>114-1 陳老師 三 7–9</span></div>
- <div class="score">
-  <div class="seal"><span style="font-size:12px;letter-spacing:.3em">平均</span><b class="num">3.9</b></div>
-  <div>
-   <div class="ld"><span>品質</span><i></i><b class="num">4.3</b></div>
-   <div class="ld"><span>涼度</span><i></i><b class="num">3.1</b></div>
-   <div class="ld"><span>甜度</span><i></i><b class="num">3.8</b></div>
-   <div class="ld"><span>扎實</span><i></i><b class="num t">4.5</b></div>
-  </div>
+ <div class="head">
+  <div><div class="k">資訊管理學系，3 學分</div><h1>資料庫管理</h1>
+   <div class="facts"><span class="mono">IM3009</span>　識別碼 <span class="mono">403 34110</span><br>114-1 陳老師，週三 7–9 節，管二 103</div></div>
+  <div style="text-align:center"><div class="seal"><span style="font-size:10px;letter-spacing:.15em">平均</span><b class="num">3.9</b></div><div class="meta" style="margin-top:6px">21 篇</div></div>
  </div>
- <p class="m" style="font-size:13px;margin-top:10px">共 21 篇評價：站內 12 篇、站外 9 篇。各項 1–5 分</p>
- <div class="rule"></div>
- <div class="band"><span class="k">AI 摘要 · 11/28 更新</span><p class="serif" style="font-size:16px;line-height:1.75">多數修課者認為每週 SQL 作業份量重但很練功，期末要分組實作完整系統；考試偏重正規化與交易。近三年給分逐漸變寬。</p></div>
- <h2>歷年成績分布（%）</h2>
+ <div class="four">
+  <div class="ld"><span>品質</span><i></i><b class="num">4.3</b></div>
+  <div class="ld"><span>涼度</span><i></i><b class="num">3.1</b></div>
+  <div class="ld"><span>甜度</span><i></i><b class="num">3.8</b></div>
+  <div class="ld"><span>扎實</span><i></i><b class="num t">4.5</b></div>
+ </div>
+ <p class="meta" style="margin-top:6px">站內 12 篇、站外 9 篇，各項 1 到 5 分</p>
+ <div class="band"><span class="k">AI 摘要，11/28 更新</span><p class="serif">多數修課者認為每週 SQL 作業份量重但很練功，期末要分組實作完整系統；考試偏重正規化與交易。近三年給分逐漸變寬，A 以上由 46% 增加到 63%。</p><span class="link">展開</span></div>
+ <h2>歷年成績<span>3 個學期</span></h2>
+ <div class="seg"><span class="on">113-1 陳</span><span>112-1 陳</span><span>111-1 林</span></div>
+ <div class="sum"><span class="meta" style="font-size:13px">87 人，比前一學期多 8 個百分點</span><span><span class="meta">A 以上 </span><b class="num">63%</b></span></div>
  <div class="g"><span>A+</span><span>A</span><span>A-</span><span>B+</span><span>B</span><span>B-</span><span>C+</span><span>C</span><span>C-</span><span>F</span></div>
- <div class="sem"><p><span>113-1 陳老師 · 87 人</span><span>A 以上 <b class="t">63%</b></span></p>
-  <div class="g"><b class="h4">18</b><b class="h5">25</b><b class="h4">20</b><b class="h3">14</b><b class="h2">10</b><b class="h1">5</b><b>3</b><b>2</b><b>1</b><b>2</b></div></div>
- <div class="sem"><p><span>112-1 陳老師 · 92 人</span><span>A 以上 <b>55%</b></span></p>
-  <div class="g"><b class="h2">12</b><b class="h5">22</b><b class="h4">21</b><b class="h3">17</b><b class="h2">12</b><b class="h1">7</b><b>4</b><b>2</b><b>1</b><b>2</b></div></div>
- <div class="sem"><p><span>111-1 林老師 · 78 人</span><span>A 以上 <b>46%</b></span></p>
-  <div class="g"><b class="h1">8</b><b class="h4">18</b><b class="h4">20</b><b class="h4">20</b><b class="h3">15</b><b class="h1">8</b><b class="h1">5</b><b>3</b><b>1</b><b>2</b></div></div>
- <p class="m" style="font-size:12px;margin-top:8px">格子顏色越深，該等第比例越高。112-2 第 02 班（林老師）已停開，無成績。</p>
- <h2>評語</h2>
- <div class="rv"><p class="serif">每週的 SQL 作業很練功，助教在課程網回覆很快。期末專案要從 ER 圖做到能跑的網站，做完對整個系統很有感。</p><p class="m" style="font-size:13px;margin-top:4px">匿名 · 113-1 · 品4 涼3 甜4 扎5 · ♥ 24</p></div>
- <div class="rv"><p class="serif">考試偏重正規化和交易隔離等級，考古題有幫助，但只背題目會在申論題吃虧。</p><p class="m" style="font-size:13px;margin-top:4px">mingyu · 112-1 · 品5 涼2 甜3 扎5 · ♥ 11</p></div>
- <div class="rv" style="border:0"><p class="serif">組員分工會直接影響成績，開學第一週就找好人。</p><p class="m" style="font-size:13px;margin-top:4px">Dcard · 113-1 · <span class="flag">分數由 AI 自原文抽取</span></p></div>
- <p style="margin-top:8px;color:var(--terra);font-size:15px">看全部 12 篇評語</p>
- <h2>附件：PTT 文章</h2>
- <div class="pt num"><span class="push mono">推 37</span><span>[評價] 113-1 陳老師 資料庫管理<br><span class="m mono" style="font-size:13px">sqlbear</span></span></div>
- <div class="pt num"><span class="push mono">推 12</span><span>[心得] 期末專案分組血淚<br><span class="flag">原文連結失效</span></span></div>
- <div class="pt num" style="border:0"><span class="arw mono">推 5</span><span>[請益] 和資料結構先修哪個<br><span class="m mono" style="font-size:13px">tofu_lab</span></span></div>
+ <div class="g" style="margin-top:4px"><b class="h4">18</b><b class="h5">25</b><b class="h4">20</b><b class="h3">14</b><b class="h2">10</b><b class="h1">5</b><b>3</b><b>2</b><b>1</b><b>2</b></div>
+ <p class="meta" style="margin-top:10px">112-2 第 02 班（林老師）停開，沒有成績</p>
+ <h2>評語<span>12 篇</span></h2>
+ <div class="rv"><p class="serif">每週的 SQL 作業很練功，助教在課程網回覆很快。期末專案要從 ER 圖做到能跑的網站，做完對整個系統很有感。</p><p class="meta" style="margin-top:4px">匿名，113-1。品 4、涼 3、甜 4、扎 5。♥ 24</p></div>
+ <div class="rv" style="border:0"><p class="serif">考試偏重正規化和交易隔離等級，考古題有幫助，但只背題目會在申論題吃虧。</p><p class="meta" style="margin-top:4px">mingyu，112-1。品 5、涼 2、甜 3、扎 5。♥ 11</p></div>
+ <span class="link">看全部 12 篇</span>
+ <h2>PTT 文章<span>3 篇</span></h2>
+ <div class="pt num"><span class="push mono" style="font-weight:500">推 37</span><span>[評價] 113-1 陳老師 資料庫管理</span><span class="meta">↗</span></div>
+ <div class="pt num"><span class="push mono" style="font-weight:500">推 12</span><span>[心得] 期末專案分組血淚<br><span class="flag">原文連結失效</span></span><span></span></div>
+ <div class="pt num" style="border:0"><span class="arw mono" style="font-weight:500">推 5</span><span>[請益] 和資料結構先修哪個<br><span class="flag">分數由 AI 從原文抽取</span></span><span class="meta">↗</span></div>
 </div>
-<div class="btn"><span>發表評價</span></div>
+<div class="bar"><span class="meta" style="font-size:13px">修過這門課嗎？</span><span class="btn">發表評價</span></div>
 </body></html>
