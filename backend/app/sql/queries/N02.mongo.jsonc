@@ -30,4 +30,45 @@
 // guide: docs/team/sql_guide.md
 // BEGIN MONGO
 
+[
+  {
+    "$match": {
+      "ts": {
+        "$gte": "%(since)s",
+        "$lt": "%(until)s"
+      }
+    }
+  },
+  {
+    "$group": {
+      "_id": "$course_code",
+      "view_count": {
+        "$sum": 1
+      },
+      "visitors": {
+        "$addToSet": "$visitor_id"
+      }
+    }
+  },
+  {
+    "$project": {
+      "_id": 0,
+      "course_code": "$_id",
+      "view_count": 1,
+      "distinct_visitors": {
+        "$size": "$visitors"
+      }
+    }
+  },
+  {
+    "$sort": {
+      "distinct_visitors": -1,
+      "course_code": 1
+    }
+  },
+  {
+    "$limit": "%(top_n)s"
+  }
+]
+
 // END MONGO
