@@ -13,12 +13,6 @@ const monthDayFormat = new Intl.DateTimeFormat("zh-TW", {
   day: "numeric",
   timeZone: "Asia/Taipei",
 });
-const dateFormat = new Intl.DateTimeFormat("zh-TW", {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  timeZone: "Asia/Taipei",
-});
 
 /** 平均分數：一位小數（與 lib/pct.ts 的 roundScore 同一種取整）；沒有評價時顯示「—」 */
 export function formatScore(value: number | null): string {
@@ -40,9 +34,8 @@ export function formatMonthDay(iso: string): string {
   return monthDayFormat.format(new Date(iso));
 }
 
-export function formatDate(iso: string): string {
-  return dateFormat.format(new Date(iso));
-}
+/** 年月日（台北時間）；實作在 lib/dates.ts，讓單元測試可以直接載入 */
+export { formatDate, taipeiDateInput } from "./dates";
 
 /** 學年與學期，例如 113-1；暑期寫成 113-暑 */
 export function formatTerm(t: AcademicTerm): string {

@@ -7,11 +7,11 @@ import { Link } from "react-router-dom";
 
 import { api } from "../../api/endpoints";
 import { keys } from "../../api/keys";
-import type { AnalyticsId, AnalyticsResult } from "../../api/types";
+import type { AnalyticsId, AnalyticsResult, Term } from "../../api/types";
 import { Async, Skeleton } from "../../components/Async";
 import { SelectField, TextField } from "../../components/forms";
 import { useUrlParams } from "../../components/Pager";
-import { formatDateTime, formatDecimal, formatInt } from "../../lib/format";
+import { formatDate, formatDateTime, formatDecimal, formatInt, formatTerm, taipeiDateInput } from "../../lib/format";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 
 type Param = { name: string; label: string; type: "int" | "text" | "date" | "select"; options?: [string, string][]; optional?: boolean; def: string };
@@ -38,10 +38,10 @@ interface Report {
 }
 type Row = AnalyticsResult["items"][number];
 
+// 日期參數的預設值依台北日期計算（P8-r6 建議 2）：台北 00:00～08:00 時 UTC 日期還是前一天
 const today = new Date();
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-const daysAgo = (n: number) => iso(new Date(today.getTime() - n * 86_400_000));
-const tomorrow = iso(new Date(today.getTime() + 86_400_000));
+const daysAgo = (n: number) => taipeiDateInput(today, -n);
+const tomorrow = taipeiDateInput(today, 1);
 
 /** 0～1 的百分位差換成「+55 個百分位」「−20 個百分位」（3.0.20 P8-6；負號用 U+2212） */
 function formatPercentileGap(v: number): string {
@@ -97,7 +97,12 @@ const REPORTS: Record<AnalyticsId, Report> = {
       { name: "min_remarks", label: "每學期至少幾篇評價", type: "int", def: "3" },
       { name: "limit", label: "列出幾位教師", type: "int", def: "10" },
     ],
-    chart: { label: (r) => `${r.instructor_name} ${r.academic_year}-${r.term}`, value: "avg_quality", valueLabel: "品質平均" },
+    chart: {
+      // 學期與全站一致用 formatTerm，暑期顯示為「113-暑」（P8-r6 建議 4）
+      label: (r) => `${r.instructor_name} ${formatTerm({ academic_year: Number(r.academic_year), term: Number(r.term) as Term })}`,
+      value: "avg_quality",
+      valueLabel: "品質平均",
+    },
   },
   X03: {
     title: "各系所評價覆蓋率與互動量",
@@ -117,7 +122,12 @@ const REPORTS: Record<AnalyticsId, Report> = {
       { name: "to_time", label: "結束日期（不含）", type: "date", def: tomorrow },
       { name: "bucket", label: "區間", type: "select", options: [["week", "每週"], ["day", "每日"]], def: "week" },
     ],
-    chart: { label: (r) => `${String(r.period_start).slice(0, 10)} ${r.item_type === "remark" ? "評價" : "成績"}`, value: "backlog_at_end", valueLabel: "待審積壓" },
+    chart: {
+      // 依台北日期顯示，與表格的「區間開始」一致；後端以 UTC 回傳時也不會早一天（P8-r6 問題 1）
+      label: (r) => `${formatDate(String(r.period_start))} ${r.item_type === "remark" ? "評價" : "成績"}`,
+      value: "backlog_at_end",
+      valueLabel: "待審積壓",
+    },
   },
   X05: {
     title: "標籤共現與分數關聯",

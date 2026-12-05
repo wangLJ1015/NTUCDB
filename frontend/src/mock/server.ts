@@ -1504,31 +1504,73 @@ on("POST", "/admin/courses/:code/ai-summary", ({ params }) => {
   return [202, { course_code: c.course_code, queued: true }];
 });
 
-// API-60 分析：模擬資料只示範欄位與版面，數字是固定的虛構值
+// API-60 分析：模擬資料只示範欄位與版面，數字是固定的虛構值（X01 的排名、口碑落差與排序依查詢定義由虛構值算出）
 on("GET", "/admin/analytics/:id", ({ params, q }) => {
   viewerFor("admin");
   const id = params[0] as AnalyticsId;
   if (!["X01", "X02", "X03", "X04", "X05", "N01", "N02"].includes(id)) throw notFound("沒有這個分析報表");
   requireQuery(id);
   const p = Object.fromEntries(q.entries());
-  return { query_id: id, params: p, items: analyticsMock(id) };
+  return { query_id: id, params: p, items: analyticsMock(id, p) };
 });
 
-function analyticsMock(id: AnalyticsId): Record<string, string | number | null>[] {
+/** X01 的基礎值（虛構）：已公開評價數、甜度平均、有成績的班次數與 A 以上比例 */
+const X01_BASE = [
+  { course_code: "CHIN1001", course_name: "大一國文：文學與人生", dept_code: "1010", remark_count: 9, avg_sweetness: 4.33, graded_offering_count: 1, high_grade_pct: 80 },
+  { course_code: "IM3009", course_name: "資料庫管理", dept_code: "7050", remark_count: 7, avg_sweetness: 3.86, graded_offering_count: 4, high_grade_pct: 37 },
+  { course_code: "CSIE3010", course_name: "資料庫系統概論", dept_code: "9020", remark_count: 17, avg_sweetness: 3.24, graded_offering_count: 1, high_grade_pct: 47.38 },
+  { course_code: "EE2001", course_name: "電路學", dept_code: "9010", remark_count: 6, avg_sweetness: 2.83, graded_offering_count: 1, high_grade_pct: 40 },
+];
+
+const round4 = (v: number) => Math.round(v * 10_000) / 10_000;
+
+/**
+ * 依 query_catalog X01 算出排名與口碑落差（P8-r6 建議 3）：
+ * 要求 1 的 min_remarks、dept_code 篩選；要求 3 的百分位（名次 − 1）÷（課程數 − 1），同值同名次，只有一門課時為 0，
+ * 四捨五入到小數第四位；要求 4 的 gap；要求 5 的方向、排序與 limit。
+ */
+function x01Mock(p: Record<string, string>): Record<string, string | number | null>[] {
+  const minRemarks = Number(p.min_remarks ?? 3) || 0;
+  const courses = X01_BASE.filter((c) => c.remark_count >= Math.max(1, minRemarks) && (!p.dept_code || c.dept_code === p.dept_code));
+  const rankPct = (values: number[], v: number) =>
+    values.length <= 1 ? 0 : round4(values.filter((x) => x < v).length / (values.length - 1));
+  const sweet = courses.map((c) => c.avg_sweetness);
+  const high = courses.map((c) => c.high_grade_pct);
+  const rows = courses.map((c) => {
+    const sweetness_rank_pct = rankPct(sweet, c.avg_sweetness);
+    const high_grade_rank_pct = rankPct(high, c.high_grade_pct);
+    return { ...c, sweetness_rank_pct, high_grade_rank_pct, gap: round4(sweetness_rank_pct - high_grade_rank_pct) };
+  });
+  const direction = p.direction ?? "both";
+  const kept = rows.filter((r) => (direction === "over" ? r.gap > 0 : direction === "under" ? r.gap < 0 : true));
+  const key = (r: (typeof rows)[number]) => (direction === "over" ? -r.gap : direction === "under" ? r.gap : -Math.abs(r.gap));
+  kept.sort((a, b) => key(a) - key(b) || (a.course_code < b.course_code ? -1 : a.course_code > b.course_code ? 1 : 0));
+  const limit = Number(p.limit ?? 20) || 20;
+  return kept.slice(0, limit).map((r) => ({
+    course_code: r.course_code,
+    course_name: r.course_name,
+    dept_code: r.dept_code,
+    remark_count: r.remark_count,
+    avg_sweetness: r.avg_sweetness,
+    sweetness_rank_pct: r.sweetness_rank_pct,
+    graded_offering_count: r.graded_offering_count,
+    high_grade_pct: r.high_grade_pct,
+    high_grade_rank_pct: r.high_grade_rank_pct,
+    gap: r.gap,
+  }));
+}
+
+function analyticsMock(id: AnalyticsId, p: Record<string, string>): Record<string, string | number | null>[] {
   switch (id) {
     case "X01":
-      return [
-        { course_code: "CHIN1001", course_name: "大一國文：文學與人生", dept_code: "1010", remark_count: 9, avg_sweetness: 4.33, sweetness_rank_pct: 1, graded_offering_count: 1, high_grade_pct: 80, high_grade_rank_pct: 1, gap: 0 },
-        { course_code: "IM3009", course_name: "資料庫管理", dept_code: "7050", remark_count: 7, avg_sweetness: 3.86, sweetness_rank_pct: 0.75, graded_offering_count: 4, high_grade_pct: 47.38, high_grade_rank_pct: 0.25, gap: 0.5 },
-        { course_code: "CSIE3010", course_name: "資料庫系統概論", dept_code: "9020", remark_count: 17, avg_sweetness: 3.24, sweetness_rank_pct: 0.25, graded_offering_count: 1, high_grade_pct: 40, high_grade_rank_pct: 0, gap: 0.25 },
-        { course_code: "EE2001", course_name: "電路學", dept_code: "9010", remark_count: 6, avg_sweetness: 2.83, sweetness_rank_pct: 0, graded_offering_count: 1, high_grade_pct: 37, high_grade_rank_pct: 0.5, gap: -0.5 },
-      ];
+      return x01Mock(p);
     case "X02":
       return [
         { instructor_id: 107, instructor_name: "黃志明", academic_year: 113, term: 1, remark_count: 8, avg_quality: 4.13, prev_avg_quality: null, delta: null, moving_avg_3: 4.13, cumulative_avg: 4.13 },
         { instructor_id: 107, instructor_name: "黃志明", academic_year: 114, term: 1, remark_count: 11, avg_quality: 4.45, prev_avg_quality: 4.13, delta: 0.32, moving_avg_3: 4.29, cumulative_avg: 4.32 },
         { instructor_id: 108, instructor_name: "吳雅婷", academic_year: 113, term: 1, remark_count: 9, avg_quality: 4.44, prev_avg_quality: null, delta: null, moving_avg_3: 4.44, cumulative_avg: 4.44 },
         { instructor_id: 108, instructor_name: "吳雅婷", academic_year: 113, term: 2, remark_count: 4, avg_quality: 3.75, prev_avg_quality: 4.44, delta: -0.69, moving_avg_3: 4.1, cumulative_avg: 4.23 },
+        { instructor_id: 108, instructor_name: "吳雅婷", academic_year: 113, term: 3, remark_count: 3, avg_quality: 4, prev_avg_quality: 3.75, delta: 0.25, moving_avg_3: 4.06, cumulative_avg: 4.19 },
       ];
     case "X03":
       return [
@@ -1539,10 +1581,10 @@ function analyticsMock(id: AnalyticsId): Record<string, string | number | null>[
       ];
     case "X04":
       return [
-        { period_start: "2025-11-17T00:00:00+08:00", item_type: "remark", decided_count: 6, approved_count: 5, approve_rate: 0.8333, median_latency_hours: 20.5, p90_latency_hours: 41.2, backlog_at_end: 2 },
-        { period_start: "2025-11-17T00:00:00+08:00", item_type: "grade", decided_count: 2, approved_count: 2, approve_rate: 1, median_latency_hours: 30, p90_latency_hours: 45.6, backlog_at_end: 1 },
-        { period_start: "2025-11-24T00:00:00+08:00", item_type: "remark", decided_count: 3, approved_count: 2, approve_rate: 0.6667, median_latency_hours: 12.25, p90_latency_hours: 26, backlog_at_end: 3 },
-        { period_start: "2025-11-24T00:00:00+08:00", item_type: "grade", decided_count: 0, approved_count: 0, approve_rate: null, median_latency_hours: null, p90_latency_hours: null, backlog_at_end: 3 },
+        { period_start: "2025-11-16T16:00:00Z", item_type: "remark", decided_count: 6, approved_count: 5, approve_rate: 0.8333, median_latency_hours: 20.5, p90_latency_hours: 41.2, backlog_at_end: 2 },
+        { period_start: "2025-11-16T16:00:00Z", item_type: "grade", decided_count: 2, approved_count: 2, approve_rate: 1, median_latency_hours: 30, p90_latency_hours: 45.6, backlog_at_end: 1 },
+        { period_start: "2025-11-23T16:00:00Z", item_type: "remark", decided_count: 3, approved_count: 2, approve_rate: 0.6667, median_latency_hours: 12.25, p90_latency_hours: 26, backlog_at_end: 3 },
+        { period_start: "2025-11-23T16:00:00Z", item_type: "grade", decided_count: 0, approved_count: 0, approve_rate: null, median_latency_hours: null, p90_latency_hours: null, backlog_at_end: 3 },
       ];
     case "X05":
       return [
