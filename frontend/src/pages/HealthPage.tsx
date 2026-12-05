@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { getHealth } from "../api/client";
+import { keys } from "../api/keys";
 
 // P1 的骨架頁面：確認前端能透過 /api 連到後端與兩個資料庫。正式頁面在 P8 實作。
 export function HealthPage() {
   const { data, error, isPending, refetch, isFetching } = useQuery({
-    queryKey: ["health"],
+    queryKey: keys.health,
     queryFn: getHealth,
     retry: false,
   });

@@ -189,17 +189,43 @@
   margin-top: var(--space-1);
 }
 
-/* ── 長文收合 ── */
-.clamp--collapsed {
+/* ── 長文收合與展開（3.0.18 UX-3：grid-template-rows 展開，UI-10 只限展開與收合的例外） ── */
+.clamp,
+.expand {
+  display: grid;
+}
+
+/*
+ * 量測前不限制列高（內容以 line-clamp 收合）；量測後才以收合高度為下限。
+ * transition 只在使用者按下展開或收合時加上（.clamp--animate），掛上與重新量測時不播動畫。
+ */
+.clamp--measured {
+  grid-template-rows: minmax(var(--collapsed-height), 0fr);
+}
+
+.clamp--measured.clamp--open {
+  grid-template-rows: minmax(var(--collapsed-height), 1fr);
+}
+
+.clamp--animate {
+  transition: grid-template-rows var(--dur-move) var(--ease-move);
+}
+
+.clamp__text,
+.expand__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.clamp__text--clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--clamp-mobile);
   line-clamp: var(--clamp-mobile);
-  overflow: hidden;
 }
 
 @media (min-width: 900px) {
-  .clamp--collapsed {
+  .clamp__text--clamped {
     -webkit-line-clamp: var(--clamp-desktop);
     line-clamp: var(--clamp-desktop);
   }
@@ -207,6 +233,37 @@
 
 .clamp__toggle {
   margin-top: var(--space-1);
+}
+
+/*
+ * 收合時 visibility: hidden（不能取得焦點）；visibility 在 transition 中途一律可見，
+ * 所以收合動畫結束後才隱藏、展開時立即可見。內層以等量的內距與負邊界留出焦點外框的空間。
+ */
+.expand {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--dur-move) var(--ease-move),
+    visibility var(--dur-move) var(--ease-move);
+}
+
+.expand--open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+.expand__inner {
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+}
+
+/* 減少動態：展開時版面不滑動，直接出現 */
+@media (prefers-reduced-motion: reduce) {
+  .clamp,
+  .clamp--animate,
+  .expand {
+    transition: none;
+  }
 }
 
 /* ── 歷年成績：只列數字（3.0.16） ── */

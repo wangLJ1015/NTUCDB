@@ -70,11 +70,18 @@ export function Flag({ children }: { children: ReactNode }) {
 }
 
 /** 查詢未完成（501）時以區塊為單位顯示（pages.md 4.1） */
-export function QueryPending({ queryId }: { queryId: string }) {
+/** name：以名稱說明等待的查詢（後臺分析頁不顯示代號，3.0.19 P8-5）；沒有時顯示查詢代號 */
+export function QueryPending({ queryId, name }: { queryId: string; name?: string }) {
   return (
     <div className="query-pending" role="status">
       <p>
-        此區塊等待查詢 <span className="mono">{queryId}</span> 完成
+        {name ? (
+          <>此區塊等待「{name}」的查詢完成</>
+        ) : (
+          <>
+            此區塊等待查詢 <span className="mono">{queryId}</span> 完成
+          </>
+        )}
       </p>
       <p className="caption">負責的組員完成查詢後就會顯示；同一頁的其他區塊不受影響。</p>
     </div>

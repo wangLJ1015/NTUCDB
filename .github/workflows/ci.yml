@@ -157,6 +157,11 @@ jobs:
           else
             echo "phase=P7" >> "$GITHUB_OUTPUT"
           fi
+      # P8 起關卡會跑端對端測試（npm run test:e2e），需要 Playwright 的 Chromium
+      - name: 安裝 Playwright 瀏覽器
+        if: startsWith(github.head_ref, 'phase/')
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
       - name: scripts/gate.py
         run: python scripts/gate.py "${{ steps.phase.outputs.phase }}"
       - name: 上傳關卡輸出
