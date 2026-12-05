@@ -9,7 +9,8 @@ import { fieldErrors } from "../api/errors";
 import { keys } from "../api/keys";
 import type { GradeKey, GradePct, OfferingLookupItem } from "../api/types";
 import { useViewer } from "../app/auth";
-import { FormError, TextField, UnsavedPrompt } from "../components/forms";
+import { Confirmation, SubmitResult } from "../components/Confirmation";
+import { FormError, TextField, UnsavedPrompt, useErrorFocus } from "../components/forms";
 import { GRADE_COLUMNS } from "../components/GradeTable";
 import { OfferingPicker } from "../components/OfferingPicker";
 import { formatDecimal, formatOffering } from "../lib/format";
@@ -34,6 +35,7 @@ export function GradeNewPage() {
   const [pct, setPct] = useState<PctDraft>(EMPTY);
   const [classSize, setClassSize] = useState("");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
+  const { ref, report, reportIf422 } = useErrorFocus();
 
   const values = GRADE_COLUMNS.map((c) => parsePct(pct[c.key]));
   const filled = values.filter((v): v is number => v !== null);
@@ -51,6 +53,7 @@ export function GradeNewPage() {
       void client.invalidateQueries({ queryKey: keys.my.all });
       if (offering) void client.invalidateQueries({ queryKey: keys.courses.grades(offering.course_code) });
     },
+    onError: reportIf422,
   });
 
   const dirty = !submit.isSuccess && (filled.length > 0 || classSize.trim() !== "");
@@ -68,83 +71,89 @@ export function GradeNewPage() {
     if (classSize.trim() && !(Number.isInteger(Number(classSize)) && Number(classSize) > 0)) errors.class_size = "上課人數必須是正整數";
     setLocalErrors(errors);
     if (Object.keys(errors).length === 0) submit.mutate();
+    else report();
   };
   const errors = { ...fieldErrors(submit.error), ...localErrors };
-
-  if (submit.isSuccess && offering) {
-    const published = submit.data.status === "Published";
-    return (
-      <div className="page page--form">
-        <h1 className="page-title">已收到成績投稿</h1>
-        <p className="form-note" role="status">
-          {published
-            ? viewer.isAdmin
-              ? "業務經營者的投稿直接公開。"
-              : "這是這個班次的第一份成績資料，已直接公開。"
-            : "這個班次已有公開的成績資料，這份需要業務經營者審核，通過後才會公開。"}
-        </p>
-        <p>
-          <span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
-        </p>
-        <p className="row-actions">
-          <Link className="button-primary" to={`/courses/${encodeURIComponent(offering.course_code)}`}>
-            回到課程頁
-          </Link>
-          <Link className="button-secondary" to="/me?tab=grade">
-            看我的投稿
-          </Link>
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div className="page page--form">
       <h1 className="page-title">投稿成績</h1>
-      <p className="mute">填寫各等第的人數比例（%），沒有資料的等第留白。投稿送出後不能修改或撤回，有誤時重新投稿。</p>
-      <form className="stack-form" onSubmit={onSubmit} noValidate>
-        <OfferingPicker value={offering} onChange={setOffering} initialCourse={params.get("course") ?? ""} error={errors.offering_id} />
-        {offering && (
-          <p className="selected-summary" role="status">
-            已選：<span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
-          </p>
+      <SubmitResult>
+        {submit.isSuccess && offering && (
+          <Confirmation
+            title={submit.data.status === "Published" ? "已收到成績投稿，已直接公開" : "已收到成績投稿，等待審核"}
+            actions={
+              <>
+                <Link className="button-primary" to={`/courses/${encodeURIComponent(offering.course_code)}`}>
+                  回到課程頁
+                </Link>
+                <Link className="button-secondary" to="/me?tab=grade">
+                  看我的投稿
+                </Link>
+              </>
+            }
+          >
+            <p>
+              {submit.data.status === "Published"
+                ? viewer.isAdmin
+                  ? "業務經營者的投稿直接公開。"
+                  : "這是這個班次的第一份成績資料，已直接公開。"
+                : "這個班次已有公開的成績資料，這份需要業務經營者審核，通過後才會公開。"}
+            </p>
+            <p className="caption">
+              <span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
+            </p>
+          </Confirmation>
         )}
-        <fieldset className="pct-grid" aria-describedby="pct-sum">
-          <legend>各等第比例（%）</legend>
-          {GRADE_COLUMNS.map((c) => (
+      </SubmitResult>
+      {!submit.isSuccess && (
+        <>
+          <p className="mute">填寫各等第的人數比例（%），沒有資料的等第留白。投稿送出後不能修改或撤回，有誤時重新投稿。</p>
+          <form ref={ref} className="stack-form" onSubmit={onSubmit} noValidate>
+            <OfferingPicker value={offering} onChange={setOffering} initialCourse={params.get("course") ?? ""} error={errors.offering_id} />
+            {offering && (
+              <p className="selected-summary" role="status">
+                已選：<span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
+              </p>
+            )}
+            <fieldset className="pct-grid" aria-describedby="pct-sum">
+              <legend>各等第比例（%）</legend>
+              {GRADE_COLUMNS.map((c) => (
+                <TextField
+                  key={c.key}
+                  label={c.label}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={100}
+                  step={0.01}
+                  value={pct[c.key]}
+                  onChange={(e) => setPct({ ...pct, [c.key]: e.target.value })}
+                  error={errors[`pct.${c.key}`]}
+                />
+              ))}
+              {errors.pct && <p className="field__error pct-grid__error">{errors.pct}</p>}
+            </fieldset>
+            <p id="pct-sum" className={overLimit ? "pct-sum pct-sum--over" : "pct-sum"} aria-live="polite">
+              已填 {filled.length} 個等第，加總 <span className="num">{formatDecimal(sum)}</span>%
+              {overLimit ? `，超過 ${MAX_SUM}% 不能送出` : `（上限 ${MAX_SUM}%，容許四捨五入誤差）`}
+            </p>
             <TextField
-              key={c.key}
-              label={c.label}
+              label="上課人數（選填）"
               type="number"
-              inputMode="decimal"
-              min={0}
-              max={100}
-              step={0.01}
-              value={pct[c.key]}
-              onChange={(e) => setPct({ ...pct, [c.key]: e.target.value })}
-              error={errors[`pct.${c.key}`]}
+              inputMode="numeric"
+              min={1}
+              value={classSize}
+              onChange={(e) => setClassSize(e.target.value)}
+              error={errors.class_size}
             />
-          ))}
-        </fieldset>
-        <p id="pct-sum" className={overLimit ? "pct-sum pct-sum--over" : "pct-sum"} aria-live="polite">
-          已填 {filled.length} 個等第，加總 <span className="num">{formatDecimal(sum)}</span>%
-          {overLimit ? `，超過 ${MAX_SUM}% 不能送出` : `（上限 ${MAX_SUM}%，容許四捨五入誤差）`}
-        </p>
-        {errors.pct && <p className="field__error">{errors.pct}</p>}
-        <TextField
-          label="上課人數（選填）"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          value={classSize}
-          onChange={(e) => setClassSize(e.target.value)}
-          error={errors.class_size}
-        />
-        <FormError error={submit.error && Object.keys(fieldErrors(submit.error)).length === 0 ? submit.error : null} />
-        <button type="submit" className="button-primary" disabled={submit.isPending || overLimit}>
-          {submit.isPending ? "送出中…" : "投稿成績"}
-        </button>
-      </form>
+            <FormError error={submit.error && Object.keys(fieldErrors(submit.error)).length === 0 ? submit.error : null} />
+            <button type="submit" className="button-primary" disabled={submit.isPending || overLimit}>
+              {submit.isPending ? "送出中…" : "投稿成績"}
+            </button>
+          </form>
+        </>
+      )}
       <UnsavedPrompt when={dirty} />
     </div>
   );

@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { errorText, fieldErrors } from "../api/errors";
+import { useErrorFocus } from "./forms";
 
 interface ConfirmActionProps {
   /** 觸發按鈕上的文字，例如「隱藏」 */
@@ -38,6 +39,7 @@ export function ConfirmAction({
   const [text, setText] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
+  const { ref: formRef, report, reportIf422 } = useErrorFocus();
 
   const open = () => {
     setText("");
@@ -49,6 +51,7 @@ export function ConfirmAction({
     e.preventDefault();
     if (reason === "required" && !text.trim()) {
       setError(new Error("請填寫原因"));
+      report();
       return;
     }
     setPending(true);
@@ -58,6 +61,7 @@ export function ConfirmAction({
       ref.current?.close();
     } catch (err) {
       setError(err);
+      if (err instanceof Error) reportIf422(err);
     } finally {
       setPending(false);
     }
@@ -77,7 +81,7 @@ export function ConfirmAction({
         {label}
       </button>
       <dialog ref={ref} className="dialog" aria-labelledby={titleId}>
-        <form onSubmit={submit}>
+        <form ref={formRef} onSubmit={submit}>
           <h2 id={titleId} className="dialog__title">
             {title}
           </h2>

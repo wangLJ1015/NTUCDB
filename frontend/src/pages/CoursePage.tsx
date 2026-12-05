@@ -9,23 +9,30 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
 import { isApiError } from "../api/errors";
 import { keys } from "../api/keys";
-import type { CourseDetail, OfferingGrades, OfferingItem, RemarkKind, RemarkSort } from "../api/types";
+import type { CourseDetail, OfferingGrades, OfferingItem, RemarkItem, RemarkKind, RemarkSort } from "../api/types";
 import { useViewer } from "../app/auth";
-import { Async, BlockError, Loading, Skeleton } from "../components/Async";
-import { ClampText } from "../components/ClampText";
+import { Async, BlockError, Loading, Refresh, Skeleton } from "../components/Async";
+import { ClampText, Expand } from "../components/ClampText";
 import { SelectField, TextField } from "../components/forms";
 import { GradeTable } from "../components/GradeTable";
 import { Flag, ScoreBoard } from "../components/ledger";
 import { useUrlParams } from "../components/Pager";
+import { Segmented } from "../components/Segmented";
 import { ArticleEntry, ReviewEntry } from "../components/remarks";
 import { formatClass, formatDate, formatInstructors, formatInt, formatMonthDay, formatOffering, formatScore, formatTerm } from "../lib/format";
 import { currentTerm, sameTerm } from "../lib/term";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
+import { useFreshIds } from "../lib/useFreshIds";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { NotFoundPage } from "./StatusPages";
 
 const PAGE = 10;
 const SORTS: Record<RemarkSort, string> = { newest: "最新", likes: "讚數多到少", avg_score: "平均分數高到低" };
+const KINDS = [
+  ["", "全部"],
+  ["internal", "站內評價"],
+  ["external", "站外文章"],
+] as const;
 
 function offeringText(o: OfferingItem): string {
   return [`${formatTerm(o)} ${formatInstructors(o.instructors)}`, o.schedule_text && `週${o.schedule_text} 節`, o.location_text]
@@ -238,6 +245,8 @@ function useRemarkList(courseCode: string, kind: RemarkKind, filters: { offering
     initialPageParam: 0,
     getNextPageParam: (last) => (last.has_more ? last.offset + last.limit : undefined),
     enabled,
+    // 換篩選或排序時保留上一份結果（3.0.18 UX-3），換課程時不保留
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === courseCode ? previous : undefined),
   });
 }
 
@@ -268,18 +277,7 @@ function RemarkFilters({
         <span className="field__label" id="kind-label">
           評價來源
         </span>
-        <div className="segmented" role="radiogroup" aria-labelledby="kind-label">
-          {[
-            ["", "全部"],
-            ["internal", "站內評價"],
-            ["external", "站外文章"],
-          ].map(([value, label]) => (
-            <label key={value} className="segmented__option">
-              <input type="radio" name="remark-kind" checked={kind === value} onChange={() => update({ kind: value })} />
-              <span>{label}</span>
-            </label>
-          ))}
-        </div>
+        <Segmented name="remark-kind" labelledBy="kind-label" options={KINDS} value={kind} onChange={(value) => update({ kind: value })} />
       </div>
       <SelectField label="班次" value={offeringId} onChange={(e) => update({ offering: e.target.value })}>
         <option value="">全部班次</option>
@@ -312,10 +310,26 @@ function RemarkFilters({
   );
 }
 
+/** 列表的範圍：篩選條件與已載入的頁數。範圍改變（換篩選、載入更多）時多出來的項目不算 SSE 新增 */
+function listScope(list: ReturnType<typeof useRemarkList>): string {
+  return list.isPlaceholderData ? "placeholder" : `${list.data?.pageParams.length ?? 0}`;
+}
+
+function preview(text: string | null): string {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+}
+
 function ReviewsSection({ courseCode, total, list, filtered }: { courseCode: string; total: number; list: ReturnType<typeof useRemarkList>; filtered: boolean }) {
   const [showAll, setShowAll] = useState(false);
+  const mobile = useMediaQuery("(max-width: 899.98px)");
   const write = `/remarks/new?course=${encodeURIComponent(courseCode)}`;
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const byId = new Map(items.map((r) => [r.remark_id, r]));
+  const fresh = useFreshIds(listScope(list), items.map((r) => r.remark_id), (id) => `新的站內評價：${preview(byId.get(id)?.content ?? null)}`);
+  // 手機版先列兩篇，「看全部」以 grid-template-rows 展開其餘（3.0.18 UX-3）；桌面一律全部顯示
+  const collapsed = mobile && !showAll;
+  const entry = (r: RemarkItem) => <ReviewEntry key={r.remark_id} remark={r} fresh={fresh.has(r.remark_id)} />;
   return (
     <section className="course-body__reviews" aria-labelledby="reviews-title">
       <div className="section-head">
@@ -341,23 +355,22 @@ function ReviewsSection({ courseCode, total, list, filtered }: { courseCode: str
           )}
         </div>
       ) : (
-        <>
-          <ol className={showAll ? "reviews reviews--all" : "reviews"}>
-            {items.map((r) => (
-              <ReviewEntry key={r.remark_id} remark={r} />
-            ))}
-          </ol>
-          {items.length > 2 && !showAll && (
-            <button type="button" className="button-text only-mobile" onClick={() => setShowAll(true)}>
+        <Refresh stale={list.isPlaceholderData}>
+          <ol className="reviews">{items.slice(0, 2).map(entry)}</ol>
+          {items.length > 2 && (
+            <Expand id="reviews-rest" open={!collapsed}>
+              <ol className="reviews reviews--rest" start={3}>
+                {items.slice(2).map(entry)}
+              </ol>
+            </Expand>
+          )}
+          {items.length > 2 && collapsed && (
+            <button type="button" className="button-text" aria-expanded="false" aria-controls="reviews-rest" onClick={() => setShowAll(true)}>
               看全部 {formatInt(Math.max(items.length, total))} 篇
             </button>
           )}
-          {list.hasNextPage && (
-            <span className={!showAll && items.length > 2 ? "only-desktop" : undefined}>
-              <MoreButton list={list} label="載入更多評語" />
-            </span>
-          )}
-        </>
+          {list.hasNextPage && !collapsed && <MoreButton list={list} label="載入更多評語" />}
+        </Refresh>
       )}
     </section>
   );
@@ -373,6 +386,8 @@ function MoreButton({ list, label }: { list: ReturnType<typeof useRemarkList>; l
 
 function ArticlesSection({ total, list, filtered }: { total: number; list: ReturnType<typeof useRemarkList>; filtered: boolean }) {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const byId = new Map(items.map((r) => [r.remark_id, r]));
+  const fresh = useFreshIds(listScope(list), items.map((r) => r.remark_id), (id) => `新的站外文章：${byId.get(id)?.article?.title ?? ""}`);
   return (
     <section className="course-body__articles" aria-labelledby="articles-title">
       <h2 id="articles-title" className="section-title">
@@ -386,14 +401,14 @@ function ArticlesSection({ total, list, filtered }: { total: number; list: Retur
       ) : items.length === 0 ? (
         <p className="empty mute">{filtered ? "沒有符合篩選條件的站外文章。" : "還沒有收錄 PTT 或 Dcard 的文章。"}</p>
       ) : (
-        <>
+        <Refresh stale={list.isPlaceholderData}>
           <ul className="articles">
             {items.map((r) => (
-              <ArticleEntry key={r.remark_id} remark={r} />
+              <ArticleEntry key={r.remark_id} remark={r} fresh={fresh.has(r.remark_id)} />
             ))}
           </ul>
           {list.hasNextPage && <MoreButton list={list} label="載入更多文章" />}
-        </>
+        </Refresh>
       )}
     </section>
   );

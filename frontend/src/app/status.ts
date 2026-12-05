@@ -15,9 +15,11 @@ export interface GlobalStatus {
   /** 需要登入時遞增，Layout 依此導向登入頁 */
   loginRequired: number;
   notices: Notice[];
+  /** 只給螢幕閱讀器的播報（visually-hidden 的 aria-live 區域），例如 SSE 新增的評價或留言 */
+  announcement: Notice | null;
 }
 
-let state: GlobalStatus = { suspended: false, a02Pending: false, serverDown: false, loginRequired: 0, notices: [] };
+let state: GlobalStatus = { suspended: false, a02Pending: false, serverDown: false, loginRequired: 0, notices: [], announcement: null };
 const listeners = new Set<() => void>();
 let nextId = 1;
 
@@ -41,6 +43,9 @@ export const status = {
     const notice = { id: nextId++, text, tone };
     set({ notices: [...state.notices, notice].slice(-3) });
     window.setTimeout(() => set({ notices: state.notices.filter((n) => n.id !== notice.id) }), 6000);
+  },
+  announce(text: string) {
+    set({ announcement: { id: nextId++, text, tone: "info" } });
   },
   dismiss: (id: number) => set({ notices: state.notices.filter((n) => n.id !== id) }),
 };

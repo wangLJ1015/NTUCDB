@@ -87,7 +87,7 @@ test("找不到的課程與網址顯示 404 頁面", async ({ page }) => {
 
 test("訪客按讚導向登入頁，登入後回到原頁", async ({ page }) => {
   await page.goto("/courses/IM3009");
-  await page.getByRole("button", { name: /^按讚/ }).first().click();
+  await page.getByRole("button", { name: /^讚/ }).first().click();
   await expect(page).toHaveURL(/\/login\?next=%2Fcourses%2FIM3009/);
   await page.getByLabel("帳號或信箱").fill("alice");
   const { MOCK_PASSWORD } = await import("../src/mock/seed");

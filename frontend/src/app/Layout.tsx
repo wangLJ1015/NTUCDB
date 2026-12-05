@@ -101,6 +101,16 @@ function Notices() {
   );
 }
 
+/** 只給螢幕閱讀器的播報：畫面上已經以淡底色標示的變化（UX-4），內容另外在這裡讀出 */
+function Announcer() {
+  const g = useGlobalStatus();
+  return (
+    <div className="visually-hidden" aria-live="polite">
+      {g.announcement && <p key={g.announcement.id}>{g.announcement.text}</p>}
+    </div>
+  );
+}
+
 /** 需要登入的請求回 401 時導向登入頁，登入後回到原頁（pages.md 4.2） */
 function useLoginRedirect() {
   const g = useGlobalStatus();
@@ -128,6 +138,7 @@ export function Layout() {
         <Outlet />
       </main>
       <Notices />
+      <Announcer />
       <ScrollRestoration />
     </>
   );

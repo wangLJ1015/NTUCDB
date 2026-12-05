@@ -49,6 +49,15 @@ const pairs: [string, string, number, string][] = [
   ["--control-border", "--paper", NON_TEXT, "輸入框、選單與次要按鈕外框"],
   ["--control-border", "--paper2", NON_TEXT, "次要按鈕 hover 時的外框"],
   ["--flag-border", "--paper", NON_TEXT, "狀態標示外框"],
+  // 3.0.18 UX-1：整列連結滑過與按下的淡底色、UX-4 SSE 新增項目的標示底色
+  ["--ink", "--tint", TEXT, "整列連結滑過時的文字"],
+  ["--mute", "--tint", TEXT, "整列連結滑過時的次要文字"],
+  ["--accent", "--tint", TEXT, "搜尋結果滑過時的平均分數"],
+  ["--ink", "--tint-strong", TEXT, "整列連結按下時、SSE 新增項目的文字"],
+  ["--mute", "--tint-strong", TEXT, "整列連結按下時、SSE 新增項目的次要文字"],
+  ["--accent", "--tint-strong", TEXT, "整列連結按下時、SSE 新增項目的分數"],
+  ["--focus-ring", "--tint-strong", NON_TEXT, "焦點外框（淡底色上）"],
+  ["--control-border", "--tint", NON_TEXT, "按讚、收藏按鈕滑過時的外框"],
 ];
 
 describe("對比度（UI-1）", () => {

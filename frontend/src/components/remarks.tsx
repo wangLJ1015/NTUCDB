@@ -25,10 +25,10 @@ export function Author({ remark }: { remark: RemarkItem }) {
   );
 }
 
-/** 站內評語：內文、作者、學期、分數、讚數；可按讚、收藏，並連到單篇評價 */
-export function ReviewEntry({ remark, invalidate, extra }: { remark: RemarkItem; invalidate?: QueryKey[]; extra?: ReactNode }) {
+/** 站內評語：內文、作者、學期、分數、讚數；可按讚、收藏，並連到單篇評價。fresh：SSE 同步新增（3.0.18 UX-4） */
+export function ReviewEntry({ remark, invalidate, extra, fresh }: { remark: RemarkItem; invalidate?: QueryKey[]; extra?: ReactNode; fresh?: boolean }) {
   return (
-    <li className="review">
+    <li className={fresh ? "review fresh" : "review"}>
       <ClampText className="review__body serif" mobileLines={5} desktopLines={6} moreLabel="展開全文">
         {remark.content}
       </ClampText>
@@ -49,11 +49,11 @@ export function ReviewEntry({ remark, invalidate, extra }: { remark: RemarkItem;
 }
 
 /** 站外文章：只存連結與標題（H-14），點擊連到原文 */
-export function ArticleEntry({ remark, invalidate }: { remark: RemarkItem; invalidate?: QueryKey[] }) {
+export function ArticleEntry({ remark, invalidate, fresh }: { remark: RemarkItem; invalidate?: QueryKey[]; fresh?: boolean }) {
   const a = remark.article!;
   const linked = a.link_status === "Active";
   return (
-    <li className="article">
+    <li className={fresh ? "article fresh" : "article"}>
       <span className="article__platform mono">{a.platform}</span>
       <div className="article__main">
         {linked ? (

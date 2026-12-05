@@ -16,9 +16,12 @@ test("發表站內評價：選班次、填分數與內文，送出後待審", as
   await expect(page.getByText("負擔程度：分數越高負擔越輕")).toBeVisible();
   await page.getByLabel("內文").fill("期中考前的複習課很有幫助。");
   await page.getByRole("button", { name: "發表評價" }).click();
+  // 3.0.18 UX-4：以確認區塊說明結果與下一步，不直接跳頁
+  await expect(page.getByRole("heading", { name: "已送出評價" })).toBeFocused();
+  await expect(page.getByText(/已送出評價，審核通過後公開/)).toBeVisible();
+  await page.getByRole("link", { name: "看這篇評價" }).click();
   await expect(page).toHaveURL(/\/remarks\/\d+$/);
   await expect(page.getByText("待審", { exact: true })).toBeVisible();
-  await expect(page.getByText("已送出評價，審核通過後公開")).toBeVisible();
 });
 
 test("發表評價：沒選分數時欄位旁顯示錯誤，填寫的內容保留", async ({ page }) => {
@@ -34,10 +37,11 @@ test("發表評價：沒選分數時欄位旁顯示錯誤，填寫的內容保�
 test("按讚與收藏，收藏出現在我的頁面", async ({ page }) => {
   await login(page, "mingyu");
   await page.goto("/remarks/9001");
-  const like = page.getByRole("button", { name: /按讚|已按讚/ });
+  // 3.0.18 UX-2：結果直接顯示在按鈕上（「讚」與「已讚」）
+  const like = page.getByRole("button", { name: /^(已)?讚/ });
   await expect(like).toHaveAttribute("aria-pressed", "false");
   await like.click();
-  await expect(page.getByRole("button", { name: /已按讚/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^已讚/ })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "收藏" }).click();
   await expect(page.getByRole("button", { name: "已收藏" })).toBeVisible();
   await page.getByRole("link", { name: "我的頁面" }).click();
@@ -67,6 +71,8 @@ test("作者修改已公開的評價前看到重新審核的提示", async ({ pa
   await expect(page.getByText("修改後需重新審核，審核前不公開。")).toBeVisible();
   await page.getByLabel("內文").fill("修改後的內容：考試偏重正規化。");
   await page.getByRole("button", { name: "儲存修改" }).click();
+  await expect(page.getByRole("heading", { name: "已儲存修改" })).toBeVisible();
+  await page.getByRole("link", { name: "看這篇評價" }).click();
   await expect(page).toHaveURL(/\/remarks\/9002$/);
   await expect(page.getByText("待審", { exact: true })).toBeVisible();
 });

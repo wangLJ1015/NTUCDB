@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { errorText, fieldErrors } from "../api/errors";
+import { useErrorFocus } from "./forms";
 
 interface FormDialogProps {
   label: string;
@@ -24,12 +25,13 @@ export function FormDialog({ label, title, submitLabel, disabled, primary, onOpe
   const [error, setError] = useState<unknown>(null);
   const [local, setLocal] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const { ref: formRef, report, reportIf422 } = useErrorFocus();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = validate?.() ?? null;
     setLocal(problem);
-    if (problem) return;
+    if (problem) return report();
     setPending(true);
     setError(null);
     try {
@@ -37,6 +39,7 @@ export function FormDialog({ label, title, submitLabel, disabled, primary, onOpe
       ref.current?.close();
     } catch (err) {
       setError(err);
+      if (err instanceof Error) reportIf422(err);
     } finally {
       setPending(false);
     }
@@ -59,7 +62,7 @@ export function FormDialog({ label, title, submitLabel, disabled, primary, onOpe
         {label}
       </button>
       <dialog ref={ref} className="dialog dialog--wide" aria-labelledby={titleId}>
-        <form className="stack-form" onSubmit={submit} noValidate>
+        <form ref={formRef} className="stack-form" onSubmit={submit} noValidate>
           <h2 id={titleId} className="dialog__title">
             {title}
           </h2>

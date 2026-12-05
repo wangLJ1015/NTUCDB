@@ -1,6 +1,8 @@
 // 讀取區塊的共用外框（藍圖 3.0.14 UI-8、pages.md 4.1、4.2）：
 // - 讀取超過 300ms 才顯示「讀取中」，超過 1 秒改用和結果同尺寸的骨架；骨架從一開始就佔位，載入後版面不跳動。
 // - 501 以區塊為單位顯示 QueryPending；404 顯示找不到；其他錯誤顯示在區塊內並可重試。
+// - 換篩選、排序或分頁時保留上一份結果（keepPreviousData），讀取超過 300ms 才把舊結果淡化，
+//   新結果淡入取代；讀取提示與骨架只用在區塊第一次載入（藍圖 3.0.18 UX-3）。
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -70,5 +72,17 @@ interface AsyncProps<T> {
 export function Async<T>({ query, skeleton = <Skeleton />, children }: AsyncProps<T>) {
   if (query.isPending) return <Loading skeleton={skeleton} />;
   if (query.isError) return <BlockError error={query.error} onRetry={() => void query.refetch()} />;
-  return <>{children(query.data)}</>;
+  return <Refresh stale={query.isPlaceholderData}>{children(query.data)}</Refresh>;
+}
+
+/**
+ * 顯示中的是上一份結果（stale）時，經過 --delay-busy 後淡化；新結果到達時從淡化的狀態淡入。
+ * 300ms 內就讀到的結果直接替換，不閃爍。
+ */
+export function Refresh({ stale, children }: { stale: boolean; children: ReactNode }) {
+  return (
+    <div className={stale ? "refresh refresh--stale" : "refresh"} aria-busy={stale || undefined}>
+      {children}
+    </div>
+  );
 }

@@ -8,13 +8,15 @@ import { errorText, fieldErrors } from "../api/errors";
 import { keys } from "../api/keys";
 import { useViewer } from "../app/auth";
 import { status } from "../app/status";
-import { FormError, TextField } from "../components/forms";
+import { FormError, TextField, useErrorFocus } from "../components/forms";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 
 function PasswordForm() {
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [local, setLocal] = useState<Record<string, string>>({});
+  const { ref, report, reportIf422 } = useErrorFocus();
   const change = useMutation({
+    onError: reportIf422,
     mutationFn: () => api.changePassword({ current_password: form.current, new_password: form.next }),
     onSuccess: () => {
       setForm({ current: "", next: "", confirm: "" });
@@ -30,10 +32,11 @@ function PasswordForm() {
     if (form.confirm !== form.next) errors.confirm = "兩次輸入的新密碼不同";
     setLocal(errors);
     if (Object.keys(errors).length === 0) change.mutate();
+    else report();
   };
   const errors = { ...fieldErrors(change.error), ...local };
   return (
-    <form className="stack-form" onSubmit={onSubmit} noValidate>
+    <form ref={ref} className="stack-form" onSubmit={onSubmit} noValidate>
       <TextField label="目前的密碼" type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} error={errors.current_password} />
       <TextField label="新密碼" type="password" autoComplete="new-password" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} error={errors.new_password} hint="至少 8 個字元" />
       <TextField label="再輸入一次新密碼" type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} error={errors.confirm} />

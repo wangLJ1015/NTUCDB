@@ -169,20 +169,64 @@ button:disabled {
   text-underline-offset: 0.25em;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .button-primary {
-    transition: opacity var(--dur-press) ease-out;
-  }
+/*
+ * 按下與滑過（3.0.18 UX-1）：按鈕、只有圖示的按鈕、標籤篩選與分段切換在按下時縮到 --press-scale；
+ * 寬度超過 200px 的整列連結不縮放，改用淡底色（見 layout.css 的 .row-link）。
+ * 時長與曲線只用 tokens.css 的 --dur-*、--ease-*。
+ */
+.button-primary,
+.button-secondary,
+.button-text,
+.chip-button,
+.notice__close,
+.site-header__button,
+.segmented__option,
+.score-input__option {
+  transition:
+    transform var(--dur-press) var(--ease-move),
+    background-color var(--dur-hover) var(--ease-color),
+    opacity var(--dur-hover) var(--ease-color);
+}
 
-  .button-primary:hover {
+:is(
+    .button-primary,
+    .button-secondary,
+    .button-text,
+    .chip-button,
+    .notice__close,
+    .site-header__button,
+    .segmented__option,
+    .score-input__option
+  ):active:not(:disabled, :has(input:disabled)) {
+  transform: scale(var(--press-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button-primary:hover:not(:disabled) {
     opacity: 0.88;
   }
 
-  .button-secondary:hover {
-    background: var(--paper2);
+  .button-secondary:hover:not(:disabled) {
+    background-color: var(--paper2);
   }
 
   .button-text:hover {
     text-decoration-thickness: 2px;
+  }
+}
+
+/* 減少動態：沒有縮放與位移，顏色與透明度的變化保留（3.0.18 共通限制） */
+@media (prefers-reduced-motion: reduce) {
+  :is(
+      .button-primary,
+      .button-secondary,
+      .button-text,
+      .chip-button,
+      .notice__close,
+      .site-header__button,
+      .segmented__option,
+      .score-input__option
+    ):active {
+    transform: none;
   }
 }

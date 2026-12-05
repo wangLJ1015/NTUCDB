@@ -7,14 +7,14 @@ test("課程頁的評價列表按讚時立即更新（樂觀更新），不必�
   await login(page, "mingyu");
   await page.goto("/courses/IM3009");
   const review = page.locator(".review", { hasText: "每週的 SQL 作業很練功" });
-  const like = review.getByRole("button", { name: /按讚/ });
+  const like = review.getByRole("button", { name: /^讚/ });
   await expect(like).toHaveAttribute("aria-pressed", "false");
   await expect(like).toContainText("24");
   // 伺服器回應延遲 3 秒：按下後畫面要先更新
   await page.evaluate(() => window.localStorage.setItem("ntucdb_mock_delay", "3000"));
   await like.click();
-  await expect(review.getByRole("button", { name: /已按讚/ })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
-  await expect(review.getByRole("button", { name: /已按讚/ })).toContainText("25", { timeout: 1000 });
+  await expect(review.getByRole("button", { name: /^已讚/ })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  await expect(review.getByRole("button", { name: /^已讚/ })).toContainText("25", { timeout: 1000 });
   await review.getByRole("button", { name: "收藏" }).click();
   await expect(review.getByRole("button", { name: "已收藏" })).toBeVisible({ timeout: 1000 });
 });

@@ -13,6 +13,8 @@
   --mute: #6a615b; /* 次要文字、標籤、控制項外框 */
   --accent: #b14420; /* 只用在：平均分數、四項分數中 ≥4.3 的項目、歷年成績的「A 以上」（3.0.16） */
   --line: color-mix(in oklch, var(--ink) 18%, var(--paper)); /* 分隔線、點線引導、分數點的空點（裝飾用） */
+  --tint: #f3ebdf; /* 整列連結滑過時的淡底色（3.0.18 UX-1）；ink、mute、accent 在上面都 ≥ 4.5:1 */
+  --tint-strong: #efe6d9; /* 整列連結按下時再深一階；SSE 新增項目的標示底色（UX-4） */
 
   /* 角色別名：元件只用這些名稱，日後調整配色只改上面 */
   --focus-ring: var(--ink);
@@ -56,8 +58,23 @@
 
   /* ── 操作 ── */
   --hit: 44px; /* 觸控點擊範圍（UI-3） */
-  --dur-press: 120ms;
-  --dur-overlay: 240ms;
+  --press-scale: 0.97; /* 按下時縮放（UX-1，不小於 0.95） */
+
+  /* ── 動態（3.0.18 UX-1）：所有 transition、animation 只用這裡的時長與曲線 ── */
+  --dur-hover: 150ms; /* 滑過與顏色 */
+  --dur-press: 120ms; /* 按下 */
+  --dur-menu: 200ms; /* 選單、提示訊息 */
+  --dur-overlay: 240ms; /* 彈出視窗進場 */
+  --dur-overlay-exit: 180ms; /* 彈出視窗退場（短 25%） */
+  --dur-move: 250ms; /* 原地移動與展開 */
+  --dur-fade: 150ms; /* 新結果淡入、減少動態時的數字淡入淡出 */
+  --dur-digit: 340ms; /* 讚數每一位的滾動 */
+  --dur-shake: 360ms; /* 驗證失敗的欄位晃動 */
+  --dur-highlight: 1500ms; /* SSE 新增項目的淡底色 */
+  --delay-busy: 300ms; /* 讀取超過這個時間才淡化舊結果（UI-8） */
+  --ease-enter: cubic-bezier(0.32, 0.72, 0, 1); /* 進出畫面 */
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* 留在畫面上的移動 */
+  --ease-color: ease; /* 顏色變化 */
 
   /* ── 版面 ── */
   --page-max: 1240px;

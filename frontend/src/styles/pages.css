@@ -73,7 +73,17 @@
   color: var(--button-text);
   pointer-events: auto;
   overflow-wrap: anywhere;
-  animation: notice-in var(--dur-overlay) ease-out;
+  /* 進場用 @starting-style 的 transition，可以中途反轉（3.0.18 UX-3） */
+  transition:
+    opacity var(--dur-menu) var(--ease-enter),
+    transform var(--dur-menu) var(--ease-enter);
+}
+
+@starting-style {
+  .notice {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
 }
 
 .notice--error {
@@ -100,14 +110,18 @@
   outline-color: var(--button-text);
 }
 
-@keyframes notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-2));
-  }
+/* ── 讀取、骨架與區塊錯誤（UI-8） ── */
+/* 換篩選、排序或分頁時的舊結果（3.0.18 UX-3）：讀取超過 --delay-busy 才淡化，新結果淡入 */
+.refresh {
+  min-width: 0;
+  transition: opacity var(--dur-fade) var(--ease-color);
 }
 
-/* ── 讀取、骨架與區塊錯誤（UI-8） ── */
+.refresh--stale {
+  opacity: 0.5;
+  transition-delay: var(--delay-busy);
+}
+
 .loading {
   position: relative;
 }
@@ -363,6 +377,7 @@
 
 /* 分段選擇（評價來源、找班次的方式） */
 .segmented {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
@@ -380,8 +395,30 @@
 }
 
 .segmented__option:has(input:checked) {
-  border-width: 2px;
   font-weight: var(--fw-medium);
+}
+
+/* 選取底線：寬 1px 的線以 scaleX 拉到選項寬度，以 translate 移到選項下緣（3.0.18 UX-3） */
+.segmented__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 3px;
+  background: var(--ink);
+  transform-origin: 0 0;
+  transform: translate(var(--seg-x), calc(var(--seg-y) - 3px)) scaleX(var(--seg-w));
+  pointer-events: none;
+}
+
+.segmented__bar--animate {
+  transition: transform var(--dur-move) var(--ease-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented__bar--animate {
+    transition: none;
+  }
 }
 
 /* ── 班次選擇 ── */
@@ -500,14 +537,42 @@
   background: color-mix(in oklch, var(--ink) 45%, transparent);
 }
 
-.dialog[open] {
-  animation: dialog-in var(--dur-overlay) ease-out;
+/*
+ * 彈出視窗（3.0.18 UX-3）：從 scale(0.97) 加淡入進場（--dur-overlay），退場較短（--dur-overlay-exit）；
+ * 遮罩與視窗用同一個時長與曲線。用 transition 與 @starting-style，不用 @keyframes，可以中途反轉。
+ */
+.dialog,
+.dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--dur-overlay-exit) var(--ease-enter),
+    transform var(--dur-overlay-exit) var(--ease-enter),
+    overlay var(--dur-overlay-exit) var(--ease-enter) allow-discrete,
+    display var(--dur-overlay-exit) var(--ease-enter) allow-discrete;
 }
 
-@keyframes dialog-in {
-  from {
+.dialog {
+  transform: scale(var(--press-scale));
+}
+
+.dialog[open],
+.dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--dur-overlay);
+}
+
+.dialog[open] {
+  transform: none;
+}
+
+@starting-style {
+  .dialog[open],
+  .dialog[open]::backdrop {
     opacity: 0;
-    transform: translateY(var(--space-2));
+  }
+
+  .dialog[open] {
+    transform: scale(var(--press-scale));
   }
 }
 
@@ -549,7 +614,118 @@
 .interactions {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.interactions__error {
+  flex-basis: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip-button:hover:not(:disabled) {
+    background-color: var(--tint);
+  }
+}
+
+/* ── 讚數的滾動數字（3.0.18 UX-2） ── */
+.rolling__digits {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+}
+
+.rolling__cell {
+  position: relative;
+  display: inline-block;
+}
+
+.rolling__glyph {
+  display: inline-block;
+  transition:
+    transform var(--dur-digit) var(--ease-move),
+    opacity var(--dur-digit) var(--ease-move),
+    filter var(--dur-digit) var(--ease-move);
+}
+
+/* 離開的字元疊在同一格上，不佔寬度 */
+.rolling__glyph--out {
+  position: absolute;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  filter: blur(0.1em);
+}
+
+.rolling__glyph[data-out="up"] {
+  transform: translateY(-0.6em);
+}
+
+.rolling__glyph[data-out="down"] {
+  transform: translateY(0.6em);
+}
+
+@starting-style {
+  .rolling__glyph[data-from="up"] {
+    opacity: 0;
+    filter: blur(0.1em);
+    transform: translateY(0.6em);
+  }
+
+  .rolling__glyph[data-from="down"] {
+    opacity: 0;
+    filter: blur(0.1em);
+    transform: translateY(-0.6em);
+  }
+}
+
+/* 圖示與文字：兩個疊在同一格交替，寬度取較寬者 */
+.icon-swap,
+.swap-label {
+  display: inline-grid;
+}
+
+.icon-swap__icon,
+.swap-label__text {
+  grid-area: 1 / 1;
+}
+
+.icon-swap__icon {
+  justify-self: center;
+  transition:
+    transform var(--dur-move) var(--ease-move),
+    opacity var(--dur-move) var(--ease-move),
+    filter var(--dur-move) var(--ease-move);
+}
+
+.icon-swap__icon[data-shown="false"] {
+  opacity: 0;
+  transform: scale(0.3);
+  filter: blur(2px);
+}
+
+.swap-label__text[data-shown="false"] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 數字改為原地淡入淡出，圖示只交替透明度 */
+  .rolling__glyph,
+  .icon-swap__icon {
+    transition: opacity var(--dur-fade) var(--ease-color);
+  }
+
+  .rolling__glyph,
+  .rolling__glyph[data-out],
+  .icon-swap__icon[data-shown="false"] {
+    transform: none;
+    filter: none;
+  }
+
+  @starting-style {
+    .rolling__glyph[data-from] {
+      transform: none;
+      filter: none;
+    }
+  }
 }
 
 .review__actions,
@@ -1014,16 +1190,18 @@
   }
 }
 
-/* ── 動態：支援減少動態（UI-10），保留淡入淡出、取消位移 ── */
+/* ── 動態：支援減少動態（UI-10、3.0.18 共通限制），保留淡入淡出、取消位移與縮放 ── */
 @media (prefers-reduced-motion: reduce) {
   .notice,
+  .dialog,
   .dialog[open] {
-    animation-name: fade-in;
+    transform: none;
   }
 
-  @keyframes fade-in {
-    from {
-      opacity: 0;
+  @starting-style {
+    .notice,
+    .dialog[open] {
+      transform: none;
     }
   }
 }
@@ -1033,4 +1211,59 @@
 .field select {
   min-width: 0;
   max-width: 100%;
+}
+
+/* ── 送出時驗證失敗：第一個出錯的欄位左右晃動一次（3.0.18 UX-4） ── */
+.shake {
+  animation: shake var(--dur-shake) var(--ease-move);
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  16.67% {
+    transform: translateX(-10px);
+  }
+
+  33.33% {
+    transform: translateX(10px);
+  }
+
+  50% {
+    transform: translateX(-6px);
+  }
+
+  66.67% {
+    transform: translateX(6px);
+  }
+
+  83.33% {
+    transform: translateX(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake {
+    animation: none;
+  }
+}
+
+.pct-grid__error {
+  grid-column: 1 / -1;
+}
+
+/* ── 送出成功的確認區塊（3.0.18 UX-4） ── */
+.confirmation {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.confirmation__title {
+  font-size: var(--fs-heading);
 }

@@ -13,20 +13,25 @@ import { useLoginPathHere, useViewer } from "../app/auth";
 import { status } from "../app/status";
 import { Async, Skeleton } from "../components/Async";
 import { ConfirmAction } from "../components/ConfirmAction";
-import { FormError, TextArea } from "../components/forms";
+import { FormError, TextArea, useErrorFocus } from "../components/forms";
 import { InteractionButtons } from "../components/Interactions";
 import { Flag, ScoreBoard } from "../components/ledger";
 import { Author } from "../components/remarks";
 import { formatDateTime, formatOffering } from "../lib/format";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
+import { markOwn, useFreshIds } from "../lib/useFreshIds";
 import { NotFoundPage } from "./StatusPages";
 
 function CommentForm({ remarkId }: { remarkId: number }) {
   const client = useQueryClient();
   const [content, setContent] = useState("");
+  const { ref, reportIf422 } = useErrorFocus();
   const send = useMutation({
     mutationFn: () => api.comment(remarkId, content.trim()),
-    onSuccess: () => {
+    onError: reportIf422,
+    onSuccess: (created) => {
+      // 自己的留言重新讀取後出現時不當作 SSE 新增
+      markOwn(created.comment_id);
       setContent("");
       status.notify("已送出留言");
       void client.invalidateQueries({ queryKey: keys.remarks.detail(remarkId) });
@@ -38,7 +43,7 @@ function CommentForm({ remarkId }: { remarkId: number }) {
     send.mutate();
   };
   return (
-    <form className="comment-form" onSubmit={submit}>
+    <form ref={ref} className="comment-form" onSubmit={submit}>
       <TextArea
         label="留言"
         rows={3}
@@ -63,18 +68,23 @@ function CommentRow({
   isAdmin,
   editing,
   setEditing,
+  fresh,
 }: {
   c: CommentItem;
   remarkId: number;
   isAdmin: boolean;
   editing: boolean;
   setEditing: (on: boolean) => void;
+  /** SSE 同步新增（3.0.18 UX-4） */
+  fresh: boolean;
 }) {
   const client = useQueryClient();
   const [draft, setDraft] = useState(c.content);
+  const { ref, reportIf422 } = useErrorFocus();
   const refresh = () => void client.invalidateQueries({ queryKey: keys.remarks.detail(remarkId) });
   const edit = useMutation({
     mutationFn: () => api.editComment(c.comment_id, draft.trim()),
+    onError: reportIf422,
     onSuccess: () => {
       setEditing(false);
       status.notify("已修改留言");
@@ -82,7 +92,7 @@ function CommentRow({
     },
   });
   return (
-    <li className={c.status === "Hidden" ? "comment comment--hidden" : "comment"}>
+    <li className={`comment${c.status === "Hidden" ? " comment--hidden" : ""}${fresh ? " fresh" : ""}`}>
       <p className="comment__meta caption">
         <span className={c.user_display === "已刪除的使用者" ? "mute" : "user-text"}>{c.user_display}</span>
         {c.is_mine && "（我）"}・{formatDateTime(c.created_at)}
@@ -96,6 +106,7 @@ function CommentRow({
       </p>
       {editing ? (
         <form
+          ref={ref}
           className="comment-form"
           onSubmit={(e) => {
             e.preventDefault();
@@ -106,7 +117,7 @@ function CommentRow({
           <FormError error={edit.error && !fieldErrors(edit.error).content ? edit.error : null} />
           <div className="row-actions">
             <button type="submit" className="button-primary" disabled={edit.isPending || !draft.trim()}>
-              儲存留言
+              {edit.isPending ? "儲存中…" : "儲存留言"}
             </button>
             <button type="button" className="button-secondary" onClick={() => setEditing(false)}>
               取消
@@ -184,6 +195,12 @@ function RemarkBody({ remark }: { remark: RemarkDetail }) {
   const login = useLoginPathHere();
   const client = useQueryClient();
   const [editingId, setEditingId] = useState<number | null>(null);
+  const comments = new Map(remark.comments.map((c) => [c.comment_id, c]));
+  const fresh = useFreshIds(
+    `remark-${remark.remark_id}`,
+    remark.comments.map((c) => c.comment_id),
+    (id) => `新留言：${comments.get(id)?.content.slice(0, 60) ?? ""}`,
+  );
   const a = remark.article;
   const avg = { ...remark.scores };
   const courseLink = `/courses/${encodeURIComponent(remark.course_code)}?from=remark`;
@@ -277,6 +294,7 @@ function RemarkBody({ remark }: { remark: RemarkDetail }) {
                 remarkId={remark.remark_id}
                 isAdmin={viewer.isAdmin}
                 editing={editingId === c.comment_id}
+                fresh={fresh.has(c.comment_id)}
                 setEditing={(on) => setEditingId(on ? c.comment_id : null)}
               />
             ))}

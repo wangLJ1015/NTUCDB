@@ -8,6 +8,7 @@ import { api } from "../api/endpoints";
 import { keys } from "../api/keys";
 import type { CourseSearchItem, CourseSort } from "../api/types";
 import { Async, Skeleton } from "../components/Async";
+import { Expand } from "../components/ClampText";
 import { SelectField, TextField } from "../components/forms";
 import { Flag, ScoreBoard } from "../components/ledger";
 import { Pager, useUrlParams } from "../components/Pager";
@@ -185,6 +186,7 @@ export function SearchPage() {
   const sort: CourseSort = sortParam in SORTS ? (sortParam as CourseSort) : "avg_score";
   const order = params.get("order") === "asc" ? "asc" : "desc";
   const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const mins = Object.fromEntries(SCORE_FILTERS.map(([k]) => [k, params.get(k) ?? ""]));
   useDocumentTitle(q ? `「${q}」的搜尋結果` : "搜尋課程");
 
@@ -283,21 +285,21 @@ export function SearchPage() {
           <h2 className="eyebrow">篩選與排序</h2>
           {filterPanel}
         </aside>
-        <details className="search-body__filters-mobile only-mobile">
-          <summary>
+        {/* 手機版：篩選與排序面板以 grid-template-rows 展開與收合（3.0.18 UX-3） */}
+        <div className="search-body__filters-mobile only-mobile">
+          <button type="button" className="filters-toggle" aria-expanded={filtersOpen} aria-controls="filters-mobile" onClick={() => setFiltersOpen((v) => !v)}>
             <span>
               篩選與排序
               {filtersActive && <span className="caption">（已套用條件）</span>}
             </span>
-            <span className="filters-toggle__state filters-toggle__state--closed" aria-hidden="true">
-              展開 ▾
+            <span className="filters-toggle__state" aria-hidden="true">
+              {filtersOpen ? "收合 ▴" : "展開 ▾"}
             </span>
-            <span className="filters-toggle__state filters-toggle__state--open" aria-hidden="true">
-              收合 ▴
-            </span>
-          </summary>
-          {filterPanel}
-        </details>
+          </button>
+          <Expand id="filters-mobile" open={filtersOpen}>
+            <div className="search-body__filters-panel">{filterPanel}</div>
+          </Expand>
+        </div>
 
         <section className="search-body__results" aria-labelledby="results-title">
           <h2 id="results-title" className="section-title" aria-live="polite">

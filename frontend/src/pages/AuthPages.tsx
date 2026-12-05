@@ -9,7 +9,7 @@ import { fieldErrors, isApiError } from "../api/errors";
 import { keys } from "../api/keys";
 import { safeNext, useViewer } from "../app/auth";
 import { status } from "../app/status";
-import { FormError, TextField } from "../components/forms";
+import { FormError, TextField, useErrorFocus } from "../components/forms";
 import { QueryPending } from "../components/ledger";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 
@@ -34,7 +34,8 @@ export function LoginPage() {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const after = useAfterLogin();
-  const submit = useMutation({ mutationFn: () => api.login({ login: login.trim(), password }), onSuccess: after });
+  const { ref, reportIf422 } = useErrorFocus();
+  const submit = useMutation({ mutationFn: () => api.login({ login: login.trim(), password }), onSuccess: after, onError: reportIf422 });
 
   if (viewer.user && !submit.isPending && !submit.isSuccess) return <Navigate to={safeNext(params.get("next"))} replace />;
 
@@ -59,7 +60,7 @@ export function LoginPage() {
       ) : (
         <FormError error={err && !fields.login && !fields.password ? err : null} />
       )}
-      <form className="stack-form" onSubmit={onSubmit} noValidate>
+      <form ref={ref} className="stack-form" onSubmit={onSubmit} noValidate>
         <TextField label="帳號或信箱" name="login" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} error={fields.login} required />
         <TextField
           label="密碼"
@@ -93,7 +94,9 @@ export function RegisterPage() {
   const [form, setForm] = useState({ username: "", email: "", password: "", confirm: "" });
   const [localError, setLocalError] = useState<Record<string, string>>({});
   const after = useAfterLogin();
+  const { ref, report, reportIf422 } = useErrorFocus();
   const submit = useMutation({
+    onError: reportIf422,
     mutationFn: () => api.register({ username: form.username.trim(), email: form.email.trim(), password: form.password }),
     onSuccess: async () => {
       status.notify("註冊完成，已為你登入");
@@ -113,6 +116,7 @@ export function RegisterPage() {
     if (form.confirm !== form.password) errors.confirm = "兩次輸入的密碼不同";
     setLocalError(errors);
     if (Object.keys(errors).length === 0) submit.mutate();
+    else report();
   };
   const fields = { ...fieldErrors(submit.error), ...localError };
   const pending501 = isApiError(submit.error) && submit.error.status === 501;
@@ -123,7 +127,7 @@ export function RegisterPage() {
       <p className="mute">註冊後可以發表評價、留言、收藏、按讚與投稿成績。本站沒有「忘記密碼」，請記好密碼。</p>
       {pending501 && submit.error && isApiError(submit.error) && <QueryPending queryId={submit.error.queryId ?? "?"} />}
       <FormError error={submit.error && !pending501 && Object.keys(fieldErrors(submit.error)).length === 0 ? submit.error : null} />
-      <form className="stack-form" onSubmit={onSubmit} noValidate>
+      <form ref={ref} className="stack-form" onSubmit={onSubmit} noValidate>
         <TextField label="使用者名稱" autoComplete="username" value={form.username} onChange={set("username")} error={fields.username} hint="3 到 30 個英數字或底線，會顯示在非匿名的評價上" required />
         <TextField label="電子信箱" type="email" autoComplete="email" value={form.email} onChange={set("email")} error={fields.email} required />
         <TextField label="密碼" type="password" autoComplete="new-password" value={form.password} onChange={set("password")} error={fields.password} hint="至少 8 個字元" required />

@@ -1,9 +1,10 @@
 // P-07 發表站內評價（API-09、08、16）與 P-08 修改評價（API-15、17）。
-// 四項分數附涼度方向說明（BR-15）；送出後提示「審核通過後公開」；修改已公開的評價前提示需要重新審核（BR-23）。
+// 四項分數附涼度方向說明（BR-15）；送出後以確認區塊說明「審核通過後公開」與下一步（3.0.18 UX-4）；
+// 修改已公開的評價前提示需要重新審核（BR-23）。驗證失敗時第一個出錯的欄位晃動並取得焦點。
 // 修改時以載入時的 updated_at 當作 expected_updated_at（T-04），409 stale_version 時保留填寫中的內容。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useState, type FormEvent } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { api } from "../api/endpoints";
 import { fieldErrors, isApiError } from "../api/errors";
@@ -11,7 +12,8 @@ import { keys } from "../api/keys";
 import type { OfferingLookupItem, RemarkDetail, RemarkInput, ScoreKey } from "../api/types";
 import { status } from "../app/status";
 import { Async, Skeleton } from "../components/Async";
-import { Checkbox, FormError, ScoreInput, SCORE_FIELDS, TextArea, UnsavedPrompt } from "../components/forms";
+import { Confirmation, SubmitResult } from "../components/Confirmation";
+import { Checkbox, FormError, ScoreInput, SCORE_FIELDS, TextArea, UnsavedPrompt, useErrorFocus } from "../components/forms";
 import { OfferingPicker } from "../components/OfferingPicker";
 import { formatOffering } from "../lib/format";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
@@ -77,22 +79,18 @@ function RemarkFields({ draft, setDraft, errors }: { draft: Draft; setDraft: (d:
 export function RemarkNewPage() {
   useDocumentTitle("發表評價");
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const client = useQueryClient();
   const [offering, setOffering] = useState<OfferingLookupItem | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
+  const { ref, report, reportIf422 } = useErrorFocus();
   const create = useMutation({
     mutationFn: () => api.createRemark({ offering_id: offering!.offering_id, ...toInput(draft) }),
     onSuccess: () => {
-      status.notify("已送出評價，審核通過後公開");
       void client.invalidateQueries({ queryKey: keys.my.all });
     },
+    onError: reportIf422,
   });
-  // 送出成功、離開前提示解除後才換頁
-  useEffect(() => {
-    if (create.data) navigate(`/remarks/${create.data.remark_id}`, { replace: true });
-  }, [create.data, navigate]);
   const dirty = !create.isSuccess && (draft.content.trim() !== "" || Object.values(draft.scores).some((v) => v !== null));
 
   const onSubmit = (e: FormEvent) => {
@@ -101,34 +99,64 @@ export function RemarkNewPage() {
     if (!offering) errors.offering_id = "請選擇班次";
     setLocalErrors(errors);
     if (Object.keys(errors).length === 0) create.mutate();
+    else report();
   };
   const errors = { ...fieldErrors(create.error), ...localErrors };
 
   return (
     <div className="page page--form">
       <h1 className="page-title">發表評價</h1>
-      <p className="mute">所有評價都要經過業務經營者審核，通過後才會公開。</p>
-      <form className="stack-form" onSubmit={onSubmit} noValidate>
-        <OfferingPicker value={offering} onChange={setOffering} initialCourse={params.get("course") ?? ""} error={errors.offering_id} />
-        {offering && (
-          <p className="selected-summary" role="status">
-            已選：<span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
-          </p>
+      <SubmitResult>
+        {create.data && offering && (
+          <Confirmation
+            title="已送出評價"
+            actions={
+              <>
+                <Link className="button-primary" to={`/courses/${encodeURIComponent(offering.course_code)}`}>
+                  回到課程頁
+                </Link>
+                <Link className="button-secondary" to="/me?tab=remark">
+                  到我的頁面看狀態
+                </Link>
+                <Link className="button-text" to={`/remarks/${create.data.remark_id}`}>
+                  看這篇評價
+                </Link>
+              </>
+            }
+          >
+            <p>已送出評價，審核通過後公開。審核前只有你看得到，狀態顯示為「待審」。</p>
+            <p className="caption">
+              <span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
+            </p>
+          </Confirmation>
         )}
-        <RemarkFields draft={draft} setDraft={setDraft} errors={errors} />
-        <FormError error={create.error && Object.keys(fieldErrors(create.error)).length === 0 ? create.error : null} />
-        <button type="submit" className="button-primary" disabled={create.isPending}>
-          {create.isPending ? "送出中…" : "發表評價"}
-        </button>
-      </form>
+      </SubmitResult>
+      {!create.isSuccess && (
+        <>
+          <p className="mute">所有評價都要經過業務經營者審核，通過後才會公開。</p>
+          <form ref={ref} className="stack-form" onSubmit={onSubmit} noValidate>
+            <OfferingPicker value={offering} onChange={setOffering} initialCourse={params.get("course") ?? ""} error={errors.offering_id} />
+            {offering && (
+              <p className="selected-summary" role="status">
+                已選：<span className="mono">{offering.course_code}</span> {offering.course_name}・{formatOffering(offering)}
+              </p>
+            )}
+            <RemarkFields draft={draft} setDraft={setDraft} errors={errors} />
+            <FormError error={create.error && Object.keys(fieldErrors(create.error)).length === 0 ? create.error : null} />
+            <button type="submit" className="button-primary" disabled={create.isPending}>
+              {create.isPending ? "送出中…" : "發表評價"}
+            </button>
+          </form>
+        </>
+      )}
       <UnsavedPrompt when={dirty} />
     </div>
   );
 }
 
 function EditForm({ remark }: { remark: RemarkDetail }) {
-  const navigate = useNavigate();
   const client = useQueryClient();
+  const { ref, report, reportIf422 } = useErrorFocus();
   const initial: Draft = {
     scores: { quality: remark.scores.quality, coolness: remark.scores.coolness, sweetness: remark.scores.sweetness, substance: remark.scores.substance },
     content: remark.content ?? "",
@@ -136,18 +164,17 @@ function EditForm({ remark }: { remark: RemarkDetail }) {
   };
   const [draft, setDraft] = useState<Draft>(initial);
   const [version, setVersion] = useState(remark.updated_at);
+  // 儲存後重新讀取的狀態會變成待審，確認區塊依開啟時的狀態說明
+  const [wasPublished] = useState(remark.status === "Published");
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: () => api.updateRemark(remark.remark_id, { expected_updated_at: version, ...toInput(draft) }),
     onSuccess: () => {
-      status.notify("已儲存修改，審核通過後公開");
       void client.invalidateQueries({ queryKey: keys.remarks.detail(remark.remark_id) });
       void client.invalidateQueries({ queryKey: keys.my.all });
     },
+    onError: reportIf422,
   });
-  useEffect(() => {
-    if (save.isSuccess) navigate(`/remarks/${remark.remark_id}`, { replace: true });
-  }, [save.isSuccess, navigate, remark.remark_id]);
   const dirty = !save.isSuccess && JSON.stringify(draft) !== JSON.stringify(initial);
   const stale = isApiError(save.error) && save.error.code === "stale_version";
 
@@ -164,40 +191,73 @@ function EditForm({ remark }: { remark: RemarkDetail }) {
     const errors = validate(draft);
     setLocalErrors(errors);
     if (Object.keys(errors).length === 0) save.mutate();
+    else report();
   };
   const errors = { ...fieldErrors(save.error), ...localErrors };
+  const courseLink = `/courses/${encodeURIComponent(remark.course_code)}`;
 
   return (
     <>
-      <p className="caption">
-        <span className="mono">{remark.course_code}</span> {remark.course_name}・{formatOffering(remark.offering)}
-      </p>
-      {remark.status === "Published" && (
-        <p className="form-note" role="note">
-          修改後需重新審核，審核前不公開。
-        </p>
-      )}
-      <form className="stack-form" onSubmit={onSubmit} noValidate>
-        <RemarkFields draft={draft} setDraft={setDraft} errors={errors} />
-        <FormError error={save.error && Object.keys(fieldErrors(save.error)).length === 0 ? save.error : null}>
-          {stale && (
-            <button type="button" className="button-secondary" onClick={() => void reload()}>
-              重新載入
-            </button>
-          )}
-        </FormError>
-        <div className="row-actions">
-          <button type="submit" className="button-primary" disabled={save.isPending}>
-            {save.isPending ? "儲存中…" : "儲存修改"}
-          </button>
-          <Link className="button-secondary" to={`/remarks/${remark.remark_id}`}>
-            取消
-          </Link>
-        </div>
-      </form>
+      <SubmitResult>
+        {save.isSuccess && (
+          <Confirmation
+            title="已儲存修改"
+            actions={
+              <>
+                <Link className="button-primary" to={`/remarks/${remark.remark_id}`}>
+                  看這篇評價
+                </Link>
+                <Link className="button-secondary" to="/me?tab=remark">
+                  到我的頁面看狀態
+                </Link>
+                <Link className="button-text" to={courseLink}>
+                  回到課程頁
+                </Link>
+              </>
+            }
+          >
+            <p>已儲存修改，審核通過後公開。審核前狀態顯示為「待審」{wasPublished && "，原本公開的內容會先下架"}。</p>
+          </Confirmation>
+        )}
+      </SubmitResult>
+      {!save.isSuccess && editFields()}
       <UnsavedPrompt when={dirty} />
     </>
   );
+
+  // 一般函式（不是元件），重新渲染時不會重建表單，輸入框不失焦
+  function editFields() {
+    return (
+      <>
+        <p className="caption">
+          <span className="mono">{remark.course_code}</span> {remark.course_name}・{formatOffering(remark.offering)}
+        </p>
+        {remark.status === "Published" && (
+          <p className="form-note" role="note">
+            修改後需重新審核，審核前不公開。
+          </p>
+        )}
+        <form ref={ref} className="stack-form" onSubmit={onSubmit} noValidate>
+          <RemarkFields draft={draft} setDraft={setDraft} errors={errors} />
+          <FormError error={save.error && Object.keys(fieldErrors(save.error)).length === 0 ? save.error : null}>
+            {stale && (
+              <button type="button" className="button-secondary" onClick={() => void reload()}>
+                重新載入
+              </button>
+            )}
+          </FormError>
+          <div className="row-actions">
+            <button type="submit" className="button-primary" disabled={save.isPending}>
+              {save.isPending ? "儲存中…" : "儲存修改"}
+            </button>
+            <Link className="button-secondary" to={`/remarks/${remark.remark_id}`}>
+              取消
+            </Link>
+          </div>
+        </form>
+      </>
+    );
+  }
 }
 
 export function RemarkEditPage() {

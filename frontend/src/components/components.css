@@ -189,17 +189,36 @@
   margin-top: var(--space-1);
 }
 
-/* ── 長文收合 ── */
-.clamp--collapsed {
+/* ── 長文收合與展開（3.0.18 UX-3：grid-template-rows 展開，UI-10 只限展開與收合的例外） ── */
+.clamp,
+.expand {
+  display: grid;
+  transition: grid-template-rows var(--dur-move) var(--ease-move);
+}
+
+.clamp {
+  grid-template-rows: minmax(var(--collapsed-height, 0px), 0fr);
+}
+
+.clamp--open {
+  grid-template-rows: minmax(var(--collapsed-height, 0px), 1fr);
+}
+
+.clamp__text,
+.expand__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.clamp__text--clamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--clamp-mobile);
   line-clamp: var(--clamp-mobile);
-  overflow: hidden;
 }
 
 @media (min-width: 900px) {
-  .clamp--collapsed {
+  .clamp__text--clamped {
     -webkit-line-clamp: var(--clamp-desktop);
     line-clamp: var(--clamp-desktop);
   }
@@ -207,6 +226,36 @@
 
 .clamp__toggle {
   margin-top: var(--space-1);
+}
+
+/*
+ * 收合時 visibility: hidden（不能取得焦點）；visibility 在 transition 中途一律可見，
+ * 所以收合動畫結束後才隱藏、展開時立即可見。內層以等量的內距與負邊界留出焦點外框的空間。
+ */
+.expand {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--dur-move) var(--ease-move),
+    visibility var(--dur-move) var(--ease-move);
+}
+
+.expand--open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+.expand__inner {
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+}
+
+/* 減少動態：展開時版面不滑動，直接出現 */
+@media (prefers-reduced-motion: reduce) {
+  .clamp,
+  .expand {
+    transition: none;
+  }
 }
 
 /* ── 歷年成績：只列數字（3.0.16） ── */

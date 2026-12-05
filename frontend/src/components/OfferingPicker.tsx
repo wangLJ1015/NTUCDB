@@ -11,6 +11,12 @@ import { recentTerms } from "../lib/term";
 import { useDebounced } from "../lib/useDebounced";
 import { Async, Skeleton } from "./Async";
 import { SelectField, TextField } from "./forms";
+import { Segmented } from "./Segmented";
+
+const MODES = [
+  ["course", "課名或課號"],
+  ["instructor", "教師"],
+] as const;
 
 interface OfferingPickerProps {
   value: OfferingLookupItem | null;
@@ -76,14 +82,7 @@ export function OfferingPicker({ value, onChange, initialCourse = "", error, leg
           <span className="field__label" id={`${modeName}-label`}>
             2. 用什麼找
           </span>
-          <div className="segmented" role="radiogroup" aria-labelledby={`${modeName}-label`}>
-            {(["course", "instructor"] as const).map((m) => (
-              <label key={m} className="segmented__option">
-                <input type="radio" name={modeName} checked={mode === m} onChange={() => setMode(m)} />
-                <span>{m === "course" ? "課名或課號" : "教師"}</span>
-              </label>
-            ))}
-          </div>
+          <Segmented name={modeName} labelledBy={`${modeName}-label`} options={MODES} value={mode} onChange={(m) => setMode(m as typeof mode)} />
         </div>
       </div>
 

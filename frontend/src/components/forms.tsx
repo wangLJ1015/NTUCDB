@@ -1,9 +1,9 @@
 // 表單元件（藍圖 3.0.14 UI-9、UI-13）：標籤在輸入框上方、錯誤顯示在欄位旁、
 // 四項分數用單選按鈕、離開前提示未儲存的內容。
-import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { useBlocker } from "react-router-dom";
 
-import { errorText } from "../api/errors";
+import { errorText, isApiError } from "../api/errors";
 import type { ScoreKey } from "../api/types";
 
 interface FieldShellProps {
@@ -175,4 +175,53 @@ export function UnsavedPrompt({ when }: { when: boolean }) {
       </div>
     </dialog>
   );
+}
+
+/** 欄位的外框：晃動的對象 */
+const FIELD_CONTAINER = ".field, .score-input, .picker, .pct-grid, .checkbox";
+/** 出錯的標記，依文件順序取第一個 */
+const ERROR_MARK = '[aria-invalid="true"], .field__error, .form-error';
+
+/** 重新播放晃動：先移除 class 並強制重排，動畫才會從頭開始 */
+function shake(el: HTMLElement) {
+  el.classList.remove("shake");
+  void el.offsetWidth;
+  el.classList.add("shake");
+  el.addEventListener("animationend", () => el.classList.remove("shake"), { once: true });
+}
+
+/**
+ * 送出時驗證失敗（前端檢查或 422）：第一個出錯的欄位左右晃動一次，焦點移到該欄位（藍圖 3.0.18 UX-4）。
+ * 訊息本來就顯示在欄位旁。只在送出時觸發，離開欄位時不晃動。
+ * 用法：ref 掛在 form 上；前端檢查沒過時呼叫 report()，mutation 的 onError 呼叫 reportIf422(error)。
+ */
+export function useErrorFocus<T extends HTMLElement = HTMLFormElement>() {
+  const ref = useRef<T>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const root = ref.current;
+    if (attempt === 0 || !root) return;
+    const mark = root.querySelector<HTMLElement>(ERROR_MARK);
+    if (!mark) return;
+    const container = mark.closest<HTMLElement>(FIELD_CONTAINER) ?? mark;
+    const target =
+      (mark.matches("input, select, textarea") ? mark : null) ??
+      container.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      container.querySelector<HTMLElement>("input:not([type=radio]):not([type=checkbox]), textarea") ??
+      container.querySelector<HTMLElement>("input, select, textarea");
+    shake(container);
+    if (target) {
+      target.focus();
+    } else {
+      if (!mark.hasAttribute("tabindex")) mark.setAttribute("tabindex", "-1");
+      mark.focus();
+    }
+  }, [attempt]);
+
+  const report = useCallback(() => setAttempt((n) => n + 1), []);
+  const reportIf422 = useCallback((error: Error) => {
+    if (isApiError(error) && error.status === 422) setAttempt((n) => n + 1);
+  }, []);
+  return { ref, report, reportIf422 };
 }

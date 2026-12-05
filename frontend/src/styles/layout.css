@@ -253,6 +253,23 @@
   border-bottom: 0;
 }
 
+/* 前兩篇與其餘分成兩個清單（手機版「看全部」展開其餘），接在一起時中間仍有分隔線 */
+.reviews:has(+ .expand--open) .review:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+/* SSE 同步新增的評價、文章與留言：淡底色約 1.5 秒後淡出（3.0.18 UX-4；顏色變化，減少動態時保留） */
+.fresh {
+  animation: fresh-fade var(--dur-highlight) var(--ease-color);
+}
+
+@keyframes fresh-fade {
+  from,
+  40% {
+    background-color: var(--tint-strong);
+  }
+}
+
 .review__body {
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -275,13 +292,6 @@
     border-bottom-color: var(--hair);
   }
 
-  .reviews:not(.reviews--all) .review:nth-child(n + 3) {
-    display: none;
-  }
-
-  .reviews:not(.reviews--all) .review:nth-child(2) {
-    border-bottom: 0;
-  }
 }
 
 /* 站外文章 */
@@ -330,11 +340,45 @@
   gap: 0 var(--space-2);
 }
 
+/*
+ * 整列連結（3.0.18 UX-1）：搜尋結果、站外文章、系所目錄、班次選擇。寬度超過 200px，按下時不縮放；
+ * 滑過換成 --tint，按下時再深一階 --tint-strong。兩個底色上的 ink、mute、accent 都 ≥ 4.5:1（tests/contrast.test.ts）。
+ * 左右各留 --space-2 讓底色不貼齊文字，以負邊界抵銷，版面位置不變。
+ */
+.result,
+.article,
+.dept-link {
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-s);
+}
+
+.result,
+.article,
+.dept-link,
+.choice {
+  transition: background-color var(--dur-hover) var(--ease-color);
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .article--linked:hover .article__title,
+  .result:hover,
+  .article:has(a.article__title:hover),
+  .dept-link:hover,
+  .choice:hover {
+    background-color: var(--tint);
+  }
+
+  .article a.article__title:hover,
   .result:hover .result__link {
     text-decoration: underline;
   }
+}
+
+.result:has(.result__link:active),
+.article:has(a.article__title:active),
+.dept-link:active,
+.choice:active {
+  background-color: var(--tint-strong);
 }
 
 /* 手機底部按鈕列 */
@@ -443,29 +487,20 @@
   padding: 0 var(--space-3);
 }
 
-.search-body__filters-mobile[open] {
+.search-body__filters-panel {
   padding-bottom: var(--space-4);
 }
 
-.search-body__filters-mobile summary {
+.filters-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1);
+  width: 100%;
   min-height: var(--hit);
   font-size: var(--fs-body);
   font-weight: var(--fw-medium);
-  cursor: pointer;
-}
-
-/* summary 設成 flex 後瀏覽器不顯示展開三角形，改用文字表示目前狀態 */
-.filters-toggle__state--open,
-.search-body__filters-mobile[open] .filters-toggle__state--closed {
-  display: none;
-}
-
-.search-body__filters-mobile[open] .filters-toggle__state--open {
-  display: inline;
+  text-align: start;
 }
 
 .filters-toggle__state {
