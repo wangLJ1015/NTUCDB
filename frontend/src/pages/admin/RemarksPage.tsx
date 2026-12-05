@@ -9,6 +9,7 @@ import { keys } from "../../api/keys";
 import { ACTIONS, REMARK_STATUS, SCORE_SOURCE } from "../../api/labels";
 import type { AdminRemarkItem, OfferingLookupItem, RemarkKind, RemarkStatus, ScoreKey } from "../../api/types";
 import { Async, Skeleton } from "../../components/Async";
+import { ActionButton } from "../../components/ActionButton";
 import { ConfirmAction } from "../../components/ConfirmAction";
 import { FormDialog } from "../../components/FormDialog";
 import { ScoreInput, SCORE_FIELDS, SelectField, TextArea, TextField } from "../../components/forms";
@@ -111,12 +112,6 @@ function TagsDialog({ r, act }: { r: AdminRemarkItem; act: ReturnType<typeof use
 
 function QueueItem({ r }: { r: AdminRemarkItem }) {
   const act = useAdminAction([keys.admin.remarksAll, keys.admin.logsAll]);
-  const [approving, setApproving] = useState(false);
-  const approve = async () => {
-    setApproving(true);
-    await act(() => api.approve(r.remark_id, { expected_updated_at: r.updated_at }), "已核准，評價已公開", { inline: true });
-    setApproving(false);
-  };
   return (
     <li className="queue-item">
       <div className="queue-item__head">
@@ -165,9 +160,14 @@ function QueueItem({ r }: { r: AdminRemarkItem }) {
       <div className="queue-item__actions">
         {r.status === "Pending" && (
           <div className="row-actions">
-            <button type="button" className="button-primary" disabled={r.is_own || approving} onClick={() => void approve()}>
-              {approving ? "核准中…" : "核准"}
-            </button>
+            <ActionButton
+              primary
+              pendingLabel="核准中…"
+              disabled={r.is_own}
+              onClick={() => act(() => api.approve(r.remark_id, { expected_updated_at: r.updated_at }), "已核准，評價已公開", { inline: true })}
+            >
+              核准
+            </ActionButton>
             <ConfirmAction
               label="退回"
               title="退回這篇評價？"

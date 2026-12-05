@@ -72,6 +72,11 @@ describe("樣式只用設計 token", () => {
     const components = files.filter((f) => f.endsWith(".tsx"));
     assert.deepEqual(findAll(components, /#[0-9a-f]{6}\b/i), []);
   });
+
+  // 數字直接接 var()（例如 2var(--x)）不是合法的 CSS，瀏覽器會整條忽略（P8-r1 問題 4）
+  test("沒有數字直接接 var() 的無效寫法", () => {
+    assert.deepEqual(findAll(css, /\dvar\(/), []);
+  });
 });
 
 describe("反模式（UI-2、UI-3、UI-13）", () => {

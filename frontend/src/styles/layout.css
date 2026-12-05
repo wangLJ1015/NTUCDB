@@ -377,7 +377,7 @@
 }
 
 .search-form__field {
-  flex: 1 1 2var(--gap-columns);
+  flex: 1 1 240px;
 }
 
 .field {
@@ -420,7 +420,7 @@
 @media (min-width: 900px) {
   .search-body {
     display: grid;
-    grid-template-columns: 2var(--gap-columns) minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
     gap: var(--gap-columns);
   }
 }
@@ -648,13 +648,13 @@
   align-items: flex-end;
   gap: var(--space-3);
   width: 100%;
-  max-width: 6var(--gap-columns);
+  max-width: 640px;
   margin-top: var(--space-2);
   text-align: left;
 }
 
 .home-search__field {
-  flex: 1 1 2var(--gap-columns);
+  flex: 1 1 240px;
 }
 
 .home-body {

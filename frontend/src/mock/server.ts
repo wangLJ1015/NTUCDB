@@ -1064,7 +1064,9 @@ on("PUT", "/admin/articles/:id/status", ({ params, body }) => {
   if (!a) throw notFound("找不到這篇文章");
   const status = body.status;
   if (status !== "Active" && status !== "Broken" && status !== "Removed") throw invalid("status", "狀態不正確");
-  if (a.status === status || a.status === "Removed") throw conflict("state_conflict", "不允許的狀態變更");
+  // state_machines.md A2～A5：Active↔Broken、Active／Broken→Removed、Removed→Active
+  const allowed: Record<string, string[]> = { Active: ["Broken", "Removed"], Broken: ["Active", "Removed"], Removed: ["Active"] };
+  if (!allowed[a.status].includes(status)) throw conflict("state_conflict", "不允許的狀態變更");
   const reason = status === "Removed" ? str(body, "reason", { min: 1, max: 200 }) : null;
   a.status = status;
   const hidden: number[] = [];

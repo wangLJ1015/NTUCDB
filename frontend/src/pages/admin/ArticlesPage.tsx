@@ -9,6 +9,7 @@ import { keys } from "../../api/keys";
 import { LINK_STATUS } from "../../api/labels";
 import type { ArticleItem, LinkStatus, OfferingLookupItem, Platform, ScoreKey } from "../../api/types";
 import { Async, Skeleton } from "../../components/Async";
+import { ActionButton } from "../../components/ActionButton";
 import { ConfirmAction } from "../../components/ConfirmAction";
 import { FormDialog } from "../../components/FormDialog";
 import { Checkbox, ScoreInput, SCORE_FIELDS, SelectField, TextArea, TextField } from "../../components/forms";
@@ -153,15 +154,15 @@ function ArticleRow({ a }: { a: ArticleItem }) {
       )}
       <div className="row-actions">
         <CreateReview a={a} />
-        {a.status === "Active" && (
-          <button type="button" className="button-secondary" onClick={() => void setStatus("Broken")}>
-            標為連結失效
-          </button>
-        )}
-        {a.status === "Broken" && (
-          <button type="button" className="button-secondary" onClick={() => void setStatus("Active")}>
-            標為連結正常
-          </button>
+        {a.status === "Active" && <ActionButton onClick={() => setStatus("Broken")}>標為連結失效</ActionButton>}
+        {a.status === "Broken" && <ActionButton onClick={() => setStatus("Active")}>標為連結正常</ActionButton>}
+        {a.status === "Removed" && (
+          <ConfirmAction
+            label="恢復文章"
+            title="恢復這篇已下架的文章？"
+            description="文章恢復為連結正常。下架時一併隱藏的站外評價不會自動恢復，需要時到「評價管理」的「已隱藏」逐篇恢復。"
+            onConfirm={() => act(() => api.articleStatus(a.article_id, { status: "Active" }), "已恢復文章")}
+          />
         )}
         {a.status !== "Removed" && (
           <ConfirmAction

@@ -68,14 +68,24 @@ async function send(method: string, path: string, body: unknown): Promise<RawRes
   return { status: res.status, body: parsed };
 }
 
+// 全站性的錯誤（401 導向登入、403 停權、A02 等待、500/503）在這裡統一通知，
+// 不論請求來自 useQuery、useMutation，或對話框與後臺操作直接呼叫（pages.md 第 3 節、4.2）。
+let globalErrorHandler: ((error: ApiError) => void) | null = null;
+
+export function setGlobalErrorHandler(handler: ((error: ApiError) => void) | null): void {
+  globalErrorHandler = handler;
+}
+
 export async function apiFetch<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const { status, body } = await send(init?.method ?? "GET", path, init?.body);
   if (status >= 400) {
-    const error = (body as { error?: ApiErrorBody } | null)?.error;
-    throw new ApiError(
+    const parsed = (body as { error?: ApiErrorBody } | null)?.error;
+    const error = new ApiError(
       status,
-      error ?? { code: status >= 500 ? "internal_error" : "unknown", message: `伺服器回應 ${status}`, query_id: null, details: [] },
+      parsed ?? { code: status >= 500 ? "internal_error" : "unknown", message: `伺服器回應 ${status}`, query_id: null, details: [] },
     );
+    globalErrorHandler?.(error);
+    throw error;
   }
   return body as T;
 }

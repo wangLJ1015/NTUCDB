@@ -8,6 +8,7 @@ import { keys } from "../../api/keys";
 import { GRADE_STATUS } from "../../api/labels";
 import type { AdminGradeItem, GradePct } from "../../api/types";
 import { Async, Skeleton } from "../../components/Async";
+import { ActionButton } from "../../components/ActionButton";
 import { ConfirmAction } from "../../components/ConfirmAction";
 import { GRADE_COLUMNS } from "../../components/GradeTable";
 import { Flag } from "../../components/ledger";
@@ -108,14 +109,9 @@ function GradeItem({ g }: { g: AdminGradeItem }) {
       <div className="row-actions">
         {g.status === "Pending" ? (
           <>
-            <button
-              type="button"
-              className="button-primary"
-              disabled={g.is_own}
-              onClick={() => void act(() => api.approveGrade(g.report_id), "已核准，成績已公開", { inline: true })}
-            >
+            <ActionButton primary pendingLabel="核准中…" disabled={g.is_own} onClick={() => act(() => api.approveGrade(g.report_id), "已核准，成績已公開", { inline: true })}>
               核准
-            </button>
+            </ActionButton>
             <ConfirmAction
               label="退回"
               title="退回這份成績？"
