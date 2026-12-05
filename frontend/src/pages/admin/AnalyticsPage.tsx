@@ -23,7 +23,18 @@ interface Report {
    * 圖表：標籤欄與數值欄。positiveAccent：有正負的落差圖，正值的條用 accent、負值用灰色，
    * 數字另外標示正負號，條也依正負往左右延伸，不只靠顏色（3.0.19 P8-4）
    */
-  chart: { label: (row: Row) => string; value: string; valueLabel: string; positiveAccent?: boolean };
+  chart: {
+    label: (row: Row) => string;
+    value: string;
+    valueLabel: string;
+    positiveAccent?: boolean;
+    /** 同一列並列的補充說明 */
+    detail?: (row: Row) => string;
+    /** 圖表下方的說明 */
+    note?: string;
+  };
+  /** 這份報表的欄位名稱與數值格式；沒有列出的欄位用共用的 COLUMN_LABELS 與 cell() */
+  columns?: Record<string, { label: string; format?: (v: number) => string }>;
 }
 type Row = AnalyticsResult["items"][number];
 
@@ -32,21 +43,54 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const daysAgo = (n: number) => iso(new Date(today.getTime() - n * 86_400_000));
 const tomorrow = iso(new Date(today.getTime() + 86_400_000));
 
+/** 0～1 的百分位差換成「+55 個百分位」「−20 個百分位」（3.0.20 P8-6；負號用 U+2212） */
+function formatPercentileGap(v: number): string {
+  const n = Math.round(v * 100);
+  if (n > 0) return `+${formatInt(n)} 個百分位`;
+  if (n < 0) return `−${formatInt(-n)} 個百分位`;
+  return "0 個百分位";
+}
+
+/** 0～1 的百分位換成「高於 85% 的課」 */
+function formatRankPct(v: number): string {
+  return `高於 ${formatInt(Math.round(v * 100))}% 的課`;
+}
+
 const REPORTS: Record<AnalyticsId, Report> = {
   X01: {
     title: "評價甜度與實際高分比例的落差",
-    description: "評價說甜（甜度百分位高）、但實際 A 以上比例相對低的課程。落差為正表示評價偏甜。",
+    description: "評價說甜、但實際 A 以上比例相對低的課程，或反過來的課程。口碑落差為正表示評價偏甜。",
     params: [
       { name: "min_remarks", label: "至少幾篇已公開評價", type: "int", def: "3" },
       { name: "dept_code", label: "系所代碼（選填）", type: "text", optional: true, def: "" },
       { name: "direction", label: "方向", type: "select", options: [["both", "兩者（依絕對值）"], ["over", "評價偏甜"], ["under", "評價偏嚴"]], def: "both" },
       { name: "limit", label: "列出幾門課", type: "int", def: "20" },
     ],
-    chart: { label: (r) => `${r.course_code} ${r.course_name}`, value: "gap", valueLabel: "落差（正值表示評價偏甜，負值表示評價偏嚴）", positiveAccent: true },
+    chart: {
+      label: (r) => `${r.course_code} ${r.course_name}`,
+      value: "gap",
+      valueLabel: "口碑落差（個百分位）",
+      positiveAccent: true,
+      detail: (r) =>
+        [
+          typeof r.sweetness_rank_pct === "number" && `甜度${formatRankPct(r.sweetness_rank_pct)}`,
+          typeof r.high_grade_rank_pct === "number" && `A 以上比例${formatRankPct(r.high_grade_rank_pct)}`,
+        ]
+          .filter(Boolean)
+          .join("・"),
+      note: "在符合條件的課程中，分別依甜度與 A 以上比例排名；口碑落差為正，表示評價說它甜的程度超過它實際給分的程度，為負表示實際給分比口碑更甜。",
+    },
+    // 3.0.20 P8-6：gap 在畫面上稱「口碑落差」，以個百分位表示；兩個排名以「高於 N% 的課」表示
+    columns: {
+      gap: { label: "口碑落差", format: formatPercentileGap },
+      sweetness_rank_pct: { label: "甜度排名", format: formatRankPct },
+      high_grade_rank_pct: { label: "A 以上比例排名", format: formatRankPct },
+    },
   },
   X02: {
     title: "教師跨學期品質趨勢",
-    description: "每位教師每學期的品質平均、與前一學期的差、三學期移動平均與累積平均。",
+    description:
+      "用來判斷某位教師的舊評價是否仍代表現況（例如教法改變後品質分數明顯上升或下降），不作為教師排名。列出每位教師每學期的品質平均、與前一學期的差、三學期移動平均與累積平均。",
     params: [
       { name: "instructor_id", label: "教師代號（選填）", type: "int", optional: true, def: "" },
       { name: "dept_code", label: "系所代碼（選填）", type: "text", optional: true, def: "" },
@@ -123,7 +167,7 @@ const COLUMN_LABELS: Record<string, string> = {
   graded_offering_count: "有成績的班次",
   high_grade_pct: "A 以上（%）",
   high_grade_rank_pct: "A 以上百分位",
-  gap: "落差",
+  gap: "口碑落差",
   instructor_id: "教師代號",
   instructor_name: "教師",
   academic_year: "學年度",
@@ -184,21 +228,30 @@ function cell(key: string, v: Row[string]): string {
 }
 
 /** 橫條圖：數值以條長呈現，旁邊另寫數字（不只靠圖形，UI-4）；負值往左 */
-function BarChart({ rows, chart }: { rows: Row[]; chart: Report["chart"] }) {
+function BarChart({ rows, chart, columns }: { rows: Row[]; chart: Report["chart"]; columns?: Report["columns"] }) {
   const values = rows.map((r) => (typeof r[chart.value] === "number" ? (r[chart.value] as number) : 0));
   const max = Math.max(...values.map(Math.abs), 0) || 1;
   const hasNegative = values.some((v) => v < 0);
   const barClass = (v: number) =>
     v < 0 ? "bar-chart__bar bar-chart__bar--neg" : chart.positiveAccent && v > 0 ? "bar-chart__bar bar-chart__bar--accent" : "bar-chart__bar";
   /** 有正負的圖表，正值也寫出「+」，正負不只靠條的顏色與方向 */
-  const valueText = (r: Row, v: number) => `${hasNegative && v > 0 ? "+" : ""}${cell(chart.value, r[chart.value])}`;
+  const format = columns?.[chart.value]?.format;
+  const valueText = (r: Row, v: number) =>
+    format && typeof r[chart.value] === "number" ? format(v) : `${hasNegative && v > 0 ? "+" : ""}${cell(chart.value, r[chart.value])}`;
   return (
     <figure className="bar-chart">
       <figcaption className="caption">{chart.valueLabel}</figcaption>
       <ul aria-hidden="true">
         {rows.slice(0, 15).map((r, i) => (
           <li key={i} className="bar-chart__row">
-            <span className="bar-chart__label">{chart.label(r)}</span>
+            {chart.detail ? (
+              <span className="bar-chart__label bar-chart__label--detail">
+                <span className="bar-chart__name">{chart.label(r)}</span>
+                <span className="bar-chart__detail">{chart.detail(r)}</span>
+              </span>
+            ) : (
+              <span className="bar-chart__label">{chart.label(r)}</span>
+            )}
             <span className={hasNegative ? "bar-chart__track bar-chart__track--signed" : "bar-chart__track"}>
               <span
                 className={barClass(values[i])}
@@ -209,6 +262,7 @@ function BarChart({ rows, chart }: { rows: Row[]; chart: Report["chart"] }) {
           </li>
         ))}
       </ul>
+      {chart.note && <p className="caption bar-chart__note">{chart.note}</p>}
     </figure>
   );
 }
@@ -277,14 +331,14 @@ function ReportPanel({ id }: { id: AnalyticsId }) {
             <p className="empty mute">這組參數沒有結果，可以放寬條件（例如降低門檻、拉長期間）。</p>
           ) : (
             <>
-              <BarChart rows={data.items} chart={report.chart} />
+              <BarChart rows={data.items} chart={report.chart} columns={report.columns} />
               <div className="table-scroll" role="region" aria-label={`${report.title}的結果`}>
                 <table className="data-table">
                   <thead>
                     <tr>
                       {Object.keys(data.items[0]).map((k) => (
                         <th key={k} scope="col">
-                          {COLUMN_LABELS[k] ?? k}
+                          {report.columns?.[k]?.label ?? COLUMN_LABELS[k] ?? k}
                         </th>
                       ))}
                     </tr>
@@ -294,7 +348,7 @@ function ReportPanel({ id }: { id: AnalyticsId }) {
                       <tr key={i}>
                         {Object.entries(row).map(([k, v]) => (
                           <td key={k} className={typeof v === "number" ? "num" : "data-table__text"}>
-                            {cell(k, v)}
+                            {typeof v === "number" && report.columns?.[k]?.format ? report.columns[k].format!(v) : cell(k, v)}
                           </td>
                         ))}
                       </tr>

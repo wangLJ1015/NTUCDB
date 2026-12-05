@@ -1155,10 +1155,26 @@
   font-size: var(--fs-caption);
 }
 
-.bar-chart__label {
+.bar-chart__label,
+.bar-chart__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 同一列並列的補充說明（X01 的兩個排名，3.0.20 P8-6），課名在上、說明在下 */
+.bar-chart__label--detail {
+  display: grid;
+  white-space: normal;
+}
+
+.bar-chart__detail {
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+
+.bar-chart__note {
+  margin-top: var(--space-2);
 }
 
 .bar-chart__track {

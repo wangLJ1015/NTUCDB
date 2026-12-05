@@ -136,8 +136,8 @@ test("X01 落差圖：正值的條用 accent、負值用灰色，數字標示正
   await login(page, "admin_mei");
   await page.goto("/admin/analytics?q=X01");
   const row = (code: string) => page.locator(".bar-chart__row", { hasText: code });
-  await expect(row("IM3009").locator(".bar-chart__value")).toHaveText("+0.5");
-  await expect(row("EE2001").locator(".bar-chart__value")).toHaveText("-0.5");
+  await expect(row("IM3009").locator(".bar-chart__value")).toHaveText("+50 個百分位");
+  await expect(row("EE2001").locator(".bar-chart__value")).toHaveText("−50 個百分位");
   const color = (code: string) => row(code).locator(".bar-chart__bar").evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await color("IM3009")).toBe("rgb(177, 68, 32)");
   expect(await color("EE2001")).toBe("rgb(106, 97, 91)");
@@ -148,4 +148,37 @@ test("X01 落差圖：正值的條用 accent、負值用灰色，數字標示正
   expect((await box("IM3009")).x).toBeGreaterThanOrEqual(mid - 2);
   const neg = await box("EE2001");
   expect(neg.x + neg.width).toBeLessThanOrEqual(mid + 2);
+});
+
+test("X01 以「口碑落差」與個百分位呈現，並列兩個排名與說明（3.0.20 P8-6）", async ({ page }) => {
+  await login(page, "admin_mei");
+  await page.goto("/admin/analytics?q=X01");
+  const chart = page.locator(".bar-chart");
+  await expect(chart.locator("figcaption")).toHaveText("口碑落差（個百分位）");
+  const row = chart.locator(".bar-chart__row", { hasText: "IM3009" });
+  await expect(row.locator(".bar-chart__detail")).toHaveText("甜度高於 75% 的課・A 以上比例高於 25% 的課");
+  await expect(chart.locator(".bar-chart__row", { hasText: "CHIN1001" }).locator(".bar-chart__value")).toHaveText("0 個百分位");
+  await expect(chart.locator(".bar-chart__note")).toHaveText(
+    "在符合條件的課程中，分別依甜度與 A 以上比例排名；口碑落差為正，表示評價說它甜的程度超過它實際給分的程度，為負表示實際給分比口碑更甜。",
+  );
+  // 表格：欄名與數值同樣換算，不出現 gap 與 0～1 的小數
+  const table = page.getByRole("table");
+  await expect(table.getByRole("columnheader", { name: "口碑落差" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "甜度排名" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "A 以上比例排名" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "gap" })).toHaveCount(0);
+  const imRow = table.getByRole("row", { name: /IM3009/ });
+  await expect(imRow.getByRole("cell", { name: "+50 個百分位" })).toBeVisible();
+  await expect(imRow.getByRole("cell", { name: "高於 75% 的課" })).toBeVisible();
+  await expect(imRow.getByRole("cell", { name: "高於 25% 的課" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /EE2001/ }).getByRole("cell", { name: "−50 個百分位" })).toBeVisible();
+});
+
+test("X02 的說明寫出用途：判斷舊評價是否仍代表現況，不作為教師排名（3.0.20 P8-7）", async ({ page }) => {
+  await login(page, "admin_mei");
+  await page.goto("/admin/analytics?q=X02");
+  await expect(page.getByRole("heading", { name: "教師跨學期品質趨勢" })).toBeVisible();
+  await expect(page.locator("main")).toContainText(
+    "用來判斷某位教師的舊評價是否仍代表現況（例如教法改變後品質分數明顯上升或下降），不作為教師排名。",
+  );
 });
