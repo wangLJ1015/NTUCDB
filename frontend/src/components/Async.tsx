@@ -49,8 +49,9 @@ export function Loading({ skeleton }: { skeleton: ReactNode }) {
   );
 }
 
-export function BlockError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  if (isApiError(error) && error.status === 501) return <QueryPending queryId={error.queryId ?? "?"} />;
+/** pendingName：501 時以這個名稱說明等待的查詢，不顯示查詢代號（後臺分析頁，3.0.19 P8-5） */
+export function BlockError({ error, onRetry, pendingName }: { error: unknown; onRetry?: () => void; pendingName?: string }) {
+  if (isApiError(error) && error.status === 501) return <QueryPending queryId={error.queryId ?? "?"} name={pendingName} />;
   return (
     <div className="block-error" role="alert">
       <p>{errorText(error)}</p>
@@ -66,12 +67,14 @@ export function BlockError({ error, onRetry }: { error: unknown; onRetry?: () =>
 interface AsyncProps<T> {
   query: UseQueryResult<T>;
   skeleton?: ReactNode;
+  /** 501 時顯示的查詢名稱（不顯示代號） */
+  pendingName?: string;
   children: (data: T) => ReactNode;
 }
 
-export function Async<T>({ query, skeleton = <Skeleton />, children }: AsyncProps<T>) {
+export function Async<T>({ query, skeleton = <Skeleton />, pendingName, children }: AsyncProps<T>) {
   if (query.isPending) return <Loading skeleton={skeleton} />;
-  if (query.isError) return <BlockError error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.isError) return <BlockError error={query.error} onRetry={() => void query.refetch()} pendingName={pendingName} />;
   return <Refresh stale={query.isPlaceholderData}>{children(query.data)}</Refresh>;
 }
 

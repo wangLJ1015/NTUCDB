@@ -54,8 +54,11 @@ function DeleteAccount() {
   const [password, setPassword] = useState("");
   const client = useQueryClient();
   const navigate = useNavigate();
+  // 密碼錯誤時 API-06 回 422：密碼欄位晃動並取得焦點（3.0.18 UX-4、P8-r4 問題 1）
+  const { ref: formRef, reportIf422 } = useErrorFocus();
   const remove = useMutation({
     mutationFn: () => api.deleteAccount({ password }),
+    onError: reportIf422,
     onSuccess: () => {
       ref.current?.close();
       client.setQueryData(keys.me, { user: null });
@@ -80,6 +83,7 @@ function DeleteAccount() {
       </button>
       <dialog ref={ref} className="dialog" aria-labelledby={titleId}>
         <form
+          ref={formRef}
           onSubmit={(e) => {
             e.preventDefault();
             remove.mutate();

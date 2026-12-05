@@ -1173,6 +1173,11 @@
   border-radius: 0 var(--radius-s) var(--radius-s) 0;
 }
 
+/* X01 落差圖的正值（評價偏甜）用 accent，負值維持灰色；數字另有正負號（3.0.19 P8-4） */
+.bar-chart__bar--accent {
+  background: var(--accent);
+}
+
 /* 有負值時以中線為 0 */
 .bar-chart__track--signed {
   border-left: 0;

@@ -174,17 +174,18 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     });
 
     test("載入時評語與 AI 摘要直接以收合高度出現，不會從 0 長出來（P8-r3 建議 2）", async ({ page }) => {
-      // 每個 .clamp 一出現就逐格記錄高度，持續 400ms
+      // 每個 .clamp 一出現就逐格記錄高度，持續 400ms；結束時標記 done
       await page.addInitScript(() => {
-        const w = window as unknown as { __clampHeights: number[][] };
-        w.__clampHeights = [];
+        const w = window as unknown as { __clamps: { samples: number[]; done: boolean }[] };
+        w.__clamps = [];
         const watch = (el: HTMLElement) => {
-          const samples: number[] = [];
-          w.__clampHeights.push(samples);
+          const entry = { samples: [] as number[], done: false };
+          w.__clamps.push(entry);
           const start = performance.now();
           const tick = () => {
-            samples.push(el.getBoundingClientRect().height);
+            entry.samples.push(el.getBoundingClientRect().height);
             if (performance.now() - start < 400) requestAnimationFrame(tick);
+            else entry.done = true;
           };
           requestAnimationFrame(tick);
         };
@@ -199,16 +200,76 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       });
       await page.goto("/courses/IPCS50120");
       await expect(page.locator(".review").first()).toBeVisible();
-      await page.waitForTimeout(500);
-      const heights = await page.evaluate(() => (window as unknown as { __clampHeights: number[][] }).__clampHeights);
-      // AI 摘要與兩篇評語
-      expect(heights.length).toBeGreaterThanOrEqual(3);
-      for (const samples of heights) {
-        expect(samples.length).toBeGreaterThan(3);
+      type Clamp = { samples: number[]; done: boolean };
+      const clamps = () => page.evaluate(() => (window as unknown as { __clamps: Clamp[] }).__clamps);
+      // AI 摘要與兩篇評語都取樣完畢（以會自動等待的斷言判斷，不用固定秒數，P8-r4 建議 3）
+      await expect.poll(async () => (await clamps()).filter((c) => c.done).length).toBeGreaterThanOrEqual(3);
+      await expect.poll(async () => (await clamps()).every((c) => c.done)).toBe(true);
+      for (const { samples } of await clamps()) {
+        // 機器忙時 400ms 內的畫格可能不多，至少要有兩格才能比較
+        expect(samples.length).toBeGreaterThanOrEqual(2);
         expect(samples[0]).toBeGreaterThan(0);
         const last = samples[samples.length - 1];
         for (const h of samples) expect(Math.abs(h - last)).toBeLessThanOrEqual(1);
       }
+    });
+
+    test("按讚前後「讚」按鈕寬度與「收藏」按鈕位置不變，9 變 10 也一樣（P8-r4 建議 2）", async ({ page }) => {
+      await login(page, "mingyu");
+      await page.goto("/remarks/9004");
+      const like = page.getByRole("button", { name: /^(已)?讚/ });
+      const bookmark = page.getByRole("button", { name: /收藏$/ });
+      const count = like.locator(".rolling .visually-hidden");
+      await expect(count).toHaveText("5");
+      // 其他四位使用者按讚，經由同步事件更新成 9
+      for (const uid of [2, 3, 4, 8]) expect(await asUser(page, uid, "PUT", "/remarks/9004/like")).toBe(200);
+      await expect(count).toHaveText("9");
+      await expect(like.locator(".rolling__glyph--out")).toHaveCount(0);
+
+      const measure = async () => {
+        const l = (await like.boundingBox())!;
+        const b = (await bookmark.boundingBox())!;
+        return { likeWidth: l.width, likeHeight: l.height, bookmarkX: b.x, bookmarkY: b.y, bookmarkWidth: b.width };
+      };
+      const before = await measure();
+      await like.click();
+      await expect(count).toHaveText("10");
+      await expect(like).toHaveAttribute("aria-pressed", "true");
+      // 動畫途中與結束後都量一次
+      expect(await measure()).toEqual(before);
+      await expect(like.locator(".rolling__glyph--out")).toHaveCount(0);
+      expect(await measure()).toEqual(before);
+
+      await bookmark.click();
+      await expect(page.getByRole("button", { name: "已收藏", exact: true })).toHaveAttribute("aria-pressed", "true");
+      expect(await measure()).toEqual(before);
+    });
+
+    test("刪除帳號的密碼錯誤（422）：密碼欄位取得焦點並晃動（P8-r4 問題 1）", async ({ page }) => {
+      await login(page, "alice");
+      await page.goto("/me/settings");
+      await page.getByRole("button", { name: "刪除帳號", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await page.evaluate(() => {
+        const w = window as unknown as { __shakes: { cls: string; animation: string }[] };
+        w.__shakes = [];
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const el = r.target as HTMLElement;
+            if (el.classList.contains("shake")) w.__shakes.push({ cls: el.className, animation: getComputedStyle(el).animationName });
+          }
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      });
+      await dialog.getByLabel("密碼").fill("wrong-password");
+      await dialog.getByRole("button", { name: "永久刪除帳號" }).click();
+      await expect(dialog.getByLabel("密碼")).toHaveAttribute("aria-invalid", "true");
+      await expect(dialog.getByLabel("密碼")).toBeFocused();
+      const shakes = await page.evaluate(() => (window as unknown as { __shakes: { cls: string; animation: string }[] }).__shakes);
+      expect(shakes.length).toBeGreaterThan(0);
+      for (const sh of shakes) expect(sh.cls.split(" ")).toContain("field");
+      expect(shakes[0].animation).toBe(reducedMotion === "reduce" ? "none" : "shake");
+      // 帳號沒有被刪除
+      await expect(page.getByText("目前登入：alice")).toBeVisible();
     });
 
     test("彈出視窗：開啟後可操作，取消後關閉", async ({ page }) => {

@@ -1,4 +1,5 @@
 // P-19 後臺：分析。X01～X05、N01、N02 各一個分頁，可調整參數，表格加圖表（API-60）。
+// 畫面上只顯示 query_catalog.md 的分析名稱，不出現查詢代號；網址的查詢參數 q 仍用代號（藍圖 3.0.19 P8-5）。
 // 參數與回傳欄位依 query_catalog.md 第 5 節；分頁與參數放在網址（UI-11）。
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -18,8 +19,11 @@ interface Report {
   title: string;
   description: string;
   params: Param[];
-  /** 圖表：標籤欄與數值欄 */
-  chart: { label: (row: Row) => string; value: string; valueLabel: string };
+  /**
+   * 圖表：標籤欄與數值欄。positiveAccent：有正負的落差圖，正值的條用 accent、負值用灰色，
+   * 數字另外標示正負號，條也依正負往左右延伸，不只靠顏色（3.0.19 P8-4）
+   */
+  chart: { label: (row: Row) => string; value: string; valueLabel: string; positiveAccent?: boolean };
 }
 type Row = AnalyticsResult["items"][number];
 
@@ -30,15 +34,15 @@ const tomorrow = iso(new Date(today.getTime() + 86_400_000));
 
 const REPORTS: Record<AnalyticsId, Report> = {
   X01: {
-    title: "甜度與實際高分比例的落差",
-    description: "評價說甜（甜度百分位高）、但實際 A 以上比例相對低的課程。gap 為正表示評價偏甜。",
+    title: "評價甜度與實際高分比例的落差",
+    description: "評價說甜（甜度百分位高）、但實際 A 以上比例相對低的課程。落差為正表示評價偏甜。",
     params: [
       { name: "min_remarks", label: "至少幾篇已公開評價", type: "int", def: "3" },
       { name: "dept_code", label: "系所代碼（選填）", type: "text", optional: true, def: "" },
       { name: "direction", label: "方向", type: "select", options: [["both", "兩者（依絕對值）"], ["over", "評價偏甜"], ["under", "評價偏嚴"]], def: "both" },
       { name: "limit", label: "列出幾門課", type: "int", def: "20" },
     ],
-    chart: { label: (r) => `${r.course_code} ${r.course_name}`, value: "gap", valueLabel: "gap" },
+    chart: { label: (r) => `${r.course_code} ${r.course_name}`, value: "gap", valueLabel: "落差（正值表示評價偏甜，負值表示評價偏嚴）", positiveAccent: true },
   },
   X02: {
     title: "教師跨學期品質趨勢",
@@ -82,8 +86,8 @@ const REPORTS: Record<AnalyticsId, Report> = {
     chart: { label: (r) => `${r.tag_a}＋${r.tag_b}`, value: "lift", valueLabel: "lift" },
   },
   N01: {
-    title: "零結果搜尋詞排行（MongoDB）",
-    description: "期間內常搜尋不到課程、最近一次仍查不到的關鍵字；可以用來補資料或調整搜尋。",
+    title: "零結果搜尋詞排行",
+    description: "期間內常搜尋不到課程、最近一次仍查不到的關鍵字；可以用來補資料或調整搜尋。資料來自 MongoDB 的搜尋紀錄。",
     params: [
       { name: "since", label: "開始日期", type: "date", def: daysAgo(30) },
       { name: "until", label: "結束日期（不含）", type: "date", def: tomorrow },
@@ -93,8 +97,8 @@ const REPORTS: Record<AnalyticsId, Report> = {
     chart: { label: (r) => String(r.q_norm), value: "distinct_visitors", valueLabel: "不同訪客數" },
   },
   N02: {
-    title: "高瀏覽但評價少的課程（MongoDB＋SQL）",
-    description: "瀏覽的訪客多、已公開評價少的課程，適合優先邀請修課者評價。",
+    title: "高瀏覽但評價少的課程",
+    description: "瀏覽的訪客多、已公開評價少的課程，適合優先邀請修課者評價。瀏覽紀錄來自 MongoDB，評價數來自關聯式資料庫。",
     params: [
       { name: "since", label: "瀏覽開始日期", type: "date", def: daysAgo(30) },
       { name: "until", label: "瀏覽結束日期（不含）", type: "date", def: tomorrow },
@@ -119,7 +123,7 @@ const COLUMN_LABELS: Record<string, string> = {
   graded_offering_count: "有成績的班次",
   high_grade_pct: "A 以上（%）",
   high_grade_rank_pct: "A 以上百分位",
-  gap: "gap",
+  gap: "落差",
   instructor_id: "教師代號",
   instructor_name: "教師",
   academic_year: "學年度",
@@ -184,6 +188,10 @@ function BarChart({ rows, chart }: { rows: Row[]; chart: Report["chart"] }) {
   const values = rows.map((r) => (typeof r[chart.value] === "number" ? (r[chart.value] as number) : 0));
   const max = Math.max(...values.map(Math.abs), 0) || 1;
   const hasNegative = values.some((v) => v < 0);
+  const barClass = (v: number) =>
+    v < 0 ? "bar-chart__bar bar-chart__bar--neg" : chart.positiveAccent && v > 0 ? "bar-chart__bar bar-chart__bar--accent" : "bar-chart__bar";
+  /** 有正負的圖表，正值也寫出「+」，正負不只靠條的顏色與方向 */
+  const valueText = (r: Row, v: number) => `${hasNegative && v > 0 ? "+" : ""}${cell(chart.value, r[chart.value])}`;
   return (
     <figure className="bar-chart">
       <figcaption className="caption">{chart.valueLabel}</figcaption>
@@ -193,11 +201,11 @@ function BarChart({ rows, chart }: { rows: Row[]; chart: Report["chart"] }) {
             <span className="bar-chart__label">{chart.label(r)}</span>
             <span className={hasNegative ? "bar-chart__track bar-chart__track--signed" : "bar-chart__track"}>
               <span
-                className={values[i] < 0 ? "bar-chart__bar bar-chart__bar--neg" : "bar-chart__bar"}
+                className={barClass(values[i])}
                 style={{ width: `${(Math.abs(values[i]) / max) * (hasNegative ? 50 : 100)}%` }}
               />
             </span>
-            <span className="bar-chart__value num">{cell(chart.value, r[chart.value])}</span>
+            <span className="bar-chart__value num">{valueText(r, values[i])}</span>
           </li>
         ))}
       </ul>
@@ -259,20 +267,18 @@ function ReportPanel({ id }: { id: AnalyticsId }) {
 
   return (
     <>
-      <h2 className="section-title">
-        {id}　{report.title}
-      </h2>
+      <h2 className="section-title">{report.title}</h2>
       <p className="mute">{report.description}</p>
       {/* 網址改變時（例如按上一頁）以 key 重新建立，輸入框跟著更新（UI-11） */}
       <ParamForm key={JSON.stringify(current)} report={report} current={current} onApply={(v) => update(v)} />
-      <Async query={result} skeleton={<Skeleton lines={8} />}>
+      <Async query={result} skeleton={<Skeleton lines={8} />} pendingName={report.title}>
         {(data) =>
           data.items.length === 0 ? (
             <p className="empty mute">這組參數沒有結果，可以放寬條件（例如降低門檻、拉長期間）。</p>
           ) : (
             <>
               <BarChart rows={data.items} chart={report.chart} />
-              <div className="table-scroll" role="region" aria-label={`${id} 結果`}>
+              <div className="table-scroll" role="region" aria-label={`${report.title}的結果`}>
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -316,7 +322,7 @@ export function AdminAnalyticsPage() {
       <nav className="tabs tabs--sub" aria-label="分析報表">
         {ids.map((k) => (
           <Link key={k} to={`/admin/analytics?q=${k}`} aria-current={id === k ? "page" : undefined}>
-            {k}
+            {REPORTS[k].title}
           </Link>
         ))}
       </nav>

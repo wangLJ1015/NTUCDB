@@ -58,6 +58,10 @@ const pairs: [string, string, number, string][] = [
   ["--accent", "--tint-strong", TEXT, "整列連結按下時、SSE 新增項目的分數"],
   ["--focus-ring", "--tint-strong", NON_TEXT, "焦點外框（淡底色上）"],
   ["--control-border", "--tint", NON_TEXT, "按讚、收藏按鈕滑過時的外框"],
+  // 3.0.19 P8-4：後臺 X01 落差圖，正值的條用 accent、負值用 mute（圖形 3:1）。
+  // 正負兩種條不靠顏色區分：分在中線兩側，數字另有正負號（UI-4）
+  ["--accent", "--paper", NON_TEXT, "X01 落差圖的正值條"],
+  ["--mute", "--paper", NON_TEXT, "X01 落差圖的負值條"],
 ];
 
 describe("對比度（UI-1）", () => {

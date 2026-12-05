@@ -1,7 +1,7 @@
 // 業務經營者的主要流程：審核評價、不能審自己的評價與成績、隱藏留言、管理紀錄、整併、主檔、分析。
 import { expect, test } from "@playwright/test";
 
-import { login } from "./helpers";
+import { login, pendingQueries } from "./helpers";
 
 test("核准待審的評價後從佇列移除，並出現在管理紀錄", async ({ page }) => {
   await login(page, "admin_mei");
@@ -107,9 +107,45 @@ test("帳號管理：停權後該帳號無法登入", async ({ page }) => {
 test("分析：每個查詢一個分頁，表格加圖表", async ({ page }) => {
   await login(page, "admin_mei");
   await page.goto("/admin/analytics");
-  await expect(page.getByRole("heading", { name: /X01/ })).toBeVisible();
+  // 3.0.19 P8-5：畫面只顯示分析名稱，不出現查詢代號
+  await expect(page.getByRole("heading", { name: "評價甜度與實際高分比例的落差" })).toBeVisible();
   await expect(page.locator(".bar-chart")).toBeVisible();
-  await page.getByRole("link", { name: "N01" }).click();
+  await page.getByRole("link", { name: "零結果搜尋詞排行" }).click();
+  await expect(page).toHaveURL(/q=N01/);
   await expect(page.getByRole("heading", { name: /零結果搜尋詞排行/ })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "搜尋詞" })).toBeVisible();
+});
+
+test("分析頁的分頁、標題與 501 提示只用分析名稱，不出現 X01～X05、N01、N02（3.0.19 P8-5）", async ({ page }) => {
+  await pendingQueries(page, ["X02"]);
+  await login(page, "admin_mei");
+  await page.goto("/admin/analytics");
+  const main = page.locator("main");
+  await expect(page.locator(".bar-chart")).toBeVisible();
+  await expect(main).not.toContainText(/\b(X0[1-5]|N0[12])\b/);
+  for (const name of ["評價甜度與實際高分比例的落差", "教師跨學期品質趨勢", "各系所評價覆蓋率與互動量", "審核時效與待審積壓", "標籤共現與分數關聯", "零結果搜尋詞排行", "高瀏覽但評價少的課程"]) {
+    await expect(page.getByRole("navigation", { name: "分析報表" }).getByRole("link", { name })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "教師跨學期品質趨勢" }).click();
+  await expect(page).toHaveURL(/q=X02/);
+  await expect(page.getByText("此區塊等待「教師跨學期品質趨勢」的查詢完成")).toBeVisible();
+  await expect(main).not.toContainText(/\b(X0[1-5]|N0[12])\b/);
+});
+
+test("X01 落差圖：正值的條用 accent、負值用灰色，數字標示正負號（3.0.19 P8-4）", async ({ page }) => {
+  await login(page, "admin_mei");
+  await page.goto("/admin/analytics?q=X01");
+  const row = (code: string) => page.locator(".bar-chart__row", { hasText: code });
+  await expect(row("IM3009").locator(".bar-chart__value")).toHaveText("+0.5");
+  await expect(row("EE2001").locator(".bar-chart__value")).toHaveText("-0.5");
+  const color = (code: string) => row(code).locator(".bar-chart__bar").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await color("IM3009")).toBe("rgb(177, 68, 32)");
+  expect(await color("EE2001")).toBe("rgb(106, 97, 91)");
+  // 方向：正值在中線右側、負值在左側
+  const box = async (code: string) => (await row(code).locator(".bar-chart__bar").boundingBox())!;
+  const track = (await row("IM3009").locator(".bar-chart__track").boundingBox())!;
+  const mid = track.x + track.width / 2;
+  expect((await box("IM3009")).x).toBeGreaterThanOrEqual(mid - 2);
+  const neg = await box("EE2001");
+  expect(neg.x + neg.width).toBeLessThanOrEqual(mid + 2);
 });
