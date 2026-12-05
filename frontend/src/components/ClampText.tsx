@@ -14,11 +14,9 @@ interface ClampTextProps {
   moreLabel?: string;
 }
 
-/** 元素目前沒有 transition（減少動態或不支援）時不會觸發 transitionend */
-function hasTransition(el: HTMLElement): boolean {
-  return getComputedStyle(el)
-    .transitionDuration.split(",")
-    .some((d) => parseFloat(d) > 0);
+/** 減少動態時沒有展開動畫，也不會觸發 transitionend */
+function reducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export function ClampText({ children, mobileLines, desktopLines, as: Tag = "p", className, moreLabel = "展開" }: ClampTextProps) {
@@ -28,6 +26,11 @@ export function ClampText({ children, mobileLines, desktopLines, as: Tag = "p", 
   const [expanded, setExpanded] = useState(false);
   /** 套用 line-clamp：收合且動畫已結束 */
   const [clamped, setClamped] = useState(true);
+  /**
+   * 只有使用者按下展開或收合時才加上 transition（P8-r3 建議 2）：掛上時第一次量測、
+   * 寬度改變後重新量測都直接套用，不會從 0 長到收合高度（UI-10 頁面載入不播進場動畫）
+   */
+  const [animating, setAnimating] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const [collapsedHeight, setCollapsedHeight] = useState<number | null>(null);
 
@@ -54,13 +57,15 @@ export function ClampText({ children, mobileLines, desktopLines, as: Tag = "p", 
   }, [clamped, children]);
 
   const toggle = () => {
+    const animate = !reducedMotion();
+    setAnimating(animate);
     if (!expanded) {
       setClamped(false);
       setExpanded(true);
       return;
     }
     setExpanded(false);
-    if (!wrapper.current || !hasTransition(wrapper.current)) setClamped(true);
+    if (!animate) setClamped(true);
   };
 
   const style = {
@@ -73,10 +78,12 @@ export function ClampText({ children, mobileLines, desktopLines, as: Tag = "p", 
     <>
       <div
         ref={wrapper}
-        className={`clamp${expanded ? " clamp--open" : ""}`}
+        className={`clamp${collapsedHeight !== null ? " clamp--measured" : ""}${expanded ? " clamp--open" : ""}${animating ? " clamp--animate" : ""}`}
         style={style}
         onTransitionEnd={(e) => {
-          if (e.target === wrapper.current && e.propertyName === "grid-template-rows" && !expanded) setClamped(true);
+          if (e.target !== wrapper.current || e.propertyName !== "grid-template-rows") return;
+          setAnimating(false);
+          if (!expanded) setClamped(true);
         }}
       >
         <Tag id={id} ref={ref} className={`clamp__text${clamped ? " clamp__text--clamped" : ""}${className ? ` ${className}` : ""}`}>

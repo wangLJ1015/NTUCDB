@@ -190,20 +190,34 @@ function shake(el: HTMLElement) {
   el.addEventListener("animationend", () => el.classList.remove("shake"), { once: true });
 }
 
+/** 送出後等待錯誤出現在畫面上的最長時間；超過就放棄，避免之後不相干的錯誤觸發晃動 */
+const PENDING_LIMIT_MS = 2000;
+
 /**
  * 送出時驗證失敗（前端檢查或 422）：第一個出錯的欄位左右晃動一次，焦點移到該欄位（藍圖 3.0.18 UX-4）。
  * 訊息本來就顯示在欄位旁。只在送出時觸發，離開欄位時不晃動。
  * 用法：ref 掛在 form 上；前端檢查沒過時呼叫 report()，mutation 的 onError 呼叫 reportIf422(error)。
+ *
+ * useMutation 的 onError 比 mutation.error 寫進狀態更早執行，呼叫當下畫面上還沒有錯誤（P8-r3 建議 3），
+ * 所以這裡只記下「有一次送出失敗待處理」，每次渲染後檢查，等錯誤真的出現在畫面上才晃動並移動焦點。
  */
 export function useErrorFocus<T extends HTMLElement = HTMLFormElement>() {
   const ref = useRef<T>(null);
-  const [attempt, setAttempt] = useState(0);
+  const pendingSince = useRef<number | null>(null);
+  const [, setAttempt] = useState(0);
 
+  // 每次渲染後執行：mutation 的錯誤狀態更新會讓元件重新渲染，那時就找得到出錯的欄位
   useEffect(() => {
     const root = ref.current;
-    if (attempt === 0 || !root) return;
+    const since = pendingSince.current;
+    if (since === null || !root) return;
+    if (Date.now() - since > PENDING_LIMIT_MS) {
+      pendingSince.current = null;
+      return;
+    }
     const mark = root.querySelector<HTMLElement>(ERROR_MARK);
     if (!mark) return;
+    pendingSince.current = null;
     const container = mark.closest<HTMLElement>(FIELD_CONTAINER) ?? mark;
     const target =
       (mark.matches("input, select, textarea") ? mark : null) ??
@@ -217,11 +231,17 @@ export function useErrorFocus<T extends HTMLElement = HTMLFormElement>() {
       if (!mark.hasAttribute("tabindex")) mark.setAttribute("tabindex", "-1");
       mark.focus();
     }
-  }, [attempt]);
+  });
 
-  const report = useCallback(() => setAttempt((n) => n + 1), []);
-  const reportIf422 = useCallback((error: Error) => {
-    if (isApiError(error) && error.status === 422) setAttempt((n) => n + 1);
+  const report = useCallback(() => {
+    pendingSince.current = Date.now();
+    setAttempt((n) => n + 1);
   }, []);
+  const reportIf422 = useCallback(
+    (error: Error) => {
+      if (isApiError(error) && error.status === 422) report();
+    },
+    [report],
+  );
   return { ref, report, reportIf422 };
 }

@@ -41,9 +41,14 @@ export function Pager({ offset, limit, hasMore, param = "offset" }: { offset: nu
   );
 }
 
-/** 更新網址的查詢參數：空字串刪除該參數，並把分頁歸零 */
+/**
+ * 更新網址的查詢參數：空字串刪除該參數，並把分頁歸零。
+ * 篩選、排序、切換評價來源等只改查詢參數的變更保留目前的捲動位置（preventScrollReset），
+ * 不捲回頁面頂端；換頁（Pager 的連結）與換到其他路徑時仍從頂端開始。
+ */
 export function useUrlParams() {
-  const [params, setParams] = useSearchParams();
+  const [params, setSearchParams] = useSearchParams();
+  const setParams: typeof setSearchParams = (next, options) => setSearchParams(next, { preventScrollReset: true, ...options });
   // 以瀏覽器目前的網址為準計算：連續兩次變更（例如先切換來源再選班次）時，
   // 第二次不會用到還沒重新渲染的舊參數而把第一次的變更蓋掉
   const update = (changes: Record<string, string | null>, opts: { keepOffset?: boolean } = {}) => {

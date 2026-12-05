@@ -193,15 +193,22 @@
 .clamp,
 .expand {
   display: grid;
+}
+
+/*
+ * 量測前不限制列高（內容以 line-clamp 收合）；量測後才以收合高度為下限。
+ * transition 只在使用者按下展開或收合時加上（.clamp--animate），掛上與重新量測時不播動畫。
+ */
+.clamp--measured {
+  grid-template-rows: minmax(var(--collapsed-height), 0fr);
+}
+
+.clamp--measured.clamp--open {
+  grid-template-rows: minmax(var(--collapsed-height), 1fr);
+}
+
+.clamp--animate {
   transition: grid-template-rows var(--dur-move) var(--ease-move);
-}
-
-.clamp {
-  grid-template-rows: minmax(var(--collapsed-height, 0px), 0fr);
-}
-
-.clamp--open {
-  grid-template-rows: minmax(var(--collapsed-height, 0px), 1fr);
 }
 
 .clamp__text,
@@ -253,6 +260,7 @@
 /* 減少動態：展開時版面不滑動，直接出現 */
 @media (prefers-reduced-motion: reduce) {
   .clamp,
+  .clamp--animate,
   .expand {
     transition: none;
   }

@@ -606,9 +606,12 @@
   white-space: nowrap;
 }
 
+/*
+ * 已讚、已收藏：外框以內陰影加粗，不改 border-width，按鈕尺寸與內容位置和未按時相同（P8-r3 問題 1）。
+ * 字重也不變，狀態由文字（「已讚」「已收藏」）、實心圖示與 aria-pressed 表示。
+ */
 .chip-button[aria-pressed="true"] {
-  border-width: 2px;
-  font-weight: var(--fw-bold);
+  box-shadow: inset 0 0 0 1px var(--control-border);
 }
 
 .interactions {
@@ -629,8 +632,14 @@
 }
 
 /* ── 讚數的滾動數字（3.0.18 UX-2） ── */
+/*
+ * 固定寬度的數字格（UX-2）：至少保留三位數的寬度，靠右對齊，999 以內位數改變（例如 9 變 10）時
+ * 按鈕寬度不變；超過三位數才會變寬。
+ */
 .rolling__digits {
   display: inline-flex;
+  justify-content: flex-end;
+  min-width: 3ch;
   font-variant-numeric: tabular-nums;
 }
 

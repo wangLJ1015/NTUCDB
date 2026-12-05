@@ -145,6 +145,72 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await expect(page.getByRole("group", { name: "品質" }).getByRole("radio", { name: "1" })).toBeFocused();
     });
 
+    test("伺服器回 422 時：出錯的欄位取得焦點並晃動（P8-r3 建議 3）", async ({ page }) => {
+      // 登入時密碼錯誤依 api_spec 回 401 invalid_credentials，不是 422；這裡用修改密碼時「目前的密碼」錯誤（API-05 回 422）
+      await login(page, "alice");
+      await page.goto("/me/settings");
+      await page.evaluate(() => {
+        const w = window as unknown as { __shakes: { cls: string; animation: string }[] };
+        w.__shakes = [];
+        new MutationObserver((records) => {
+          for (const r of records) {
+            const el = r.target as HTMLElement;
+            if (el.classList.contains("shake")) w.__shakes.push({ cls: el.className, animation: getComputedStyle(el).animationName });
+          }
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      });
+      await page.getByLabel("目前的密碼").fill("wrong-password");
+      await page.getByLabel("新密碼", { exact: true }).fill("another-password");
+      await page.getByLabel("再輸入一次新密碼").fill("another-password");
+      await page.getByRole("button", { name: "修改密碼" }).click();
+      await expect(page.getByText("目前的密碼不正確")).toBeVisible();
+      await expect(page.getByLabel("目前的密碼")).toBeFocused();
+      await expect(page.getByLabel("目前的密碼")).toHaveAttribute("aria-invalid", "true");
+      const shakes = await page.evaluate(() => (window as unknown as { __shakes: { cls: string; animation: string }[] }).__shakes);
+      // 重新播放晃動時會先移除再加上 class，同一次送出可能記到兩筆；都是同一個欄位
+      expect(shakes.length).toBeGreaterThan(0);
+      for (const sh of shakes) expect(sh.cls.split(" ")).toContain("field");
+      expect(shakes[0].animation).toBe(reducedMotion === "reduce" ? "none" : "shake");
+    });
+
+    test("載入時評語與 AI 摘要直接以收合高度出現，不會從 0 長出來（P8-r3 建議 2）", async ({ page }) => {
+      // 每個 .clamp 一出現就逐格記錄高度，持續 400ms
+      await page.addInitScript(() => {
+        const w = window as unknown as { __clampHeights: number[][] };
+        w.__clampHeights = [];
+        const watch = (el: HTMLElement) => {
+          const samples: number[] = [];
+          w.__clampHeights.push(samples);
+          const start = performance.now();
+          const tick = () => {
+            samples.push(el.getBoundingClientRect().height);
+            if (performance.now() - start < 400) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        };
+        new MutationObserver((records) => {
+          for (const r of records)
+            r.addedNodes.forEach((n) => {
+              if (!(n instanceof HTMLElement)) return;
+              if (n.matches(".clamp")) watch(n);
+              n.querySelectorAll<HTMLElement>(".clamp").forEach(watch);
+            });
+        }).observe(document, { subtree: true, childList: true });
+      });
+      await page.goto("/courses/IPCS50120");
+      await expect(page.locator(".review").first()).toBeVisible();
+      await page.waitForTimeout(500);
+      const heights = await page.evaluate(() => (window as unknown as { __clampHeights: number[][] }).__clampHeights);
+      // AI 摘要與兩篇評語
+      expect(heights.length).toBeGreaterThanOrEqual(3);
+      for (const samples of heights) {
+        expect(samples.length).toBeGreaterThan(3);
+        expect(samples[0]).toBeGreaterThan(0);
+        const last = samples[samples.length - 1];
+        for (const h of samples) expect(Math.abs(h - last)).toBeLessThanOrEqual(1);
+      }
+    });
+
     test("彈出視窗：開啟後可操作，取消後關閉", async ({ page }) => {
       await login(page, "alice");
       await page.goto("/me/settings");
@@ -231,4 +297,45 @@ test("換篩選時保留上一份結果，讀取超過 300ms 才淡化，不再�
   await expect(page.locator(".loading")).toHaveCount(0);
   await expect(page.locator(".refresh--stale")).toHaveCount(0, { timeout: 5000 });
   await expect.poll(() => page.locator(".refresh").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+});
+
+test("課程頁切換評價來源、班次、標籤或排序時保留捲動位置", async ({ page }) => {
+  await page.goto("/courses/IM3009");
+  const filters = page.locator(".remark-filters");
+  await expect(page.locator(".reviews .review").first()).toBeVisible();
+  // 捲到評價區塊
+  await page.evaluate(() => document.getElementById("reviews-title")!.scrollIntoView({ block: "center" }));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(100);
+  const kept = async () => expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+
+  await filters.getByRole("combobox", { name: "排序" }).selectOption("likes");
+  await expect(page).toHaveURL(/sort=likes/);
+  await kept();
+  await filters.getByRole("radio", { name: "站內評價" }).click();
+  await expect(page).toHaveURL(/kind=internal/);
+  await kept();
+  await filters.getByRole("combobox", { name: "班次" }).selectOption({ label: "111-1 林柏宏" });
+  await expect(page).toHaveURL(/offering=/);
+  await kept();
+  await filters.getByRole("textbox", { name: "標籤" }).fill("考試難");
+  await filters.getByRole("button", { name: "套用標籤" }).click();
+  await expect(page).toHaveURL(/tag=/);
+  await kept();
+});
+
+test("搜尋頁切換篩選與排序時保留捲動位置；換頁仍從頂端開始", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto("/search");
+  await expect(page.locator(".results .result").first()).toBeVisible();
+  const sort = page.getByRole("complementary", { name: "篩選與排序" }).getByRole("combobox", { name: "排序依據" });
+  await sort.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(100);
+  await sort.selectOption("course_code");
+  await expect(page).toHaveURL(/sort=course_code/);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  await page.getByRole("complementary", { name: "篩選與排序" }).getByRole("combobox", { name: "平均分數至少" }).selectOption("3");
+  await expect(page).toHaveURL(/min_avg=3/);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
 });
