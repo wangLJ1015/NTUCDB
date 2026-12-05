@@ -59,6 +59,35 @@ test("分析與整併：按上一頁時輸入框跟著網址還原", async ({ pa
   await expect(page.getByLabel("舊課號（來源）")).toHaveValue("CSIE3010");
 });
 
+test("CPU 變慢時按上一頁，輸入框仍跟著網址還原（網址更新與畫面同步渲染）", async ({ page }) => {
+  // 路由預設以 transition 更新畫面；送出後還沒渲染就按上一頁時，以網址參數為 key 的輸入框不會重建。
+  // 以 CPU 節流重現 CI 較慢的環境（Chromium 的 DevTools Protocol）
+  await login(page, "admin_mei");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+
+  await page.goto("/admin/merge?from=CSIE3010&into=IM3009");
+  await page.getByLabel("舊課號（來源）").fill("EE2001");
+  await page.getByRole("button", { name: "預覽影響範圍" }).click();
+  await expect(page).toHaveURL(/from=EE2001/);
+  await page.goBack();
+  await expect(page.getByLabel("舊課號（來源）")).toHaveValue("CSIE3010");
+
+  await page.goto("/admin/logs");
+  await page.getByLabel("課號").fill("IM3009");
+  await page.getByRole("button", { name: "套用篩選" }).click();
+  await expect(page).toHaveURL(/course_code=IM3009/);
+  await page.goBack();
+  await expect(page.getByLabel("課號")).toHaveValue("");
+
+  await page.goto("/admin/analytics?q=X01");
+  await page.getByLabel("至少幾篇已公開評價").fill("7");
+  await page.getByRole("button", { name: "執行分析" }).click();
+  await expect(page).toHaveURL(/min_remarks=7/);
+  await page.goBack();
+  await expect(page.getByLabel("至少幾篇已公開評價")).toHaveValue("3");
+});
+
 test("一般使用者的操作遇到 409 時提示並自動重新讀取", async ({ page }) => {
   await login(page, "alice");
   await page.goto("/me");
