@@ -215,18 +215,47 @@ function toApiParams(report: Report, values: Record<string, string>): Record<str
   return out;
 }
 
+function ParamForm({ report, current, onApply }: { report: Report; current: Record<string, string>; onApply: (v: Record<string, string>) => void }) {
+  const [draft, setDraft] = useState(current);
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    onApply(draft);
+  };
+  return (
+    <form className="filter-row" onSubmit={onSubmit}>
+      {report.params.map((p) =>
+        p.type === "select" ? (
+          <SelectField key={p.name} label={p.label} value={draft[p.name]} onChange={(e) => setDraft({ ...draft, [p.name]: e.target.value })}>
+            {p.options!.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </SelectField>
+        ) : (
+          <TextField
+            key={p.name}
+            label={p.label}
+            type={p.type === "int" ? "number" : p.type === "date" ? "date" : "text"}
+            inputMode={p.type === "int" ? "numeric" : undefined}
+            value={draft[p.name]}
+            onChange={(e) => setDraft({ ...draft, [p.name]: e.target.value })}
+          />
+        ),
+      )}
+      <button type="submit" className="button-primary">
+        執行分析
+      </button>
+    </form>
+  );
+}
+
 function ReportPanel({ id }: { id: AnalyticsId }) {
   const report = REPORTS[id];
   const [params, update] = useUrlParams();
   const current = Object.fromEntries(report.params.map((p) => [p.name, params.get(p.name) ?? p.def]));
-  const [draft, setDraft] = useState(current);
   const apiParams = toApiParams(report, current);
   const result = useQuery({ queryKey: keys.admin.analytics(id, apiParams), queryFn: () => api.analytics(id, apiParams) });
-
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    update(draft);
-  };
 
   return (
     <>
@@ -234,31 +263,8 @@ function ReportPanel({ id }: { id: AnalyticsId }) {
         {id}　{report.title}
       </h2>
       <p className="mute">{report.description}</p>
-      <form className="filter-row" onSubmit={onSubmit}>
-        {report.params.map((p) =>
-          p.type === "select" ? (
-            <SelectField key={p.name} label={p.label} value={draft[p.name]} onChange={(e) => setDraft({ ...draft, [p.name]: e.target.value })}>
-              {p.options!.map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </SelectField>
-          ) : (
-            <TextField
-              key={p.name}
-              label={p.label}
-              type={p.type === "int" ? "number" : p.type === "date" ? "date" : "text"}
-              inputMode={p.type === "int" ? "numeric" : undefined}
-              value={draft[p.name]}
-              onChange={(e) => setDraft({ ...draft, [p.name]: e.target.value })}
-            />
-          ),
-        )}
-        <button type="submit" className="button-primary">
-          執行分析
-        </button>
-      </form>
+      {/* 網址改變時（例如按上一頁）以 key 重新建立，輸入框跟著更新（UI-11） */}
+      <ParamForm key={JSON.stringify(current)} report={report} current={current} onApply={(v) => update(v)} />
       <Async query={result} skeleton={<Skeleton lines={8} />}>
         {(data) =>
           data.items.length === 0 ? (

@@ -1,4 +1,5 @@
-// 後臺操作的共用處理：成功時提示並重新讀取；409 state_conflict、stale_version 時提示並自動重新讀取（pages.md 4.2）。
+// 後臺操作的共用處理：成功時提示並重新讀取；409 state_conflict、stale_version 時提示並重新讀取這一頁的佇列（pages.md 4.2）。
+// state_conflict 另由全站錯誤處理讓所有快取失效（api/queryClient.ts）。
 // 審核、整併等可能回 409 的操作不做樂觀更新，以伺服器回應為準（UI-14）。
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 
@@ -16,9 +17,11 @@ export function useAdminAction(invalidate: QueryKey[]) {
       refresh();
       return result;
     } catch (error) {
-      const conflict = isApiError(error) && (error.code === "state_conflict" || error.code === "stale_version");
-      if (conflict) refresh();
-      if (conflict || opts.inline) status.notify(errorText(error), "error");
+      const stateConflict = isApiError(error) && error.code === "state_conflict";
+      const stale = isApiError(error) && error.code === "stale_version";
+      if (stateConflict || stale) refresh();
+      // state_conflict 的提示由全站錯誤處理發出（api/queryClient.ts），這裡不重複
+      if (stale || (opts.inline && !stateConflict)) status.notify(errorText(error), "error");
       if (opts.inline) return undefined;
       throw error;
     }

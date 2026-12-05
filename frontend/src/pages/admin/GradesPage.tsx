@@ -158,7 +158,7 @@ export function AdminGradesPage() {
         </Link>
       </nav>
       <div className="filter-row">
-        <CourseFilter value={course} onChange={(v) => update({ course: v })} />
+        <CourseFilter key={course} value={course} onChange={(v) => update({ course: v })} />
       </div>
       <Async query={list} skeleton={<Skeleton lines={8} />}>
         {(data) =>

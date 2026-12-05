@@ -249,7 +249,7 @@ export function AdminRemarksPage() {
           <option value="internal">站內</option>
           <option value="external">站外</option>
         </SelectField>
-        <CourseFilter value={course} onChange={(v) => update({ course: v })} />
+        <CourseFilter key={course} value={course} onChange={(v) => update({ course: v })} />
       </div>
       <Async query={queue} skeleton={<Skeleton lines={10} />}>
         {(data) =>

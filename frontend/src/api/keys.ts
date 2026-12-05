@@ -6,6 +6,7 @@ type Filters = Record<string, QueryValue>;
 
 export const keys = {
   me: ["me"] as const,
+  health: ["health"] as const,
   departments: {
     all: ["departments"] as const,
     list: (f: Filters) => ["departments", f] as const,
@@ -38,6 +39,7 @@ export const keys = {
     bookmarks: (f: Filters) => ["my", "bookmarks", f] as const,
   },
   admin: {
+    all: ["admin"] as const,
     remarks: (f: Filters) => ["admin", "remarks", f] as const,
     remarksAll: ["admin", "remarks"] as const,
     articles: (f: Filters) => ["admin", "articles", f] as const,

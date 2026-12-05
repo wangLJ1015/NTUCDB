@@ -47,12 +47,28 @@ function useCourse(code: string) {
   return useQuery({ queryKey: keys.courses.detail(code), queryFn: () => api.course(code, { referrer: "other" }), enabled: code !== "" });
 }
 
+function PairForm({ from, into, onApply }: { from: string; into: string; onApply: (from: string, into: string) => void }) {
+  const [draft, setDraft] = useState({ from, into });
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    onApply(draft.from.trim().toUpperCase(), draft.into.trim().toUpperCase());
+  };
+  return (
+    <form className="filter-row" onSubmit={onSubmit}>
+      <TextField label="舊課號（來源）" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} autoComplete="off" />
+      <TextField label="新課號（目標）" value={draft.into} onChange={(e) => setDraft({ ...draft, into: e.target.value })} autoComplete="off" />
+      <button type="submit" className="button-secondary" disabled={!draft.from.trim() || !draft.into.trim()}>
+        預覽影響範圍
+      </button>
+    </form>
+  );
+}
+
 export function AdminMergePage() {
   useDocumentTitle("課程整併");
   const [params, update] = useUrlParams();
   const from = params.get("from") ?? "";
   const into = params.get("into") ?? "";
-  const [draft, setDraft] = useState({ from, into });
   const [result, setResult] = useState<MergeResult | null>(null);
   const client = useQueryClient();
   const act = useAdminAction([keys.courses.all, keys.admin.remarksAll, keys.admin.logsAll]);
@@ -64,23 +80,20 @@ export function AdminMergePage() {
     enabled: from !== "" && into !== "",
   });
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    setResult(null);
-    update({ from: draft.from.trim().toUpperCase(), into: draft.into.trim().toUpperCase() });
-  };
-
   return (
     <>
       <h1 className="page-title">課程整併</h1>
       <p className="mute">官方給了新課號、但實際上只改課名時，把舊課程的班次、評價與成績移到新課程；舊課程保留並記錄併入哪門課（BR-43）。</p>
-      <form className="filter-row" onSubmit={onSubmit}>
-        <TextField label="舊課號（來源）" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} autoComplete="off" />
-        <TextField label="新課號（目標）" value={draft.into} onChange={(e) => setDraft({ ...draft, into: e.target.value })} autoComplete="off" />
-        <button type="submit" className="button-secondary" disabled={!draft.from.trim() || !draft.into.trim()}>
-          預覽影響範圍
-        </button>
-      </form>
+      {/* 網址改變時（例如按上一頁）以 key 重新建立，輸入框跟著更新（UI-11） */}
+      <PairForm
+        key={`${from}|${into}`}
+        from={from}
+        into={into}
+        onApply={(f, i) => {
+          setResult(null);
+          update({ from: f, into: i });
+        }}
+      />
 
       {result && (
         <div className="form-note" role="status">

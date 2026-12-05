@@ -1,6 +1,6 @@
 // 按讚與收藏（API-19～22）：樂觀更新，失敗時回復原狀（藍圖 3.0.14 UI-14）。
 // 訪客看到按鈕，點擊後導向登入頁（pages.md 第 3 節）。
-import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
 import { api } from "../api/endpoints";
@@ -12,14 +12,31 @@ import { formatInt } from "../lib/format";
 
 type Patch = Partial<Pick<RemarkItem, "liked_by_me" | "like_count" | "bookmarked_by_me">>;
 
-/** 在快取中找出這篇評價並套用變更：課程頁的列表（Page）與單篇評價都會更新 */
+/** 一頁列表中有這篇評價時回傳更新後的頁，否則回傳 null */
+function patchPage(page: Page<RemarkItem>, remarkId: number, patch: Patch): Page<RemarkItem> | null {
+  if (!Array.isArray(page.items) || !page.items.some((r) => r && r.remark_id === remarkId && "liked_by_me" in r)) return null;
+  return { ...page, items: page.items.map((r) => (r.remark_id === remarkId ? { ...r, ...patch } : r)) };
+}
+
+/**
+ * 在快取中找出這篇評價並套用變更。三種形狀都會更新：
+ * 一般分頁列表（Page）、課程頁 useInfiniteQuery 的列表（{pages, pageParams}，P8-r1 建議 5）、單篇評價。
+ */
 function patchCaches(client: ReturnType<typeof useQueryClient>, remarkId: number, patch: Patch) {
   client.setQueriesData<unknown>({ predicate: () => true }, (data: unknown) => {
     if (!data || typeof data !== "object") return data;
-    const page = data as Page<RemarkItem>;
-    if (Array.isArray(page.items) && page.items.some((r) => r && (r as RemarkItem).remark_id === remarkId && "liked_by_me" in r)) {
-      return { ...page, items: page.items.map((r) => (r.remark_id === remarkId ? { ...r, ...patch } : r)) };
+    const infinite = data as InfiniteData<Page<RemarkItem>>;
+    if (Array.isArray(infinite.pages)) {
+      let changed = false;
+      const pages = infinite.pages.map((p) => {
+        const next = patchPage(p, remarkId, patch);
+        if (next) changed = true;
+        return next ?? p;
+      });
+      return changed ? { ...infinite, pages } : data;
     }
+    const page = patchPage(data as Page<RemarkItem>, remarkId, patch);
+    if (page) return page;
     const one = data as RemarkItem;
     if (one.remark_id === remarkId && "liked_by_me" in one) return { ...one, ...patch };
     return data;

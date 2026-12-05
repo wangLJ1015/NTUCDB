@@ -5,6 +5,7 @@
 // 測試用的開關（localStorage）：
 // - ntucdb_mock_pending：逗號分隔的查詢代號（例如 U04,B04），對應的 API 回 501，用來檢查 QueryPending。
 // - ntucdb_mock_delay：每個請求的延遲毫秒數（預設 120），用來檢查讀取提示與骨架。
+// - ntucdb_mock_events：設為 off 時不發出同步事件，模擬 SSE 斷線，用來檢查沒有事件時的畫面更新。
 import type {
   AcademicTerm,
   ActivityItem,
@@ -47,6 +48,7 @@ export function subscribeMockEvents(fn: (e: ServerEvent) => void): () => void {
   return () => subscribers.delete(fn);
 }
 function emit(...events: ServerEvent[]) {
+  if (storage("local")?.getItem("ntucdb_mock_events") === "off") return;
   // 交易提交後才廣播：回應送出後再通知
   setTimeout(() => events.forEach((e) => subscribers.forEach((fn) => fn(e))), 0);
 }

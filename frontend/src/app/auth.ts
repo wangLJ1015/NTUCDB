@@ -44,7 +44,7 @@ export function useLogout() {
     onSuccess: () => {
       client.setQueryData(keys.me, { user: null });
       client.removeQueries({ queryKey: keys.my.all });
-      client.removeQueries({ queryKey: ["admin"] });
+      client.removeQueries({ queryKey: keys.admin.all });
       void client.invalidateQueries();
       status.notify("已登出");
     },

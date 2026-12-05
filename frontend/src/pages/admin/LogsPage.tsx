@@ -23,6 +23,31 @@ const TEXT_FILTERS = [
   ["to", "迄（不含）", "date"],
 ] as const;
 
+function TextFilters({ values, onApply }: { values: Record<string, string>; onApply: (v: Record<string, string>) => void }) {
+  const [draft, setDraft] = useState(values);
+  const apply = (e: FormEvent) => {
+    e.preventDefault();
+    onApply(Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim()])));
+  };
+  return (
+    <form className="filter-row" onSubmit={apply}>
+      {TEXT_FILTERS.map(([key, label, type]) => (
+        <TextField
+          key={key}
+          label={label}
+          type={type}
+          inputMode={type === "number" ? "numeric" : undefined}
+          value={draft[key]}
+          onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        />
+      ))}
+      <button type="submit" className="button-secondary">
+        套用篩選
+      </button>
+    </form>
+  );
+}
+
 export function AdminLogsPage() {
   useDocumentTitle("管理紀錄");
   const [params, update] = useUrlParams();
@@ -30,7 +55,6 @@ export function AdminLogsPage() {
   const targetType = params.get("target_type") ?? "";
   const action = params.get("action") ?? "";
   const values = Object.fromEntries(TEXT_FILTERS.map(([k]) => [k, params.get(k) ?? ""]));
-  const [draft, setDraft] = useState(values);
 
   const f = {
     target_type: targetType || undefined,
@@ -44,11 +68,6 @@ export function AdminLogsPage() {
     offset,
   };
   const logs = useQuery({ queryKey: keys.admin.logs(f), queryFn: () => api.logs(f), placeholderData: keepPreviousData });
-
-  const apply = (e: FormEvent) => {
-    e.preventDefault();
-    update(Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim()])));
-  };
 
   return (
     <>
@@ -68,21 +87,8 @@ export function AdminLogsPage() {
           ))}
         </SelectField>
       </div>
-      <form className="filter-row" onSubmit={apply}>
-        {TEXT_FILTERS.map(([key, label, type]) => (
-          <TextField
-            key={key}
-            label={label}
-            type={type}
-            inputMode={type === "number" ? "numeric" : undefined}
-            value={draft[key]}
-            onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-          />
-        ))}
-        <button type="submit" className="button-secondary">
-          套用篩選
-        </button>
-      </form>
+      {/* 網址改變時（例如按上一頁）以 key 重新建立，輸入框跟著更新（UI-11） */}
+      <TextFilters key={JSON.stringify(values)} values={values} onApply={(v) => update(v)} />
       <p className="caption">日期以台北時間計算。不記錄的動作：爬蟲自動建立站外評價、成績審核、停權與設為 Admin（BR-45）。</p>
       <Async query={logs} skeleton={<Skeleton lines={10} />}>
         {(data) =>

@@ -68,7 +68,8 @@ test("課程頁的站內／站外切換與班次篩選放在網址", async ({ pa
 test("已併入他課的舊課號導向新課程並說明", async ({ page }) => {
   await page.goto("/courses/IM5011");
   await expect(page).toHaveURL(/\/courses\/IM3009$/);
-  await expect(page.getByText("「IM5011 資料庫系統」已併入本課")).toBeVisible();
+  await expect(page.getByText("此課程已併入 IM3009 資料庫管理")).toBeVisible();
+  await expect(page.getByText("（原本開啟的是 IM5011 資料庫系統）")).toBeVisible();
 });
 
 test("近期未開課與尚未產生摘要", async ({ page }) => {

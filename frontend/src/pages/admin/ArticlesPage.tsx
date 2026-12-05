@@ -179,6 +179,25 @@ function ArticleRow({ a }: { a: ArticleItem }) {
   );
 }
 
+/** 標題關鍵字；網址的 q 改變時（例如按上一頁）以 key 重新建立，輸入框跟著更新（UI-11） */
+function TitleSearch({ q, onApply }: { q: string; onApply: (q: string) => void }) {
+  const [draft, setDraft] = useState(q);
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onApply(draft.trim());
+      }}
+    >
+      <TextField label="標題關鍵字" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" />
+      <button type="submit" className="button-secondary">
+        搜尋標題
+      </button>
+    </form>
+  );
+}
+
 export function AdminArticlesPage() {
   useDocumentTitle("站外文章");
   const [params, update] = useUrlParams();
@@ -188,7 +207,6 @@ export function AdminArticlesPage() {
   const platform = (params.get("platform") ?? "") as Platform | "";
   const multi = params.get("multi") ?? "";
   const q = params.get("q") ?? "";
-  const [draft, setDraft] = useState(q);
   const f = {
     pending_only: view === "pending",
     status: st || undefined,
@@ -234,18 +252,7 @@ export function AdminArticlesPage() {
           <option value="true">只看多課文章</option>
           <option value="false">只看單課文章</option>
         </SelectField>
-        <form
-          className="inline-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            update({ q: draft.trim() });
-          }}
-        >
-          <TextField label="標題關鍵字" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" />
-          <button type="submit" className="button-secondary">
-            搜尋標題
-          </button>
-        </form>
+        <TitleSearch key={q} q={q} onApply={(v) => update({ q: v })} />
       </div>
       <Async query={list} skeleton={<Skeleton lines={8} />}>
         {(data) =>

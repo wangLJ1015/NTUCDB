@@ -21,6 +21,7 @@ import { ArticleEntry, ReviewEntry } from "../components/remarks";
 import { formatClass, formatDate, formatInstructors, formatInt, formatMonthDay, formatOffering, formatScore, formatTerm } from "../lib/format";
 import { currentTerm, sameTerm } from "../lib/term";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import { NotFoundPage } from "./StatusPages";
 
 const PAGE = 10;
@@ -421,6 +422,8 @@ export function CoursePage() {
   const internal = useRemarkList(courseCode, "internal", filters, kind !== "external");
   const external = useRemarkList(courseCode, "external", filters, kind !== "internal");
   const filtered = Boolean(offeringId || tag);
+  // 與 styles/layout.css 下方兩欄的斷點一致
+  const wide = useMediaQuery("(min-width: 1200px)");
 
   useDocumentTitle(course.data?.course_name ?? null);
 
@@ -437,13 +440,15 @@ export function CoursePage() {
     update({ offering: String(id), kind: null }, { keepOffset: true });
     document.getElementById("reviews-title")?.scrollIntoView({ block: "start" });
   };
+  const articles = kind !== "internal" && <ArticlesSection total={course.data?.external_count ?? 0} list={external} filtered={filtered} />;
 
   return (
     <>
       <div className="page">
         {mergedNote && (
           <p className="merged-note" role="status">
-            「{mergedNote}」已併入本課，以下是併入後的課程。
+            此課程已併入 {course.data ? `${course.data.course_code} ${course.data.course_name}` : courseCode}
+            <span className="caption">（原本開啟的是 {mergedNote}）</span>
           </p>
         )}
         <article className="course">
@@ -458,18 +463,23 @@ export function CoursePage() {
             </>
           )}
 
+          {/*
+            兩欄（1200px 以上）時站外文章在左欄；單欄時依 3.0.15 手機版的順序放在評語之後。
+            依寬度決定 DOM 位置，讓 Tab 的焦點順序和畫面順序一致（P8-r1 建議 9）。
+          */}
           <div className="course-body course-body--full">
             <div className="course-body__left">
               <GradesSection courseCode={courseCode} />
               <OfferingsSection offerings={offerings} onPick={pickOffering} />
-              {kind !== "internal" && <ArticlesSection total={course.data?.external_count ?? 0} list={external} filtered={filtered} />}
+              {wide && articles}
             </div>
             <div className="course-body__right">
               <RemarkFilters key={tag} offerings={offerings.data?.items ?? []} kind={kind} offeringId={offeringId} tag={tag} sort={sort} update={(c) => update(c, { keepOffset: true })} />
               {kind !== "external" && (
                 <ReviewsSection courseCode={courseCode} total={course.data?.internal_count ?? 0} list={internal} filtered={filtered} />
               )}
-              {kind === "external" && <p className="caption kind-note">目前只顯示站外文章。切回「全部」或「站內評價」可以看站內評語。</p>}
+              {kind === "external" && wide && <p className="caption">目前只顯示站外文章（在左欄）。切回「全部」或「站內評價」可以看站內評語。</p>}
+              {!wide && articles}
             </div>
           </div>
         </article>

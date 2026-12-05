@@ -56,9 +56,21 @@ function CommentForm({ remarkId }: { remarkId: number }) {
   );
 }
 
-function CommentRow({ c, remarkId, isAdmin }: { c: CommentItem; remarkId: number; isAdmin: boolean }) {
+/** editing 由上層管理：同時只修改一則留言，修改時不顯示新留言的表單，畫面上只有一個主要動作（UI-9） */
+function CommentRow({
+  c,
+  remarkId,
+  isAdmin,
+  editing,
+  setEditing,
+}: {
+  c: CommentItem;
+  remarkId: number;
+  isAdmin: boolean;
+  editing: boolean;
+  setEditing: (on: boolean) => void;
+}) {
   const client = useQueryClient();
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(c.content);
   const refresh = () => void client.invalidateQueries({ queryKey: keys.remarks.detail(remarkId) });
   const edit = useMutation({
@@ -171,6 +183,7 @@ function RemarkBody({ remark }: { remark: RemarkDetail }) {
   const navigate = useNavigate();
   const login = useLoginPathHere();
   const client = useQueryClient();
+  const [editingId, setEditingId] = useState<number | null>(null);
   const a = remark.article;
   const avg = { ...remark.scores };
   const courseLink = `/courses/${encodeURIComponent(remark.course_code)}?from=remark`;
@@ -258,13 +271,24 @@ function RemarkBody({ remark }: { remark: RemarkDetail }) {
         ) : (
           <ol className="comment-list">
             {remark.comments.map((c) => (
-              <CommentRow key={c.comment_id} c={c} remarkId={remark.remark_id} isAdmin={viewer.isAdmin} />
+              <CommentRow
+                key={c.comment_id}
+                c={c}
+                remarkId={remark.remark_id}
+                isAdmin={viewer.isAdmin}
+                editing={editingId === c.comment_id}
+                setEditing={(on) => setEditingId(on ? c.comment_id : null)}
+              />
             ))}
           </ol>
         )}
         {remark.status === "Published" &&
           (viewer.user ? (
-            <CommentForm remarkId={remark.remark_id} />
+            editingId === null ? (
+              <CommentForm remarkId={remark.remark_id} />
+            ) : (
+              <p className="caption">正在修改留言；儲存或取消後可以再留言。</p>
+            )
           ) : (
             <p>
               <button type="button" className="button-secondary" onClick={() => navigate(login)}>

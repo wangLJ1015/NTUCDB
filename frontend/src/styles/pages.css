@@ -1034,32 +1034,3 @@
   min-width: 0;
   max-width: 100%;
 }
-
-/* 單欄時（1200px 以下）依 3.0.15 手機版的順序排：成績 → 班次 → 評語 → 站外文章 */
-@media (max-width: 1199.98px) {
-  .course-body__left,
-  .course-body__right {
-    display: contents;
-  }
-
-  .course-body__grades {
-    order: 1;
-  }
-
-  .course-body__offerings {
-    order: 2;
-  }
-
-  .remark-filters {
-    order: 3;
-  }
-
-  .course-body__reviews,
-  .kind-note {
-    order: 4;
-  }
-
-  .course-body__articles {
-    order: 5;
-  }
-}
