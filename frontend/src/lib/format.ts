@@ -52,3 +52,41 @@ export function formatTerm(t: AcademicTerm): string {
 export function formatInstructors(list: Instructor[]): string {
   return list.length === 0 ? "教師未定" : list.map((i) => i.instructor_name).join("、");
 }
+
+const dateTimeFormat = new Intl.DateTimeFormat("zh-TW", {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "Asia/Taipei",
+});
+const decimalFormat = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
+const ratioFormat = new Intl.NumberFormat("zh-TW", { style: "percent", maximumFractionDigits: 1 });
+
+export function formatDateTime(iso: string): string {
+  return dateTimeFormat.format(new Date(iso));
+}
+
+/** 一般小數（分析報表、差距），最多兩位 */
+export function formatDecimal(value: number): string {
+  return decimalFormat.format(value);
+}
+
+/** 0～1 的比例顯示成百分比 */
+export function formatRatio(value: number): string {
+  return ratioFormat.format(value);
+}
+
+/** 班別：單班課程的 class_code 是 null，不顯示班別（P7-r3 建議 3） */
+export function formatClass(classCode: string | null): string {
+  return classCode ? `第 ${classCode} 班` : "";
+}
+
+/** 班次的一行說明，例如「113-1 第 01 班・陳怡安」；單班時省略班別 */
+export function formatOffering(o: { academic_year: number; term: 1 | 2 | 3; class_code: string | null; instructors: Instructor[] }): string {
+  return [formatTerm(o), formatClass(o.class_code), formatInstructors(o.instructors)].filter(Boolean).join(" ");
+}
+
+export const TERM_LABEL: Record<1 | 2 | 3, string> = { 1: "上學期", 2: "下學期", 3: "暑期" };

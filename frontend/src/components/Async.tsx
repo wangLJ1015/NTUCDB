@@ -1,0 +1,74 @@
+// 讀取區塊的共用外框（藍圖 3.0.14 UI-8、pages.md 4.1、4.2）：
+// - 讀取超過 300ms 才顯示「讀取中」，超過 1 秒改用和結果同尺寸的骨架；骨架從一開始就佔位，載入後版面不跳動。
+// - 501 以區塊為單位顯示 QueryPending；404 顯示找不到；其他錯誤顯示在區塊內並可重試。
+import type { UseQueryResult } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { errorText, isApiError } from "../api/errors";
+import { QueryPending } from "./ledger";
+
+/** 掛上後經過的階段：300ms 內 wait、300ms～1 秒 text、之後 skeleton。讀取結束時元件卸載，階段自然歸零 */
+export function useDelayedPhase(): "wait" | "text" | "skeleton" {
+  const [phase, setPhase] = useState<"wait" | "text" | "skeleton">("wait");
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setPhase("text"), 300);
+    const t2 = window.setTimeout(() => setPhase("skeleton"), 1000);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
+  return phase;
+}
+
+/** 骨架：幾條灰色長條，高度與結果相近 */
+export function Skeleton({ lines = 3, height }: { lines?: number; height?: string }) {
+  return (
+    <div className="skeleton" style={height ? { minHeight: height } : undefined} aria-hidden="true">
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} className="skeleton__line" />
+      ))}
+    </div>
+  );
+}
+
+export function Loading({ skeleton }: { skeleton: ReactNode }) {
+  const phase = useDelayedPhase();
+  return (
+    <div className={`loading loading--${phase}`} aria-busy="true">
+      {phase === "text" && (
+        <p className="loading__text caption" role="status">
+          讀取中…
+        </p>
+      )}
+      {phase === "skeleton" && <span className="visually-hidden" role="status">讀取中</span>}
+      <div className="loading__skeleton">{skeleton}</div>
+    </div>
+  );
+}
+
+export function BlockError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  if (isApiError(error) && error.status === 501) return <QueryPending queryId={error.queryId ?? "?"} />;
+  return (
+    <div className="block-error" role="alert">
+      <p>{errorText(error)}</p>
+      {onRetry && (!isApiError(error) || error.status >= 500) && (
+        <button type="button" className="button-text" onClick={onRetry}>
+          重試
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface AsyncProps<T> {
+  query: UseQueryResult<T>;
+  skeleton?: ReactNode;
+  children: (data: T) => ReactNode;
+}
+
+export function Async<T>({ query, skeleton = <Skeleton />, children }: AsyncProps<T>) {
+  if (query.isPending) return <Loading skeleton={skeleton} />;
+  if (query.isError) return <BlockError error={query.error} onRetry={() => void query.refetch()} />;
+  return <>{children(query.data)}</>;
+}

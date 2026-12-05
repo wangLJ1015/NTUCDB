@@ -1,0 +1,31 @@
+// 後臺操作的共用處理：成功時提示並重新讀取；409 state_conflict、stale_version 時提示並自動重新讀取（pages.md 4.2）。
+// 審核、整併等可能回 409 的操作不做樂觀更新，以伺服器回應為準（UI-14）。
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+
+import { errorText, isApiError } from "../../api/errors";
+import { status } from "../../app/status";
+
+export function useAdminAction(invalidate: QueryKey[]) {
+  const client = useQueryClient();
+  const refresh = () => invalidate.forEach((queryKey) => void client.invalidateQueries({ queryKey }));
+  /** inline：不在對話框內的按鈕，所有錯誤都以提示訊息顯示且不往外丟 */
+  return async <T>(run: () => Promise<T>, done: string, opts: { inline?: boolean } = {}): Promise<T | undefined> => {
+    try {
+      const result = await run();
+      status.notify(done);
+      refresh();
+      return result;
+    } catch (error) {
+      const conflict = isApiError(error) && (error.code === "state_conflict" || error.code === "stale_version");
+      if (conflict) refresh();
+      if (conflict || opts.inline) status.notify(errorText(error), "error");
+      if (opts.inline) return undefined;
+      throw error;
+    }
+  };
+}
+
+/** 標籤輸入：以逗號或頓號分隔，去除前後空白與重複（API-37） */
+export function parseTags(text: string): string[] {
+  return Array.from(new Set(text.split(/[,，、]/).map((t) => t.trim()).filter(Boolean)));
+}

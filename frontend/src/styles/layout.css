@@ -1,4 +1,4 @@
-/* 預覽頁的版面：課程頁（帳冊）、搜尋結果（延伸）、狀態目錄。只用 tokens.css 的變數。 */
+/* 版面：頁首、課程頁（帳冊）、搜尋結果、首頁與 P7 預覽頁的狀態目錄。正式頁面與預覽頁共用。只用 tokens.css 的變數。 */
 
 /* ── 頁首 ── */
 .site-header {
@@ -130,7 +130,7 @@
   .course-top {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
-    column-gap: 40px;
+    column-gap: var(--gap-columns);
   }
 
   .course-top__basis {
@@ -178,8 +178,7 @@
 
 /*
  * 下方兩欄從 1200px 起才並排：成績表有學期欄、十個等第與兩個合計欄，
- * 左欄要約 520px 才放得下一位小數（例如 21.5）。900～1199px 先排成單欄，
- * 成績表用整個內容寬度，數字不會超出儲存格（P7-r2 建議 1）。
+ * 比例雖已取整數（3.0.16 補記），900～1199px 時左欄仍太窄，先排成單欄（P7-r2 建議 1）。
  */
 @media (min-width: 1200px) {
   .course-body {
@@ -189,7 +188,7 @@
     grid-template-areas:
       "grades reviews"
       "articles reviews";
-    gap: var(--space-5) 40px;
+    gap: var(--space-5) var(--gap-columns);
     margin-top: var(--space-5);
   }
 
@@ -289,7 +288,7 @@
 .article {
   position: relative;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: var(--platform-col) minmax(0, 1fr) auto;
   gap: var(--space-2);
   align-items: baseline;
   min-height: var(--hit);
@@ -355,7 +354,7 @@
 @media (max-width: 899.98px) {
   /* 底部按鈕列不遮住取得焦點的元素 */
   html {
-    scroll-padding-bottom: 88px;
+    scroll-padding-bottom: var(--action-bar-space);
   }
 }
 
@@ -378,7 +377,7 @@
 }
 
 .search-form__field {
-  flex: 1 1 240px;
+  flex: 1 1 2var(--gap-columns);
 }
 
 .field {
@@ -421,8 +420,8 @@
 @media (min-width: 900px) {
   .search-body {
     display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
-    gap: 40px;
+    grid-template-columns: 2var(--gap-columns) minmax(0, 1fr);
+    gap: var(--gap-columns);
   }
 }
 
@@ -649,13 +648,13 @@
   align-items: flex-end;
   gap: var(--space-3);
   width: 100%;
-  max-width: 640px;
+  max-width: 6var(--gap-columns);
   margin-top: var(--space-2);
   text-align: left;
 }
 
 .home-search__field {
-  flex: 1 1 240px;
+  flex: 1 1 2var(--gap-columns);
 }
 
 .home-body {
@@ -669,7 +668,7 @@
   .home-body {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 40px;
+    gap: var(--gap-columns);
   }
 }
 

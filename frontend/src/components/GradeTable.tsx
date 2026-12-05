@@ -1,8 +1,8 @@
 // 歷年成績分布（3.0.16）：每列一個學期，只列數字，不上色、不畫圖。
 // 桌面是一張表；手機是一列共用的等第標頭，每個學期兩行（學期、教師、人數、A 以上、及格／十個數字）。
-// 每個班次顯示最新一份成績（BR-39）。
+// 每個班次預設顯示最新一份成績，可由 choice 指定其他份，不合併計算（BR-39）。
 import type { GradeKey, GradeReport, OfferingGrades } from "../api/types";
-import { formatInstructors, formatInt, formatPct, formatTerm } from "../lib/format";
+import { formatClass, formatInstructors, formatInt, formatPct, formatTerm } from "../lib/format";
 import { aOrAbove, passRate } from "../lib/pct";
 
 export const GRADE_COLUMNS: { key: GradeKey; label: string }[] = [
@@ -28,14 +28,18 @@ interface Row {
   pass: number | null;
 }
 
-function toRows(grades: OfferingGrades[]): Row[] {
+/** choice：班次 → 要顯示的那一份成績（BR-39 可切換其他份）；沒有指定時顯示最新一份 */
+function toRows(grades: OfferingGrades[], choice: Record<number, number>): Row[] {
   return grades
-    .map((g) => ({ g, report: g.reports.find((r) => r.is_latest) ?? g.reports[0] }))
+    .map((g) => ({
+      g,
+      report: g.reports.find((r) => r.report_id === choice[g.offering.offering_id]) ?? g.reports.find((r) => r.is_latest) ?? g.reports[0],
+    }))
     .filter((x): x is { g: OfferingGrades; report: GradeReport } => x.report !== undefined)
     .sort((a, b) => b.g.offering.academic_year - a.g.offering.academic_year || b.g.offering.term - a.g.offering.term)
     .map(({ g, report }) => ({
       key: g.offering.offering_id,
-      term: formatTerm(g.offering),
+      term: [formatTerm(g.offering), formatClass(g.offering.class_code)].filter(Boolean).join(" "),
       teacher: formatInstructors(g.offering.instructors),
       classSize: report.class_size,
       report,
@@ -66,8 +70,8 @@ function teacherLine(r: Row): string {
   return r.classSize === null ? r.teacher : `${r.teacher}・${formatInt(r.classSize)} 人`;
 }
 
-export function GradeTable({ grades }: { grades: OfferingGrades[] }) {
-  const rows = toRows(grades);
+export function GradeTable({ grades, choice = {} }: { grades: OfferingGrades[]; choice?: Record<number, number> }) {
+  const rows = toRows(grades, choice);
   if (rows.length === 0) return null;
 
   return (

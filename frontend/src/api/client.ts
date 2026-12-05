@@ -1,4 +1,5 @@
 // 後端 API 的共用呼叫方式。錯誤格式見 docs/spec/api_spec.md 1.3。
+// VITE_API_MODE 不是 real 時改用前端內建的模擬後端（pages.md 4.1：P8 開發時預設使用模擬資料）。
 
 export interface ApiErrorBody {
   code: string;
@@ -23,28 +24,60 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    credentials: "same-origin",
-    ...init,
-    headers: { Accept: "application/json", ...init?.headers },
-  });
-  if (!res.ok) {
-    let body: ApiErrorBody = {
-      code: "internal_error",
-      message: `伺服器回應 ${res.status}`,
-      query_id: null,
-      details: [],
-    };
-    try {
-      const parsed = (await res.json()) as { error?: ApiErrorBody };
-      if (parsed.error) body = parsed.error;
-    } catch {
-      // 回應不是 JSON（例如後端沒有啟動時 Vite 回的錯誤頁），保留預設訊息。
-    }
-    throw new ApiError(res.status, body);
+export const USE_MOCK = import.meta.env.VITE_API_MODE !== "real";
+
+export type QueryValue = string | number | boolean | null | undefined | (string | number)[];
+
+/** 組查詢字串；null、undefined、空字串都省略，陣列以同名參數重複（例如 tags） */
+export function toQuery(params: Record<string, QueryValue>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined || value === "") continue;
+    if (Array.isArray(value)) value.forEach((v) => search.append(key, String(v)));
+    else search.set(key, String(value));
   }
-  return (await res.json()) as T;
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+interface RawResponse {
+  status: number;
+  body: unknown;
+}
+
+async function send(method: string, path: string, body: unknown): Promise<RawResponse> {
+  if (USE_MOCK) {
+    const { handleMockRequest } = await import("../mock/server");
+    return handleMockRequest(method, path, body);
+  }
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: "same-origin",
+    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) {
+    return { status: res.status, body: null };
+  }
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    // 回應不是 JSON（例如後端沒有啟動時 Vite 回的錯誤頁），保留 null。
+  }
+  return { status: res.status, body: parsed };
+}
+
+export async function apiFetch<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const { status, body } = await send(init?.method ?? "GET", path, init?.body);
+  if (status >= 400) {
+    const error = (body as { error?: ApiErrorBody } | null)?.error;
+    throw new ApiError(
+      status,
+      error ?? { code: status >= 500 ? "internal_error" : "unknown", message: `伺服器回應 ${status}`, query_id: null, details: [] },
+    );
+  }
+  return body as T;
 }
 
 export interface HealthStatus {

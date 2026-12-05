@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     envDir: "..",
+    // CURRENT_ 開頭的是與後端共用的目前學期設定（不是機密），前端用來預設學期
+    envPrefix: ["VITE_", "CURRENT_"],
     server: {
       port: 5173,
       proxy: {
