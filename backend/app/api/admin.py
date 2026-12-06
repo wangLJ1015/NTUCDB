@@ -26,7 +26,7 @@ from app.api.common import (
 )
 from app.auth import Viewer, require_admin
 from app.external_url import InvalidArticleUrl, normalize_article_url
-from app.queries import QueryNotImplemented, SqlQueryRepository, render_pipeline
+from app.queries import QueryNotImplemented, SqlQueryRepository
 from app.writes import accounts, articles, grades, master, remarks
 
 router = make_router(prefix="/admin")
@@ -911,13 +911,12 @@ def analytics(
         items = db_of(request).read(lambda repo: repo.run(query_id, params))
         return {"query_id": query_id, "params": params, "items": items}
     mongo_params = _params_for(request, query_id, "mongo")
-    catalog = request.app.state.db.catalog_or_default()
-    pipeline = render_pipeline(catalog.mongo(query_id), mongo_params)  # 空白時 501
+    query = request.app.state.db.catalog_or_default().mongo(query_id)
     runner = request.app.state.mongo_runner
-    if runner is None:
+    # 查詢檔仍是空白，或沒有設定 MongoDB（MONGODB_URI）而無法執行時回 501。
+    if query.is_blank or runner is None:
         raise QueryNotImplemented(query_id)
-    query = catalog.mongo(query_id)
-    mongo_rows = runner(query.collection, pipeline)
+    mongo_rows = runner(query, mongo_params)  # AL-23
     if query_id == "N01":
         return {"query_id": query_id, "params": mongo_params, "items": mongo_rows}
     sql_params = _params_for(

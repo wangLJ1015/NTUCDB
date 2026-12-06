@@ -25,6 +25,7 @@ from app.errors import error_response, install_error_handlers
 from app.events import EventBroker
 from app.jobs import AiClient, GeminiAiClient, JobRunner
 from app.mongo import Mongo
+from app.queries import MongoQueryRunner
 from app.security import LoginLimiter, TokenCodec, hash_password, verify_password
 
 logger = logging.getLogger(__name__)
@@ -89,10 +90,13 @@ def create_app(
     app.state.settings = settings
     app.state.db = database
     app.state.mongo = Mongo(settings.mongodb_uri, settings.mongodb_db)
+    # 執行 N01、N02 的 MongoDB 部分（AL-23）；沒有設定 MongoDB 時 API-60 回 501。
+    app.state.mongo_runner = (
+        MongoQueryRunner(app.state.mongo.db) if app.state.mongo.configured else None
+    )
     app.state.events = broker
     app.state.jobs = jobs
     app.state.behavior = behavior or _behavior(settings)
-    app.state.mongo_runner = None  # 執行 N01、N02 的 MongoDB 部分（P9）
     app.state.tokens = _tokens(settings)
     app.state.login_limiter = LoginLimiter(
         settings.login_max_failures, settings.login_window_seconds
