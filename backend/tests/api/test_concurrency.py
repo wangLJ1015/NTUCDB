@@ -202,6 +202,46 @@ def test_t02_approve_and_reject_same_pending_grade(world) -> None:
     assert res.status_code == 200 and res.json()["status"] == "Rejected"
 
 
+def test_t02_reject_waits_for_approval_then_conflicts(world, manual) -> None:
+    """指定交錯（J17-fix-r1 建議 2）：另一位 Admin 的核准交易持有班次與成績的鎖時，退回待審成績的
+    請求會在 AL-05 等鎖；核准提交後，退回讀到 Published，回 409，不會變成下架。"""
+    from app.writes import grades
+
+    offering = world.offering()
+    submitter = world.user()
+    world.f.insert(
+        "grade_report", offering_id=offering["offering_id"], submitter_id=submitter["user_id"]
+    )
+    report = world.f.insert(
+        "grade_report",
+        offering_id=offering["offering_id"],
+        submitter_id=submitter["user_id"],
+        status="Pending",
+    )
+    approver = world.user(admin=True)
+    client = world.client(world.user(admin=True))
+    approved = grades.review(
+        Tx(manual), approver["admin_id"], approver["user_id"], report["report_id"], "Pending", True
+    )
+    assert approved["status"] == "Published"
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(
+            lambda: client.post(
+                f"/api/admin/grade-reports/{report['report_id']}/reject",
+                json={"expected_status": "Pending"},
+            )
+        )
+        assert blocked(future)
+        manual.commit()
+        res = future.result(timeout=30)
+    assert res.status_code == 409 and res.json()["error"]["code"] == "state_conflict"
+    row = world.row(
+        "SELECT status, reviewer_id FROM grade_report WHERE report_id = %(r)s",
+        r=report["report_id"],
+    )
+    assert row == {"status": "Published", "reviewer_id": approver["admin_id"]}
+
+
 # ----------------------------------------------------------------------
 # T-03 兩人同時送出同班次第一份成績
 # ----------------------------------------------------------------------

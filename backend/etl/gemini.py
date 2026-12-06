@@ -142,8 +142,11 @@ def parse_extraction(payload: dict, model: str) -> Extraction:
     raw_tags = payload["tags"]
     if not isinstance(raw_tags, list):
         raise GeminiError(f"欄位 tags 的型態不對：{type(raw_tags).__name__}")
-    if not all(1 <= score <= 5 for score in scores):
-        raise GeminiError(f"分數超出 1–5：{scores}")
+    out_of_range = [
+        name for name, score in zip(SCORE_FIELDS, scores, strict=True) if not 1 <= score <= 5
+    ]
+    if out_of_range:
+        raise GeminiError(f"分數超出 1–5：{'、'.join(out_of_range)}")
     tags: list[str] = []
     for tag in raw_tags:
         if isinstance(tag, str) and tag in TAG_VOCABULARY and tag not in tags:

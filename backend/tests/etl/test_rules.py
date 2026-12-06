@@ -309,6 +309,13 @@ def test_extraction_errors_do_not_echo_the_model_output(payload) -> None:
 def test_extraction_error_names_the_field() -> None:
     with pytest.raises(GeminiError, match="quality.*str"):
         parse_extraction({"quality": ECHOED}, "m")
+    with pytest.raises(GeminiError) as info:  # 只寫哪些欄位超出範圍，不帶模型回傳的值
+        parse_extraction(
+            {"quality": 6, "coolness": 2, "sweetness": 0, "substance": 3, "tags": [],
+             "course_count": 1},
+            "m",
+        )  # fmt: skip
+    assert str(info.value) == "分數超出 1–5：quality、sweetness"
     with pytest.raises(GeminiError, match="缺少欄位 tags"):
         parse_extraction(
             {"quality": 3, "coolness": 2, "sweetness": 5, "substance": 3, "course_count": 1}, "m"
