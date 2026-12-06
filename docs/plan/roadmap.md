@@ -439,7 +439,7 @@ P9 開始前處理 3.0.13 P6-2 留下的問題，wangLJ1015 依協調者的建�
 
 | 項目 | 結果 |
 |---|---|
-| P9-1 API-60 執行 N01、N02 的 MongoDB 部分 | `transactions.md` 第 4 節新增 AL-23：後端在 `backend/app/queries/mongo.py` 以 `aggregate(render_pipeline(...))` 執行組員的查詢檔 pipeline，與 SQL 查詢經由查詢檔執行的方式對應；`app.state.mongo_runner` 改為接收查詢檔與參數，回傳前做與測試相同的回傳欄位檢查。`scripts/gate.py` 的 query-boundary 只在三個條件同時成立時放行 `.aggregate()`：位於 `backend/app/queries/mongo.py`、第一個參數直接是 `render_pipeline(...)` 的呼叫（不經由變數，確保 pipeline 只來自查詢檔）、整個 `backend/app/` 恰好一處；其他 MongoDB 讀取照舊判為違反 H-03，並為放行與三種不放行的寫法加上 gate 的測試。`AGENTS.md` H-03 的例外同步加上這一項。`gate.py` 與其測試由 P9 實作者修改（H-04 已經 wangLJ1015 同意）。不採用的做法：只以檔案與函式名稱豁免、不給 AL 編號（P6-2 已定為新增 AL 項目，豁免不出現在允許清單上，檢查者難以追溯）；把執行器放進 `backend/app/sql/queries/`（該目錄只放有標記的查詢檔，H-01） |
+| P9-1 API-60 執行 N01、N02 的 MongoDB 部分 | `transactions.md` 第 4 節新增 AL-23：後端在 `backend/app/queries/mongo.py` 以 `aggregate(render_pipeline(...))` 執行組員的查詢檔 pipeline，與 SQL 查詢經由查詢檔執行的方式對應；`app.state.mongo_runner` 改為接收查詢檔與參數，回傳前做與測試相同的回傳欄位檢查。`scripts/gate.py` 的 query-boundary 只在三個條件同時成立時放行 `.aggregate()`：位於 `backend/app/queries/mongo.py`、第一個參數直接是 `render_pipeline(...)` 的呼叫（不經由變數，確保 pipeline 只來自查詢檔）、整個 `backend/app/` 恰好一處；其他 MongoDB 讀取照舊判為違反 H-03，並為放行與三種不放行的寫法加上 gate 的測試。`AGENTS.md` H-03 的例外同步加上這一項。`gate.py` 與其測試由 P9 實作者修改（H-04 已經 wangLJ1015 同意）；關卡的 spec-lock 只容許 P1 在 `phase/` 分支改 `gate.py`，所以實作者寫好的 `gate.py` 與 `scripts/tests/test_gate.py` 由協調者原樣取出，另開獨立 PR 先合併到 `main`（與 #90 相同），`phase/P9-integration` 再 rebase 到 `main`，不為此放寬 spec-lock（12/6 補記）。不採用的做法：只以檔案與函式名稱豁免、不給 AL 編號（P6-2 已定為新增 AL 項目，豁免不出現在允許清單上，檢查者難以追溯）；把執行器放進 `backend/app/sql/queries/`（該目錄只放有標記的查詢檔，H-01） |
 
 規格同步修改：`transactions.md` 第 4 節（AL-17 說明、AL-23 與 `gate.py` 的判定方式），`AGENTS.md` H-03。
 

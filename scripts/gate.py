@@ -118,6 +118,11 @@ MONGO_READ_METHODS = {
 }
 # `command()` 可以執行任意讀取，只允許健康檢查的 ping（AL-17）。
 MONGO_COMMAND_ALLOWED = {"ping"}
+# AL-23：執行 MongoDB 查詢檔的唯一呼叫點（transactions.md 第 4 節、藍圖 3.0.21 P9-1）。
+# `.aggregate()` 只有在這個檔案、第一個參數直接是 `render_pipeline(...)` 的呼叫，
+# 而且整個 backend/app/ 恰好只有一處時才放行。
+MONGO_RUNNER_FILE = "backend/app/queries/mongo.py"
+MONGO_RUNNER_AL = "AL-23"
 
 SELECT_RE = re.compile(r"\bselect\b", re.IGNORECASE)
 AL_TAG_RE = re.compile(r"\bAL-(\d{2})\b")
@@ -243,6 +248,15 @@ def _judge_select(text: str, allowlist: set[str]) -> tuple[bool, str]:
     return True, "、".join(sorted(tags))
 
 
+def _is_render_pipeline_call(node: ast.expr | None) -> bool:
+    """`render_pipeline(...)` 的呼叫本身（不經由變數）。"""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "render_pipeline"
+    )
+
+
 def check_query_boundary(root: Path) -> Check:
     check = Check("query-boundary", "查詢邊界：允許清單以外沒有 SELECT 或 MongoDB 讀取（H-03）")
     app_dir = root / APP_DIR
@@ -253,6 +267,8 @@ def check_query_boundary(root: Path) -> Check:
     if not allowlist:
         check.fail(f"讀不到允許清單：{ALLOWLIST_SPEC} 中找不到任何 AL-xx")
     queries_dir = root / QUERIES_DIR
+    # AL-23 的候選呼叫：（位置, 是否符合放行條件）。全部看完後才知道是不是恰好一處。
+    aggregate_calls: list[tuple[str, bool]] = []
 
     for path in walk_files(app_dir):
         if queries_dir in path.parents:
@@ -279,7 +295,11 @@ def check_query_boundary(root: Path) -> Check:
                 if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
                     continue
                 attr = node.func.attr
-                if attr in MONGO_READ_METHODS:
+                if attr == "aggregate":
+                    first = node.args[0] if node.args else None
+                    eligible = name == MONGO_RUNNER_FILE and _is_render_pipeline_call(first)
+                    aggregate_calls.append((f"{name}:{node.lineno}", eligible))
+                elif attr in MONGO_READ_METHODS:
                     check.fail(
                         f"{name}:{node.lineno}: 呼叫 .{attr}()，視為 MongoDB 讀取；"
                         f"讀取只能寫在 {QUERIES_DIR}/（字串搜尋請改用 in 或 index）"
@@ -306,7 +326,30 @@ def check_query_boundary(root: Path) -> Check:
                     check.note(f"{name}:{lineno}: 允許清單 {detail}")
                 else:
                     check.fail(f"{name}:{lineno}: {detail}")
+
+    _judge_aggregate_calls(check, aggregate_calls, allowlist)
     return check
+
+
+def _judge_aggregate_calls(
+    check: Check, calls: list[tuple[str, bool]], allowlist: set[str]
+) -> None:
+    """AL-23：`.aggregate()` 只在三個條件同時成立時放行，其他一律視為 MongoDB 讀取。"""
+    only_one = len(calls) == 1
+    for where, eligible in calls:
+        if eligible and only_one and MONGO_RUNNER_AL in allowlist:
+            check.note(f"{where}: 允許清單 {MONGO_RUNNER_AL}（執行 MongoDB 查詢檔）")
+            continue
+        if not eligible:
+            reason = (
+                f"只有 {MONGO_RUNNER_FILE} 中第一個參數直接是 render_pipeline(...) 的呼叫"
+                f"可以放行（{MONGO_RUNNER_AL}）"
+            )
+        elif not only_one:
+            reason = f"backend/app/ 中有 {len(calls)} 處 .aggregate()，{MONGO_RUNNER_AL} 只允許一處"
+        else:
+            reason = f"{MONGO_RUNNER_AL} 不在 {ALLOWLIST_SPEC} 第 4 節的允許清單中"
+        check.fail(f"{where}: 呼叫 .aggregate()，視為 MongoDB 讀取；{reason}")
 
 
 # --------------------------------------------------------------------------

@@ -160,6 +160,86 @@ def test_mongodb_write_is_allowed(sample: Path) -> None:
     assert gate.check_query_boundary(sample).status == "pass"
 
 
+# AL-23（藍圖 3.0.21 P9-1）：執行 MongoDB 查詢檔的唯一呼叫點。
+RUNNER_FILE = "backend/app/queries/mongo.py"
+RUNNER_SOURCE = """\
+def run(database, query, params):
+    collection = database[query.collection]
+    return list(collection.aggregate(render_pipeline(query, params)))
+"""
+
+
+@pytest.fixture
+def with_al23(sample: Path) -> Path:
+    write(
+        sample,
+        "docs/spec/transactions.md",
+        ALLOWLIST_DOC + "| AL-23 | API-60 | 執行 MongoDB 查詢檔 | 無 |\n",
+    )
+    return sample
+
+
+def test_mongo_runner_aggregate_is_allowed(with_al23: Path) -> None:
+    write(with_al23, RUNNER_FILE, RUNNER_SOURCE)
+    check = gate.check_query_boundary(with_al23)
+    assert check.status == "pass", check.problems
+    assert any(f"{RUNNER_FILE}:3" in line and "AL-23" in line for line in check.info)
+
+
+def test_mongo_runner_in_other_file_fails(with_al23: Path) -> None:
+    write(with_al23, "backend/app/api/analytics.py", RUNNER_SOURCE)
+    check = gate.check_query_boundary(with_al23)
+    assert check.status == "fail"
+    assert any("backend/app/api/analytics.py:3" in p for p in check.problems)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # 經由變數：pipeline 可能在呼叫前被改過
+        "    pipeline = render_pipeline(query, params)\n"
+        "    return list(database[query.collection].aggregate(pipeline))\n",
+        # 在 render_pipeline 的結果後面再接自己寫的階段
+        "    return list(database[query.collection].aggregate("
+        'render_pipeline(query, params) + [{"$limit": 1}]))\n',
+        # 第一個參數不是 render_pipeline
+        '    return list(database[query.collection].aggregate([{"$match": {}}]))\n',
+        # 以關鍵字參數傳入
+        "    return list(database[query.collection].aggregate("
+        "pipeline=render_pipeline(query, params)))\n",
+    ],
+)
+def test_mongo_runner_without_direct_render_pipeline_fails(with_al23: Path, body: str) -> None:
+    write(with_al23, RUNNER_FILE, "def run(database, query, params):\n" + body)
+    check = gate.check_query_boundary(with_al23)
+    assert check.status == "fail"
+    assert any(f"{RUNNER_FILE}:" in p and "render_pipeline" in p for p in check.problems)
+
+
+def test_second_aggregate_call_fails_both(with_al23: Path) -> None:
+    write(with_al23, RUNNER_FILE, RUNNER_SOURCE + RUNNER_SOURCE.replace("def run", "def run2"))
+    check = gate.check_query_boundary(with_al23)
+    assert check.status == "fail"
+    assert any(f"{RUNNER_FILE}:3" in p and "只允許一處" in p for p in check.problems)
+    assert any(f"{RUNNER_FILE}:6" in p and "只允許一處" in p for p in check.problems)
+
+
+def test_second_aggregate_call_in_other_file_fails_both(with_al23: Path) -> None:
+    write(with_al23, RUNNER_FILE, RUNNER_SOURCE)
+    write(with_al23, "backend/app/events.py", RUNNER_SOURCE)
+    check = gate.check_query_boundary(with_al23)
+    assert check.status == "fail"
+    assert any(f"{RUNNER_FILE}:3" in p for p in check.problems)
+    assert any("backend/app/events.py:3" in p for p in check.problems)
+
+
+def test_mongo_runner_without_al23_in_spec_fails(sample: Path) -> None:
+    write(sample, RUNNER_FILE, RUNNER_SOURCE)
+    check = gate.check_query_boundary(sample)
+    assert check.status == "fail"
+    assert any("AL-23" in p and "允許清單" in p for p in check.problems)
+
+
 def test_missing_allowlist_spec_fails(sample: Path) -> None:
     (sample / "docs/spec/transactions.md").unlink()
     assert gate.check_query_boundary(sample).status == "fail"
