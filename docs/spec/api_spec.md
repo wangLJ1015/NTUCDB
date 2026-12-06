@@ -463,9 +463,9 @@ MongoDB 寫入失敗不回錯誤，也不影響回應（`nosql_spec.md` 第 4 �
 #### API-44 `POST /api/admin/grade-reports/{report_id}/approve`、API-45 `POST /api/admin/grade-reports/{report_id}/reject` 核准、退回或下架成績
 
 - 身分：管
-- 請求：無（`reject` 可帶 `reason`，只用於前端提示，不寫入資料庫）
+- 請求：`approve` 無；`reject` 必填 `expected_status`（`Pending` 表示退回待審的成績〔G3〕，`Published` 表示下架已公開的成績〔G4〕，即畫面上顯示的狀態），可帶 `reason`（只用於前端提示，不寫入資料庫）（12/6，藍圖 3.0.24 J17-1）
 - 回應：`200` `{report_id, status, reviewed_at}`
-- 錯誤：403 `self_review`（核准或退回 Pending 的成績時，投稿者是自己，R-13；下架已公開的成績不受限）；404；409 `state_conflict`（核准時不是 Pending；退回時不是 Pending 或 Published；另一位 Admin 已先處理）
+- 錯誤：403 `self_review`（核准或退回 Pending 的成績時，投稿者是自己，R-13；下架已公開的成績不受限）；404；409 `state_conflict`（核准時不是 Pending；退回時目前狀態與 `expected_status` 不同，例如要退回的待審成績已被另一位 Admin 核准；另一位 Admin 已先處理）；422（`expected_status` 缺少或不是 `Pending`、`Published`）
 - 寫入：W-22（G2～G4）　BR：BR-38、BR-45
 
 ### 7.4 管理紀錄
