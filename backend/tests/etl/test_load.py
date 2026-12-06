@@ -597,3 +597,86 @@ def test_annotation_sheet_and_scoring(conn: psycopg.Connection, tmp_path: Path) 
         annotation.score(
             conn, sheet, [filled("C", {url(7): {**offering, "tags": "不在清單的標籤"}})]
         )
+
+
+# ---- H-14：模型回送正文（放在最後，新增的文章不影響前面測試的筆數） ----------
+
+
+ECHOED = "合成的文章內文：模型把這段正文抄進了回應"
+
+
+def test_model_echoing_the_body_never_lands(
+    conn: psycopg.Connection, tmp_path: Path, monkeypatch, caplog
+) -> None:
+    """藍圖 3.0.24 J17-2（H-14）：模型或服務商把正文放進回應時，日誌、對應紀錄 CSV 的 detail、
+    Gemini 快取與資料庫寫入參數都不會出現該字串。Gemini 只換掉網路呼叫，其餘照常執行。"""
+    import io
+    import json
+    import logging
+    import urllib.error
+
+    from etl import gemini
+    from etl.articles import OUTCOME_FAILED, append_outcomes
+
+    written: list[object] = []
+    for name in ("execute", "executemany"):
+        original = getattr(psycopg.Cursor, name)
+
+        def recording(self, query, params=None, *args, _original=original, **kwargs):
+            written.append(params)
+            return _original(self, query, params, *args, **kwargs)
+
+        monkeypatch.setattr(psycopg.Cursor, name, recording)
+
+    replies = {
+        "#21": {"quality": ECHOED, "coolness": 2, "sweetness": 5, "substance": 3, "tags": [],
+               "course_count": 1},  # 欄位型態不對
+        "#23": {"quality": 4, "coolness": 2, "sweetness": 5, "substance": 3,
+                "tags": ["涼課", ECHOED], "course_count": 1, "note": ECHOED},  # 成功但夾帶正文
+    }  # fmt: skip
+
+    def fake_urlopen(request, timeout):
+        prompt = json.loads(request.data)["contents"][0]["parts"][0]["text"]
+        if "#22" in prompt:  # 服務商的錯誤回應帶著正文
+            raise urllib.error.HTTPError(
+                request.full_url, 400, "Bad Request", {}, io.BytesIO(ECHOED.encode())
+            )
+        reply = next(v for k, v in replies.items() if k in prompt)
+        text = json.dumps(reply, ensure_ascii=False)
+        body = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+        return io.BytesIO(json.dumps(body).encode())
+
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", fake_urlopen)
+    client = gemini.GeminiClient("key", tmp_path / "cache", min_interval=0)
+    ptt = FakePtt({url(n): ("[評價] 112-1 王五 資料結構", f"{ECHOED} #{n}") for n in (21, 22, 23)})
+    log = tmp_path / "outcomes.csv"
+    caplog.set_level(logging.DEBUG)
+    stats = run(
+        pipeline(conn, ptt, client),
+        datetime(2020, 1, 1, tzinfo=UTC),
+        on_progress=lambda n, outcome: append_outcomes(log, [outcome]),
+    )
+    by_url = {r.url: r for r in stats.rows}
+    assert by_url[url(21)].outcome == OUTCOME_FAILED
+    assert by_url[url(21)].detail == "欄位 quality 的型態不對：str"
+    assert by_url[url(22)].outcome == OUTCOME_FAILED
+    assert by_url[url(22)].detail == "Gemini 回應 HTTP 400"
+    assert by_url[url(23)].outcome == OUTCOME_REVIEW
+
+    assert ECHOED not in caplog.text
+    assert ECHOED not in log.read_text(encoding="utf-8-sig")
+    cached = list((tmp_path / "cache").iterdir())
+    assert len(cached) == 1  # 只有成功的那篇寫入快取
+    assert ECHOED not in cached[0].read_text(encoding="utf-8")
+    assert written and all(ECHOED not in repr(params) for params in written)
+    tags = conn.execute(
+        """
+        SELECT t.tag FROM remark_tag AS t
+        JOIN external_review AS e ON e.remark_id = t.remark_id
+        JOIN external_article AS a ON a.article_id = e.article_id
+        WHERE a.original_url = %(url)s
+        """,
+        {"url": url(23)},
+    ).fetchall()
+    conn.rollback()
+    assert tags == [("涼課",)]

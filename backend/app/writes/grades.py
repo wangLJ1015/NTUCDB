@@ -116,19 +116,26 @@ def submit(
 
 
 def review(
-    tx: Tx, admin_id: int, admin_user_id: int, report_id: int, approve: bool
+    tx: Tx,
+    admin_id: int,
+    admin_user_id: int,
+    report_id: int,
+    expected_status: str,
+    approve: bool,
 ) -> dict[str, Any]:
-    """W-22：核准（G2）只對 Pending；退回對 Pending（G3）或下架 Published（G4）。"""
+    """W-22：核准（G2）只對 Pending；退回對 Pending（G3），下架對 Published（G4）。
+
+    expected_status 是 Admin 畫面上顯示的狀態（核准一律為 Pending）。鎖定後讀到的狀態與它不同，
+    表示另一位 Admin 已先處理，回 409，不把退回待審的請求當成下架（T-02，藍圖 3.0.24 J17-1）。
+    """
     offering = tx.one(LOCK_OFFERING_OF_REPORT, {"report_id": report_id})
     if offering is None:
         raise not_found("找不到這份成績資料")
     report = tx.one(LOCK_REPORT, {"report_id": report_id})
     assert report is not None
     current = report["status"]
-    if approve and current != "Pending":
-        raise state_conflict("這份成績不是待審狀態，可能已由其他 Admin 處理")
-    if not approve and current not in {"Pending", "Published"}:
-        raise state_conflict("這份成績已經退回")
+    if current != expected_status:
+        raise state_conflict("這份成績的狀態已改變，可能已由其他 Admin 處理")
     if current == "Pending" and report["submitter_id"] == admin_user_id:
         raise ApiError(403, "self_review", "不能審核自己投稿的成績")
     row = tx.one(

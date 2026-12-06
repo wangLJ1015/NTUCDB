@@ -426,15 +426,19 @@ def grade_queue(
     )
 
 
-class GradeReviewBody(BaseModel):
+class GradeRejectBody(BaseModel):
+    # 畫面上顯示的狀態：Pending 為退回（G3）、Published 為下架（G4）（藍圖 3.0.24 J17-1）
+    expected_status: Literal["Pending", "Published"]
     reason: Reason = None  # 只用於前端提示，不寫入資料庫
 
 
 def _review_grade(
-    request: Request, viewer: Viewer, report_id: int, approve: bool
+    request: Request, viewer: Viewer, report_id: int, expected_status: str, approve: bool
 ) -> dict[str, Any]:
     admin_id, user_id = _admin(viewer)
-    return db_of(request).write(lambda tx: grades.review(tx, admin_id, user_id, report_id, approve))
+    return db_of(request).write(
+        lambda tx: grades.review(tx, admin_id, user_id, report_id, expected_status, approve)
+    )
 
 
 @router.post("/grade-reports/{report_id}/approve")
@@ -442,18 +446,18 @@ def approve_grade(
     report_id: int, request: Request, viewer: Viewer = Depends(require_admin)
 ) -> dict[str, Any]:
     """API-44（W-22，G2）。"""
-    return _review_grade(request, viewer, report_id, True)
+    return _review_grade(request, viewer, report_id, "Pending", True)
 
 
 @router.post("/grade-reports/{report_id}/reject")
 def reject_grade(
     report_id: int,
+    body: GradeRejectBody,
     request: Request,
-    body: GradeReviewBody | None = None,
     viewer: Viewer = Depends(require_admin),
 ) -> dict[str, Any]:
-    """API-45（W-22，G3、G4）。"""
-    return _review_grade(request, viewer, report_id, False)
+    """API-45（W-22，G3、G4）：目前狀態與 expected_status 不同時回 409（T-02）。"""
+    return _review_grade(request, viewer, report_id, body.expected_status, False)
 
 
 # ----------------------------------------------------------------------

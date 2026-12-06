@@ -160,6 +160,48 @@ def test_t02_two_admins_review_same_grade(world) -> None:
         }
 
 
+def test_t02_approve_and_reject_same_pending_grade(world) -> None:
+    """同時核准與退回同一份待審成績：恰好一方成功，退回不會變成下架（藍圖 3.0.24 J17-1）。"""
+    offering = world.offering()
+    submitter = world.user()
+    world.f.insert(
+        "grade_report", offering_id=offering["offering_id"], submitter_id=submitter["user_id"]
+    )
+    a, b = world.client(world.user(admin=True)), world.client(world.user(admin=True))
+    for round_no in range(ROUNDS):
+        report = world.f.insert(
+            "grade_report",
+            offering_id=offering["offering_id"],
+            submitter_id=submitter["user_id"],
+            status="Pending",
+        )
+        path = f"/api/admin/grade-reports/{report['report_id']}"
+        approve, reject = race(
+            partial(a.post, f"{path}/approve"),
+            partial(b.post, f"{path}/reject", json={"expected_status": "Pending"}),
+        )
+        assert sorted([approve.status_code, reject.status_code]) == [200, 409], round_no
+        loser = approve if approve.status_code == 409 else reject
+        assert loser.json()["error"]["code"] == "state_conflict", round_no
+        final = world.row(
+            "SELECT status FROM grade_report WHERE report_id = %(r)s", r=report["report_id"]
+        )["status"]
+        # 核准成功時最終必為 Published；不會是「先公開再被退回」
+        assert final == ("Published" if approve.status_code == 200 else "Rejected"), round_no
+    # 已公開的成績以 Published 下架照常成功
+    published = world.f.insert(
+        "grade_report",
+        offering_id=offering["offering_id"],
+        submitter_id=submitter["user_id"],
+        status="Published",
+    )
+    res = b.post(
+        f"/api/admin/grade-reports/{published['report_id']}/reject",
+        json={"expected_status": "Published"},
+    )
+    assert res.status_code == 200 and res.json()["status"] == "Rejected"
+
+
 # ----------------------------------------------------------------------
 # T-03 兩人同時送出同班次第一份成績
 # ----------------------------------------------------------------------
@@ -451,9 +493,15 @@ def test_t06_concurrent_moderation_leaves_one_log_per_change(world) -> None:
         final = world.row(
             "SELECT status FROM remark WHERE remark_id = %(r)s", r=remark["remark_id"]
         )["status"]
-        assert final == ok[-1].json()["status"] or final in {r.json()["status"] for r in ok}, (
-            round_no
-        )
+        # 依管理紀錄的順序核對最終狀態：最後一筆紀錄的動作決定最終狀態（藍圖 3.0.24 J17-3）
+        after = {"Hide": "Hidden", "Delete": "Deleted"}
+        assert final == after[logs[-1]["action"]], (round_no, logs, final)
+        if any(r.json()["status"] == "Deleted" for r in ok):
+            assert final == "Deleted", round_no
+            assert logs[-1]["action"] == "Delete", round_no
+        assert sorted(after[log["action"]] for log in logs) == sorted(
+            r.json()["status"] for r in ok
+        ), round_no
 
 
 def test_t06_failure_after_status_change_rolls_back_everything(world, monkeypatch) -> None:

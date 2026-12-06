@@ -114,19 +114,39 @@ def build_prompt(title: str, body: str) -> str:
     )
 
 
-def parse_extraction(payload: dict, model: str) -> Extraction:
-    """驗證 Gemini 的輸出；分數超出 1–5 或缺欄位時報錯，不自行修正。"""
+SCORE_FIELDS = ("quality", "coolness", "sweetness", "substance")
+
+
+def _int_field(payload: dict, name: str) -> int:
+    if name not in payload:
+        raise GeminiError(f"輸出缺少欄位 {name}")
+    value = payload[name]
     try:
-        scores = [int(payload[name]) for name in ("quality", "coolness", "sweetness", "substance")]
-        course_count = int(payload["course_count"])
-        raw_tags = payload["tags"]
-    except (KeyError, TypeError, ValueError) as exc:
-        raise GeminiError(f"輸出缺少欄位或型態不對：{payload!r}") from exc
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        # 錯誤訊息只留欄位名稱與型態，不帶模型的輸出（可能抄了文章內文，H-14）
+        raise GeminiError(f"欄位 {name} 的型態不對：{type(value).__name__}") from None
+
+
+def parse_extraction(payload: dict, model: str) -> Extraction:
+    """驗證 Gemini 的輸出；分數超出 1–5 或缺欄位時報錯，不自行修正。
+
+    錯誤訊息只含欄位名稱與型態，不含模型輸出的任何內容，也不串接原例外（藍圖 3.0.24 J17-2）。
+    """
+    if not isinstance(payload, dict):
+        raise GeminiError(f"輸出不是 JSON 物件：{type(payload).__name__}")
+    scores = [_int_field(payload, name) for name in SCORE_FIELDS]
+    course_count = _int_field(payload, "course_count")
+    if "tags" not in payload:
+        raise GeminiError("輸出缺少欄位 tags")
+    raw_tags = payload["tags"]
+    if not isinstance(raw_tags, list):
+        raise GeminiError(f"欄位 tags 的型態不對：{type(raw_tags).__name__}")
     if not all(1 <= score <= 5 for score in scores):
         raise GeminiError(f"分數超出 1–5：{scores}")
     tags: list[str] = []
     for tag in raw_tags:
-        if tag in TAG_VOCABULARY and tag not in tags:
+        if isinstance(tag, str) and tag in TAG_VOCABULARY and tag not in tags:
             tags.append(tag)
     return Extraction(*scores, tuple(sorted(tags[:MAX_TAGS])), max(course_count, 1), model)
 
@@ -203,15 +223,16 @@ class GeminiClient:
                 return json.loads(text)
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode("utf-8", errors="replace")
+                # 服務商的回應只用來判斷配額，不放進錯誤訊息（藍圖 3.0.24 J17-2）
                 if exc.code == 429:
                     if "PerDay" in detail or "per day" in detail.lower():
-                        raise QuotaExhausted("Gemini 每日配額已用盡") from exc
+                        raise QuotaExhausted("Gemini 每日配額已用盡") from None
                     time.sleep(min(60, 10 * (attempt + 1)))
                     continue
                 if exc.code >= 500:
                     time.sleep(5 * (attempt + 1))
                     continue
-                raise GeminiError(f"Gemini 回應 {exc.code}：{detail[:300]}") from exc
+                raise GeminiError(f"Gemini 回應 HTTP {exc.code}") from None
             except (
                 urllib.error.URLError,
                 TimeoutError,

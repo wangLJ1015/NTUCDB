@@ -277,6 +277,65 @@ def test_extraction_is_validated() -> None:
         parse_extraction({"quality": 3}, "m")
 
 
+ECHOED = "合成的文章內文：這段文字不能出現在任何錯誤訊息裡"
+
+
+def _message_chain(exc: BaseException) -> str:
+    """例外與它串接的所有例外（traceback 會印出的部分）的訊息。"""
+    import traceback
+
+    return "".join(traceback.format_exception(exc))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"quality": ECHOED, "coolness": 2, "sweetness": 5, "substance": 3, "tags": [],
+         "course_count": 1},
+        {"quality": 3, "coolness": 2, "sweetness": 5, "substance": 3, "tags": ECHOED,
+         "course_count": {"text": ECHOED}},
+        {"quality": 3, "coolness": 2, "sweetness": 5, "substance": 3, "tags": [],
+         "note": ECHOED},
+        [ECHOED],
+    ],
+)  # fmt: skip
+def test_extraction_errors_do_not_echo_the_model_output(payload) -> None:
+    """藍圖 3.0.24 J17-2：錯誤訊息只留欄位名稱與型態，不帶模型輸出（H-14）。"""
+    with pytest.raises(GeminiError) as info:
+        parse_extraction(payload, "m")
+    assert ECHOED not in _message_chain(info.value)
+
+
+def test_extraction_error_names_the_field() -> None:
+    with pytest.raises(GeminiError, match="quality.*str"):
+        parse_extraction({"quality": ECHOED}, "m")
+    with pytest.raises(GeminiError, match="缺少欄位 tags"):
+        parse_extraction(
+            {"quality": 3, "coolness": 2, "sweetness": 5, "substance": 3, "course_count": 1}, "m"
+        )
+
+
+def test_http_error_keeps_only_the_status_code(monkeypatch, tmp_path) -> None:
+    """非重試的 HTTP 錯誤：錯誤訊息只有狀態碼，不帶服務商的回應（J17-2）。"""
+    import io
+    import urllib.error
+
+    from etl import gemini
+
+    def fail(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 400, "Bad Request", {}, io.BytesIO(ECHOED.encode())
+        )
+
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", fail)
+    client = gemini.GeminiClient("key", tmp_path, min_interval=0)
+    with pytest.raises(GeminiError) as info:
+        client.extract("https://example.test/a", "標題", ECHOED)
+    assert str(info.value) == "Gemini 回應 HTTP 400"
+    assert ECHOED not in _message_chain(info.value)
+    assert list(tmp_path.iterdir()) == []  # 失敗時不寫快取
+
+
 # ---- 查其他學期的範圍與對應紀錄 -----------------------------------------------
 
 
