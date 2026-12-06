@@ -3,7 +3,7 @@
 // （transactions.md 第 2 節）。以會自動等待的斷言判斷更新，不用固定秒數的等待。
 import type { Browser, Page } from "@playwright/test";
 
-import { apiAs, blockServerEvents, expect, gotoReady, login, test } from "./helpers";
+import { apiAs, asUser, blockServerEvents, expect, gotoReady, login, test } from "./helpers";
 
 /** 一個獨立的瀏覽器情境；username 為 null 時是訪客 */
 async function openBrowser(browser: Browser, username: string | null): Promise<Page> {
@@ -64,6 +64,46 @@ test.describe("同步（SSE）", () => {
       await expect(likeCount(entry)).toHaveText("25");
     } finally {
       await closeAll(member, visitor);
+    }
+  });
+
+  test("SSE 斷線期間的更新：重新連上後重新讀取，回到和伺服器一致（3.0.25 P10-2）", async ({ browser }) => {
+    const visitor = await openBrowser(browser, null);
+    let requests = 0;
+    let markReconnecting!: () => void;
+    const reconnecting = new Promise<void>((resolve) => (markReconnecting = resolve));
+    let endOutage!: () => void;
+    const outage = new Promise<void>((resolve) => (endOutage = resolve));
+    await visitor.route(
+      (url) => url.pathname === "/api/events",
+      async (route) => {
+        requests += 1;
+        // 第一次連線：連上後隨即中斷，瀏覽器在 100ms 後自動重連
+        if (requests === 1) return route.fulfill({ status: 200, contentType: "text/event-stream", body: "retry: 100\n\n" });
+        // 重連的請求先擋住，模擬網路中斷；這段期間後端廣播的事件都收不到
+        if (requests === 2) {
+          markReconnecting();
+          await outage;
+        }
+        return route.fallback();
+      },
+    );
+    try {
+      await gotoReady(visitor, "/courses/IM3009");
+      const entry = visitor.locator(".review", { hasText: "每週的 SQL 作業很練功" });
+      await expect(likeCount(entry)).toHaveText("24");
+      await reconnecting;
+
+      // 斷線期間別人按讚，remark.liked 事件沒有送到這個畫面
+      expect(await asUser("mingyu", "PUT", "/remarks/9001/like")).toBe(200);
+      await expect(likeCount(entry)).toHaveText("24");
+
+      // 網路恢復、重新連上後，同步事件涵蓋的查詢重新讀取
+      endOutage();
+      await expect(likeCount(entry)).toHaveText("25");
+    } finally {
+      endOutage();
+      await closeAll(visitor);
     }
   });
 
@@ -283,6 +323,14 @@ test.describe("併行衝突（T-01～T-05）", () => {
       }
       await author.getByLabel("內文").fill("整併同時送出的評價。");
 
+      // 整併前 EE2001 的所有評價（各種狀態）
+      const before: number[] = [];
+      for (const status of ["Pending", "Published", "Hidden", "Rejected", "Deleted"]) {
+        const page = await adminGet<{ items: { remark_id: number }[] }>(`/api/admin/remarks?status=${status}&course_code=EE2001&limit=100`);
+        before.push(...page.items.map((r) => r.remark_id));
+      }
+      expect(before.length).toBeGreaterThan(0);
+
       await admin.goto("/admin/merge");
       await admin.getByLabel("舊課號（來源）").fill("EE2001");
       await admin.getByLabel("新課號（目標）").fill("FL2045");
@@ -291,6 +339,7 @@ test.describe("併行衝突（T-01～T-05）", () => {
       const dialog = admin.getByRole("dialog");
       await dialog.getByLabel(/原因/).fill("併行展示");
 
+      const mergeResponse = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/admin/courses/EE2001/merge");
       await Promise.all([dialog.getByRole("button", { name: "執行整併" }).click(), author.getByRole("button", { name: "發表評價" }).click()]);
       await expect(admin.getByText("已完成整併")).toBeVisible();
       await expect(author.getByRole("heading", { name: "已送出評價" })).toBeVisible();
@@ -300,9 +349,16 @@ test.describe("併行衝突（T-01～T-05）", () => {
       const remarkId = Number(new URL(author.url()).pathname.split("/").pop());
       const res = await author.request.get(`/api/remarks/${remarkId}`);
       expect(((await res.json()) as { course_code: string }).course_code).toBe("FL2045");
-      // 整併前就存在的評價都有「移動」的管理紀錄；新評價若先寫入也會被記到，若等整併提交後才寫入則不需要
-      const moved = await adminGet<{ items: { remark: { remark_id: number } }[] }>("/api/admin/logs?target_type=remark&action=Move&course_code=FL2045&limit=100");
-      expect(moved.items.length).toBeGreaterThan(0);
+      // 與 scripts/concurrency_demo.py 相同的核對（3.0.25 P10-4）：整併前的每一份評價都有「移動」的管理紀錄，
+      // 紀錄筆數等於整併回應的 logged_remark_count。新評價若先寫入也會被記到；若等整併提交後才寫入，直接落在新課程而不需要紀錄
+      const { logged_remark_count: logged } = (await (await mergeResponse).json()) as { logged_remark_count: number };
+      const logs = await adminGet<{ items: { remark: { remark_id: number } }[] }>("/api/admin/logs?target_type=remark&action=Move&course_code=FL2045&limit=100");
+      const moved = logs.items.map((l) => l.remark.remark_id).filter((id) => before.includes(id) || id === remarkId);
+      expect(moved.length).toBe(logged);
+      expect(new Set(moved).size).toBe(moved.length);
+      for (const id of before) expect(moved).toContain(id);
+      expect([before.length, before.length + 1]).toContain(logged);
+      expect(moved.includes(remarkId)).toBe(logged === before.length + 1);
     } finally {
       await closeAll(admin, author);
     }
