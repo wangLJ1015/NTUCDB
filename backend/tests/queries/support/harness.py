@@ -20,7 +20,8 @@ from typing import Any
 
 import psycopg
 
-from app.queries import QueryFile, execute_sql, render_pipeline
+from app.queries import MongoResultError, QueryFile, execute_sql, render_pipeline
+from app.queries.mongo import check_documents as app_check_documents
 from app.queries.repository import check_params
 from tests.queries.support.dataset import Dataset
 from tests.queries.support.fake import FakeQueryRepository
@@ -43,13 +44,6 @@ PG_TYPE_OIDS: dict[str, dict[int, str]] = {
 _OID_NAMES = {oid: name for names in PG_TYPE_OIDS.values() for oid, name in names.items()}
 _OID_NAMES.update({1082: "date", 1114: "timestamp", 114: "json", 701: "double precision"})
 _OID_NAMES.update({700: "real", 1005: "smallint[]", 1007: "integer[]", 705: "unknown"})
-
-MONGO_PYTHON_TYPES: dict[str, tuple[type, ...]] = {
-    "string": (str,),
-    "int": (int,),
-    "double": (float, int),
-    "date": (datetime,),
-}
 
 Row = dict[str, Any]
 
@@ -108,21 +102,11 @@ def check_columns(query: QueryFile, columns: tuple[str, ...], type_oids: tuple[i
 
 
 def check_documents(query: QueryFile, documents: list[Row]) -> None:
-    expected = set(query.column_names)
-    for index, document in enumerate(documents, start=1):
-        if set(document) != expected:
-            raise ContractViolation(
-                f"{query.query_id}：第 {index} 筆的欄位與檔頭的 returns 不同"
-                f"（記得去掉 _id）。\n  預期：{sorted(expected)}\n  實際：{sorted(document)}"
-            )
-        for field in query.returns:
-            value = document[field.name]
-            allowed = MONGO_PYTHON_TYPES[field.type]
-            if isinstance(value, bool) or not isinstance(value, allowed):
-                raise ContractViolation(
-                    f"{query.query_id}：第 {index} 筆的 {field.name} 應為 {field.type}，"
-                    f"實際是 {type(value).__name__}（{value!r}）"
-                )
+    """與 API 回傳前的檢查相同（app.queries.mongo.check_documents，AL-23）。"""
+    try:
+        app_check_documents(query, documents)
+    except MongoResultError as exc:
+        raise ContractViolation(str(exc)) from None
 
 
 # ---- 比對 ------------------------------------------------------------------

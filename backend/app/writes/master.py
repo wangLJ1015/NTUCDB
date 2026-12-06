@@ -648,18 +648,30 @@ def merge(tx: Tx, admin_id: int, from_code: str, into_code: str, reason: str) ->
 # ----------------------------------------------------------------------
 
 
-def _check_transition(current: str, target: str, blocked: bool, deleting_value: str) -> None:
+# 不符合刪除前提時回傳的原因（state_machines.md 第 7 節 M2、M4、M6；pages.md P-17 顯示 409 的原因）
+DELETE_BLOCKED = {
+    "department": "系所底下仍有使用中的課程",
+    "instructor": "教師仍參與開課班次",
+    "course": "課程仍有開課班次、已併入其他課程，或有其他課程併入",
+}
+
+
+def _check_transition(
+    current: str, target: str, blocked: bool, deleting_value: str, reason: str = ""
+) -> None:
     if current == target:
         raise state_conflict("已經是這個狀態")
     if target == deleting_value and blocked:
-        raise state_conflict("不符合刪除的前提，仍有資料參照它")
+        raise state_conflict(f"不符合刪除的前提：{reason}")
 
 
 def set_department_status(tx: Tx, dept_code: str, status: str) -> dict[str, Any]:
     row = tx.one(LOCK_DEPT_TARGET, {"dept_code": dept_code})
     if row is None:
         raise not_found("找不到這個系所")
-    _check_transition(row["status"], status, row["blocked"], "Deleted")
+    _check_transition(
+        row["status"], status, row["blocked"], "Deleted", DELETE_BLOCKED["department"]
+    )
     tx.execute(SET_STATUS["department"], {"status": status, "key": dept_code})
     tx.emit("department.changed", dept_code=dept_code)
     return {"dept_code": dept_code, "status": status}
@@ -672,7 +684,9 @@ def set_instructor_status(tx: Tx, instructor_id: int, status: str) -> dict[str, 
     row = tx.one(LOCK_INSTRUCTOR_TARGET, {"instructor_id": instructor_id})
     if row is None:
         raise not_found("找不到這位教師")
-    _check_transition(row["status"], status, row["blocked"], "Deleted")
+    _check_transition(
+        row["status"], status, row["blocked"], "Deleted", DELETE_BLOCKED["instructor"]
+    )
     if status == "Active" and row["dept_code"] is not None:
         if parent is None or parent["dept_code"] != row["dept_code"]:
             raise RetryTransaction()
@@ -690,7 +704,7 @@ def set_course_status(tx: Tx, course_code: str, status: str) -> dict[str, Any]:
     row = tx.one(LOCK_COURSE_TARGET, {"course_code": course_code})
     if row is None:
         raise not_found("找不到這門課程")
-    _check_transition(row["status"], status, row["blocked"], "Deleted")
+    _check_transition(row["status"], status, row["blocked"], "Deleted", DELETE_BLOCKED["course"])
     if status == "Active":
         if parent is None or parent["dept_code"] != row["dept_code"]:
             raise RetryTransaction()

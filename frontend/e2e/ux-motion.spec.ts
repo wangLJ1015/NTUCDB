@@ -1,32 +1,7 @@
 // 藍圖 3.0.18 UX-1～UX-4：互動與動態。共通限制的查核：按讚、展開與表單錯誤在一般模式與
 // reducedMotion: 'reduce' 下各走一次，最後的結果相同；減少動態時沒有位移、縮放與晃動。
-import { expect, test, type Page } from "@playwright/test";
+import { asUser, blockServerEvents, expect, gotoReady, login, slowApi, test } from "./helpers";
 
-import { login } from "./helpers";
-
-/** 在同一個分頁中以另一位使用者的身分呼叫模擬後端，模擬「別人」的操作經由 SSE 同步過來 */
-async function asUser(page: Page, userId: number, method: string, path: string, body: unknown = {}): Promise<number> {
-  return page.evaluate(
-    async ([uid, m, p, b]) => {
-      // 由 Vite 提供的同一個模組，與頁面使用的模擬後端共用資料
-      const url = "/src/mock/server.ts";
-      const mock = (await import(/* @vite-ignore */ url)) as { handleMockRequest: (m: string, p: string, b: unknown) => Promise<{ status: number }> };
-      const saved = window.sessionStorage.getItem("ntucdb_mock_session");
-      window.sessionStorage.setItem("ntucdb_mock_session", String(uid));
-      try {
-        return (await mock.handleMockRequest(m, p, b)).status;
-      } finally {
-        // 回應後才廣播事件（setTimeout），所以事件觸發的重新讀取會用原本的登入身分
-        if (saved === null) window.sessionStorage.removeItem("ntucdb_mock_session");
-        else window.sessionStorage.setItem("ntucdb_mock_session", saved);
-      }
-    },
-    [userId, method, path, body] as const,
-  );
-}
-
-const MINGYU = 5;
-const ADMIN_KUAN = 2;
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test.describe(`動態（reducedMotion: ${reducedMotion}）`, () => {
@@ -34,7 +9,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     test("按讚：結果顯示在按鈕上，讚數只換有變的位數；連按兩次會反轉，結果與伺服器一致", async ({ page }) => {
       await login(page, "alice");
-      await page.goto("/remarks/9002");
+      await gotoReady(page, "/remarks/9002");
       const like = page.getByRole("button", { name: /^(已)?讚/ });
       await expect(like).toHaveAttribute("aria-pressed", "false");
       await expect(like.locator(".rolling .visually-hidden")).toHaveText("11");
@@ -53,7 +28,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await expect(like).toHaveAttribute("aria-pressed", "false");
       await expect(like.locator(".rolling .visually-hidden")).toHaveText("11");
       await expect(like.locator(".rolling__glyph--out")).toHaveCount(0);
-      await page.reload();
+      // 依序送出的請求都完成後，伺服器的狀態與畫面一致（未讚、11），重新整理後也一樣
+      const server = async () => {
+        const res = await page.request.get("/api/remarks/9002");
+        const body = (await res.json()) as { liked_by_me: boolean; like_count: number };
+        return `${body.liked_by_me} ${body.like_count}`;
+      };
+      await expect.poll(server).toBe("false 11");
+      await gotoReady(page, "/remarks/9002");
       await expect(page.getByRole("button", { name: /^讚/ })).toHaveAttribute("aria-pressed", "false");
       await expect(page.getByRole("button", { name: /^讚/ }).locator(".rolling .visually-hidden")).toHaveText("11");
 
@@ -63,13 +45,13 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     });
 
     test("按讚失敗時數字與圖示回復原狀，訊息顯示在按鈕旁", async ({ page }) => {
+      // 擋掉同步事件，讓畫面停在已公開的狀態，再由業務經營者隱藏這篇評價
+      await blockServerEvents(page);
       await login(page, "alice");
-      await page.goto("/remarks/9002");
+      await gotoReady(page, "/remarks/9002");
       const like = page.getByRole("button", { name: /^讚/ });
       await expect(like).toBeVisible();
-      // 不發事件，讓畫面停在已公開的狀態，再由業務經營者隱藏這篇評價
-      await page.evaluate(() => window.localStorage.setItem("ntucdb_mock_events", "off"));
-      expect(await asUser(page, ADMIN_KUAN, "POST", "/admin/remarks/9002/hide", { reason: "測試" })).toBe(200);
+      expect(await asUser("admin_kuan", "POST", "/admin/remarks/9002/hide", { reason: "測試" })).toBe(200);
       await like.click();
       await expect(page.locator(".interactions").getByRole("alert")).toContainText("按讚失敗");
       await expect(like).toHaveAttribute("aria-pressed", "false");
@@ -163,7 +145,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await page.getByLabel("新密碼", { exact: true }).fill("another-password");
       await page.getByLabel("再輸入一次新密碼").fill("another-password");
       await page.getByRole("button", { name: "修改密碼" }).click();
-      await expect(page.getByText("目前的密碼不正確")).toBeVisible();
+      // API-05：422，details.field = current_password
+      await expect(page.getByText("密碼不正確", { exact: true })).toBeVisible();
       await expect(page.getByLabel("目前的密碼")).toBeFocused();
       await expect(page.getByLabel("目前的密碼")).toHaveAttribute("aria-invalid", "true");
       const shakes = await page.evaluate(() => (window as unknown as { __shakes: { cls: string; animation: string }[] }).__shakes);
@@ -216,13 +199,15 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     test("按讚前後「讚」按鈕寬度與「收藏」按鈕位置不變，9 變 10 也一樣（P8-r4 建議 2）", async ({ page }) => {
       await login(page, "mingyu");
-      await page.goto("/remarks/9004");
+      await gotoReady(page, "/remarks/9004");
       const like = page.getByRole("button", { name: /^(已)?讚/ });
       const bookmark = page.getByRole("button", { name: /收藏$/ });
       const count = like.locator(".rolling .visually-hidden");
       await expect(count).toHaveText("5");
       // 其他四位使用者按讚，經由同步事件更新成 9
-      for (const uid of [2, 3, 4, 8]) expect(await asUser(page, uid, "PUT", "/remarks/9004/like")).toBe(200);
+      for (const name of ["admin_kuan", "admin_mei", "alice", "very_long_username_layout_test"]) {
+        expect(await asUser(name, "PUT", "/remarks/9004/like")).toBe(200);
+      }
       await expect(count).toHaveText("9");
       await expect(like.locator(".rolling__glyph--out")).toHaveCount(0);
 
@@ -287,7 +272,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await login(page, "alice");
       await page.goto("/remarks/9002");
       await expect(page.getByText("考古題在系學會借得到。")).toBeVisible();
-      expect(await asUser(page, MINGYU, "POST", "/remarks/9002/comments", { content: "別人剛留的言" })).toBe(201);
+      expect(await asUser("mingyu", "POST", "/remarks/9002/comments", { content: "別人剛留的言" })).toBe(201);
       const fresh = page.locator(".comment", { hasText: "別人剛留的言" });
       await expect(fresh).toHaveClass(/\bfresh\b/);
       await expect(page.locator("[aria-live=polite].visually-hidden")).toContainText("新留言：別人剛留的言");
@@ -348,7 +333,7 @@ test("整列連結滑過換淡底色，不縮放；按鈕按下時縮放", async
 });
 
 test("換篩選時保留上一份結果，讀取超過 300ms 才淡化，不再顯示骨架", async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem("ntucdb_mock_delay", "900"));
+  await slowApi(page, 900);
   await page.goto("/search");
   await expect(page.locator(".results .result").first()).toBeVisible();
   const before = await page.locator(".results .result").count();

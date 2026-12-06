@@ -26,7 +26,7 @@ from app.api.common import (
 )
 from app.auth import Viewer, require_admin
 from app.external_url import InvalidArticleUrl, normalize_article_url
-from app.queries import QueryNotImplemented, SqlQueryRepository, render_pipeline
+from app.queries import QueryNotImplemented, SqlQueryRepository
 from app.writes import accounts, articles, grades, master, remarks
 
 router = make_router(prefix="/admin")
@@ -911,18 +911,21 @@ def analytics(
         items = db_of(request).read(lambda repo: repo.run(query_id, params))
         return {"query_id": query_id, "params": params, "items": items}
     mongo_params = _params_for(request, query_id, "mongo")
-    catalog = request.app.state.db.catalog_or_default()
-    pipeline = render_pipeline(catalog.mongo(query_id), mongo_params)  # 空白時 501
+    # N02 的 SQL 部分也先檢查完參數（由 MongoDB 結果產生的三個陣列除外），
+    # 參數有誤時直接回 422，不執行任何查詢（藍圖 3.0.23 P9-4）
+    sql_params = (
+        _params_for(request, "N02", "sql", skip={"course_codes", "view_counts", "visitor_counts"})
+        if query_id == "N02"
+        else {}
+    )
+    query = request.app.state.db.catalog_or_default().mongo(query_id)
     runner = request.app.state.mongo_runner
-    if runner is None:
+    # 查詢檔仍是空白，或沒有設定 MongoDB（MONGODB_URI）而無法執行時回 501。
+    if query.is_blank or runner is None:
         raise QueryNotImplemented(query_id)
-    query = catalog.mongo(query_id)
-    mongo_rows = runner(query.collection, pipeline)
+    mongo_rows = runner(query, mongo_params)  # AL-23
     if query_id == "N01":
         return {"query_id": query_id, "params": mongo_params, "items": mongo_rows}
-    sql_params = _params_for(
-        request, "N02", "sql", skip={"course_codes", "view_counts", "visitor_counts"}
-    )
     sql_params.update(
         course_codes=[r["course_code"] for r in mongo_rows],
         view_counts=[r["view_count"] for r in mongo_rows],

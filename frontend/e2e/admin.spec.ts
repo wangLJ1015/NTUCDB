@@ -1,7 +1,5 @@
 // 業務經營者的主要流程：審核評價、不能審自己的評價與成績、隱藏留言、管理紀錄、整併、主檔、分析。
-import { expect, test } from "@playwright/test";
-
-import { login, pendingQueries } from "./helpers";
+import { expect, login, pendingQueries, test } from "./helpers";
 
 test("核准待審的評價後從佇列移除，並出現在管理紀錄", async ({ page }) => {
   await login(page, "admin_mei");
@@ -136,18 +134,19 @@ test("X01 落差圖：正值的條用 accent、負值用灰色，數字標示正
   await login(page, "admin_mei");
   await page.goto("/admin/analytics?q=X01");
   const row = (code: string) => page.locator(".bar-chart__row", { hasText: code });
-  // 模擬資料依 query_catalog X01 要求 3～5 算出（P8-r6 建議 3）：IM3009 甜度第 3、A 以上比例第 1 名（最低）→ +67；EE2001 0 − 0.3333 → −33
-  await expect(row("IM3009").locator(".bar-chart__value")).toHaveText("+67 個百分位");
-  await expect(row("EE2001").locator(".bar-chart__value")).toHaveText("−33 個百分位");
+  // 種子資料中符合條件的五門課（依 query_catalog X01 要求 1～4 手算）：CSIE3010 甜度 0.5、A 以上比例 0.25 → +25；
+  // CSIE1212 甜度 0、A 以上比例 0.25 → −25
+  await expect(row("CSIE3010").locator(".bar-chart__value")).toHaveText("+25 個百分位");
+  await expect(row("CSIE1212").locator(".bar-chart__value")).toHaveText("−25 個百分位");
   const color = (code: string) => row(code).locator(".bar-chart__bar").evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(await color("IM3009")).toBe("rgb(177, 68, 32)");
-  expect(await color("EE2001")).toBe("rgb(106, 97, 91)");
+  expect(await color("CSIE3010")).toBe("rgb(177, 68, 32)");
+  expect(await color("CSIE1212")).toBe("rgb(106, 97, 91)");
   // 方向：正值在中線右側、負值在左側
   const box = async (code: string) => (await row(code).locator(".bar-chart__bar").boundingBox())!;
-  const track = (await row("IM3009").locator(".bar-chart__track").boundingBox())!;
+  const track = (await row("CSIE3010").locator(".bar-chart__track").boundingBox())!;
   const mid = track.x + track.width / 2;
-  expect((await box("IM3009")).x).toBeGreaterThanOrEqual(mid - 2);
-  const neg = await box("EE2001");
+  expect((await box("CSIE3010")).x).toBeGreaterThanOrEqual(mid - 2);
+  const neg = await box("CSIE1212");
   expect(neg.x + neg.width).toBeLessThanOrEqual(mid + 2);
 });
 
@@ -156,8 +155,8 @@ test("X01 以「口碑落差」與個百分位呈現，並列兩個排名與說�
   await page.goto("/admin/analytics?q=X01");
   const chart = page.locator(".bar-chart");
   await expect(chart.locator("figcaption")).toHaveText("口碑落差（個百分位）");
-  const row = chart.locator(".bar-chart__row", { hasText: "IM3009" });
-  await expect(row.locator(".bar-chart__detail")).toHaveText("甜度高於 67% 的課・A 以上比例高於 0% 的課");
+  const row = chart.locator(".bar-chart__row", { hasText: "CSIE3010" });
+  await expect(row.locator(".bar-chart__detail")).toHaveText("甜度高於 50% 的課・A 以上比例高於 25% 的課");
   await expect(chart.locator(".bar-chart__row", { hasText: "CHIN1001" }).locator(".bar-chart__value")).toHaveText("0 個百分位");
   await expect(chart.locator(".bar-chart__note")).toHaveText(
     "在符合條件的課程中，分別依甜度與 A 以上比例排名；口碑落差為正，表示評價說它甜的程度超過它實際給分的程度，為負表示實際給分比口碑更甜。",
@@ -168,24 +167,25 @@ test("X01 以「口碑落差」與個百分位呈現，並列兩個排名與說�
   await expect(table.getByRole("columnheader", { name: "甜度排名" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "A 以上比例排名" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "gap" })).toHaveCount(0);
-  const imRow = table.getByRole("row", { name: /IM3009/ });
-  await expect(imRow.getByRole("cell", { name: "+67 個百分位" })).toBeVisible();
-  await expect(imRow.getByRole("cell", { name: "高於 67% 的課" })).toBeVisible();
-  await expect(imRow.getByRole("cell", { name: "高於 0% 的課" })).toBeVisible();
-  await expect(table.getByRole("row", { name: /EE2001/ }).getByRole("cell", { name: "−33 個百分位" })).toBeVisible();
+  const csRow = table.getByRole("row", { name: /CSIE3010/ });
+  await expect(csRow.getByRole("cell", { name: "+25 個百分位" })).toBeVisible();
+  await expect(csRow.getByRole("cell", { name: "高於 50% 的課" })).toBeVisible();
+  await expect(csRow.getByRole("cell", { name: "高於 25% 的課" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /CSIE1212/ }).getByRole("cell", { name: "−25 個百分位" })).toBeVisible();
 });
 
-test("X01 模擬資料符合查詢定義：百分位為（名次 − 1）÷（課程數 − 1）、依口碑落差絕對值排序、方向篩選（P8-r6 建議 3）", async ({ page }) => {
+test("X01 符合查詢定義：百分位為（名次 − 1）÷（課程數 − 1）、依口碑落差絕對值排序、方向篩選（P8-r6 建議 3）", async ({ page }) => {
   await login(page, "admin_mei");
   await page.goto("/admin/analytics?q=X01");
   const table = page.getByRole("table");
   const codes = () => table.locator("tbody tr").evaluateAll((rows) => rows.map((r) => r.querySelector("td, th")?.textContent ?? ""));
-  await expect(table.locator("tbody tr")).toHaveCount(4);
-  // 四門課的百分位只會是 0、33、67、100；依 |gap| 由大到小，同值依課號
-  expect((await codes()).map((c) => c.match(/[A-Z]+\d+/)?.[0])).toEqual(["IM3009", "CSIE3010", "EE2001", "CHIN1001"]);
+  // 種子資料中已公開評價至少 3 篇、且有已公開成績的最終課程共五門（FL2045 只有 2 篇）
+  await expect(table.locator("tbody tr")).toHaveCount(5);
+  // 五門課的百分位只會是 0、25、50、75、100；依 |gap| 由大到小，同值依課號
+  expect((await codes()).map((c) => c.match(/[A-Z]+\d+/)?.[0])).toEqual(["CSIE1212", "CSIE3010", "EE2001", "CHIN1001", "IM3009"]);
   for (const cell of await table.locator("tbody td").allTextContents()) {
     const pct = cell.match(/^高於 (\d+)% 的課$/);
-    if (pct) expect(["0", "33", "67", "100"]).toContain(pct[1]);
+    if (pct) expect(["0", "25", "50", "75", "100"]).toContain(pct[1]);
   }
   // A 以上比例越高、排名百分位越高
   const csie = table.getByRole("row", { name: /CSIE3010/ });
@@ -195,14 +195,14 @@ test("X01 模擬資料符合查詢定義：百分位為（名次 − 1）÷（�
   await page.getByLabel("方向").selectOption("over");
   await page.getByRole("button", { name: "執行分析" }).click();
   await expect(page).toHaveURL(/direction=over/);
-  await expect(table.locator("tbody tr")).toHaveCount(1);
-  await expect(table.getByRole("row", { name: /IM3009/ })).toBeVisible();
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  expect((await codes()).map((c) => c.match(/[A-Z]+\d+/)?.[0])).toEqual(["CSIE3010", "EE2001"]);
 });
 
 test("審核時效圖表的標籤依台北日期顯示：period_start 以 UTC 回傳時不會早一天（P8-r6 問題 1）", async ({ page }) => {
   await login(page, "admin_mei");
-  await page.goto("/admin/analytics?q=X04");
-  // 模擬資料的 period_start 是 2025-11-16T16:00:00Z，即台北 11/17 00:00
+  await page.goto("/admin/analytics?q=X04&from_time=2025-11-17&to_time=2025-12-01&bucket=week");
+  // 後端回傳的 period_start 是 2025-11-16T16:00:00Z，即台北 11/17 00:00
   const labels = page.locator(".bar-chart__name, .bar-chart__label");
   await expect(page.locator(".bar-chart")).toBeVisible();
   const text = (await labels.allTextContents()).join(" | ");
@@ -225,9 +225,10 @@ test("台北 00:00～08:00 開啟時，日期參數的預設值依台北日期�
 
 test("教師趨勢圖表的學期用全站寫法，暑期顯示為「113-暑」（P8-r6 建議 4）", async ({ page }) => {
   await login(page, "admin_mei");
-  await page.goto("/admin/analytics?q=X02");
+  // 種子資料中鄭雅文（114）在 113 學年暑期有一篇已公開評價
+  await page.goto("/admin/analytics?q=X02&instructor_id=114&min_remarks=1");
   const chart = page.locator(".bar-chart");
-  await expect(chart.locator(".bar-chart__row", { hasText: "吳雅婷 113-暑" })).toBeVisible();
+  await expect(chart.locator(".bar-chart__row", { hasText: "鄭雅文 113-暑" })).toBeVisible();
   await expect(chart).not.toContainText("113-3");
 });
 

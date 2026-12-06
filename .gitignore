@@ -36,3 +36,6 @@ data/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# 端對端測試的種子資料（frontend/e2e/support/export-seed.ts 產生）
+.e2e/

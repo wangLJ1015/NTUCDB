@@ -1,5 +1,5 @@
 // 訪客的主要流程：首頁 → 搜尋 → 課程頁 → 單篇評價；需要登入的動作導向登入頁（pages.md 第 3 節）。
-import { expect, test } from "@playwright/test";
+import { PASSWORD, expect, gotoReady, test } from "./helpers";
 
 test("首頁有搜尋框與系所目錄，系所連到該系所的搜尋結果", async ({ page }) => {
   await page.goto("/");
@@ -86,12 +86,11 @@ test("找不到的課程與網址顯示 404 頁面", async ({ page }) => {
 });
 
 test("訪客按讚導向登入頁，登入後回到原頁", async ({ page }) => {
-  await page.goto("/courses/IM3009");
+  await gotoReady(page, "/courses/IM3009");
   await page.getByRole("button", { name: /^讚/ }).first().click();
   await expect(page).toHaveURL(/\/login\?next=%2Fcourses%2FIM3009/);
   await page.getByLabel("帳號或信箱").fill("alice");
-  const { MOCK_PASSWORD } = await import("../src/mock/seed");
-  await page.getByLabel("密碼").fill(MOCK_PASSWORD);
+  await page.getByLabel("密碼").fill(PASSWORD);
   await page.getByRole("button", { name: "登入", exact: true }).click();
   await expect(page).toHaveURL(/\/courses\/IM3009$/);
 });

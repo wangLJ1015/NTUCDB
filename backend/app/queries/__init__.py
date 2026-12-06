@@ -6,7 +6,7 @@
 
 from app.queries.contract import Field, QueryFile, QueryFileError, parse_query_file
 from app.queries.loader import QueryCatalog, QueryNotImplemented, get_catalog
-from app.queries.mongo import render_pipeline
+from app.queries.mongo import MongoQueryRunner, MongoResultError, render_pipeline
 from app.queries.repository import (
     QueryParamError,
     QueryRepository,
@@ -17,6 +17,8 @@ from app.queries.repository import (
 
 __all__ = [
     "Field",
+    "MongoQueryRunner",
+    "MongoResultError",
     "QueryCatalog",
     "QueryFile",
     "QueryFileError",
