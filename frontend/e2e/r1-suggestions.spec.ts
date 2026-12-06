@@ -1,17 +1,15 @@
 // P8-r1 建議 5～10 的回歸測試（wangLJ1015 裁決照建議處理）。
-import { expect, test } from "@playwright/test";
-
-import { login } from "./helpers";
+import { apiAs, blockServerEvents, expect, gotoReady, login, slowApi, test } from "./helpers";
 
 test("課程頁的評價列表按讚時立即更新（樂觀更新），不必等伺服器回應", async ({ page }) => {
   await login(page, "mingyu");
-  await page.goto("/courses/IM3009");
+  await gotoReady(page, "/courses/IM3009");
   const review = page.locator(".review", { hasText: "每週的 SQL 作業很練功" });
   const like = review.getByRole("button", { name: /^讚/ });
   await expect(like).toHaveAttribute("aria-pressed", "false");
   await expect(like).toContainText("24");
   // 伺服器回應延遲 3 秒：按下後畫面要先更新
-  await page.evaluate(() => window.localStorage.setItem("ntucdb_mock_delay", "3000"));
+  await slowApi(page, 3000);
   await like.click();
   await expect(review.getByRole("button", { name: /^已讚/ })).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   await expect(review.getByRole("button", { name: /^已讚/ })).toContainText("25", { timeout: 1000 });
@@ -89,18 +87,18 @@ test("CPU 變慢時按上一頁，輸入框仍跟著網址還原（網址更新�
 });
 
 test("一般使用者的操作遇到 409 時提示並自動重新讀取", async ({ page }) => {
+  // 擋掉同步事件，畫面不會先收到別處撤回的更新
+  await blockServerEvents(page);
   await login(page, "alice");
   await page.goto("/me");
   const withdraw = page.locator(".activity", { hasText: "今年改成每兩週一次作業" }).getByRole("button", { name: "撤回評價" });
   await expect(withdraw).toBeVisible();
-  // 先在別處撤回（直接呼叫模擬後端，模擬另一個分頁）；關掉同步事件，畫面不會先收到更新
-  await page.evaluate(async () => {
-    window.localStorage.setItem("ntucdb_mock_events", "off");
-    const { handleMockRequest } = await import("/src/mock/server.ts");
-    const me = await handleMockRequest("GET", "/me/activity?type=remark", undefined);
-    const item = (me.body as { items: { item_id: number; excerpt: string }[] }).items.find((i) => i.excerpt.startsWith("今年改成"))!;
-    await handleMockRequest("DELETE", `/remarks/${item.item_id}`, undefined);
-  });
+  // 先在別處撤回（同一個帳號在另一個瀏覽器）
+  const other = await apiAs("alice");
+  const me = (await (await other.get("/api/me/activity?type=remark")).json()) as { items: { item_id: number; excerpt: string }[] };
+  const item = me.items.find((i) => i.excerpt.startsWith("今年改成"))!;
+  expect((await other.delete(`/api/remarks/${item.item_id}`)).ok()).toBe(true);
+  await other.dispose();
   await withdraw.click();
   await page.getByRole("dialog").getByRole("button", { name: "撤回評價" }).click();
   // 提示放在全站的提示訊息（對話框會因重新讀取而關閉）

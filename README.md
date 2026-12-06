@@ -181,6 +181,8 @@ uv run --project backend python -m pytest backend/tests scripts/tests
 - 查詢的合約測試（`backend/tests/queries/`）：每個查詢一個測試檔，每個測試跑兩次，`[fake]` 用 Python 算出的預期結果，`[sql]`／`[mongo]` 執行 `backend/app/sql/queries/` 的查詢檔；查詢檔仍是空白時後者顯示為 `xfailed`（待完成）。走 `TEST_DATABASE_URL_DIRECT`，每次在名稱隨機的 schema 中進行，結束時刪除。組員怎麼寫查詢見 [`docs/team/sql_guide.md`](docs/team/sql_guide.md)。
 - API 的測試（`backend/tests/api/`）走 `TEST_DATABASE_URL_DIRECT`，每次在名稱隨機的 schema 中進行，結束時刪除；併行情境 T-01～T-07 各以多執行緒重複 20 輪，整組約需 15 分鐘。
 - schema 的測試（`backend/tests/schema/`）走 `TEST_DATABASE_URL_DIRECT`，在 test branch 的專用 schema `schema_test` 套用 migration，每次重建，不動 `public`。
+- 端對端測試（`npm run test:e2e --prefix frontend`，Playwright）：前端連到真的後端，後端由 `scripts/e2e_server.py` 啟動，走 `TEST_DATABASE_URL_DIRECT` 中名稱隨機的 schema 與 MongoDB 的 `MONGODB_TEST_DB_e2e_…` 資料庫，結束時刪除。資料是 `frontend/src/mock/seed.ts` 的虛構資料，每個測試開始前重新寫入，所以測試依序執行。第一次執行前要先安裝瀏覽器：`npx --prefix frontend playwright install chromium`。
+- 前端預設連到後端（`.env` 的 `VITE_API_MODE=real`）；沒有後端時可以設成 `mock`，改用前端內建的模擬後端開發畫面。
 - `python scripts/gate.py P1` 執行某一階段的關卡（測試、前端建置、查詢邊界、規格鎖定、機密掃描），結果寫到 `.gate/P1.json`。檢查項目見 `scripts/gate.py` 開頭與 `docs/plan/roadmap.md` 5.4 節。
 - Lint：`uv run --project backend ruff check .`、`uv run --project backend ruff format --check .`
 

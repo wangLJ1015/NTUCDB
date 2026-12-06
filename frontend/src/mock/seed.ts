@@ -152,7 +152,7 @@ export function createSeed(): MockDb {
     { user_id: 5, username: "mingyu", email: "mingyu@example.com", password: MOCK_PASSWORD, status: "Active", admin_id: null, created_at: ts("2024-03-02") },
     { user_id: 6, username: "spam_bot", email: "spam@example.com", password: MOCK_PASSWORD, status: "Suspended", admin_id: null, created_at: ts("2024-04-01") },
     { user_id: 7, username: "gone_user", email: "gone@example.com", password: MOCK_PASSWORD, status: "Deleted", admin_id: null, created_at: ts("2024-04-02") },
-    { user_id: 8, username: "a_very_long_username_for_layout_test", email: "long@example.com", password: MOCK_PASSWORD, status: "Active", admin_id: null, created_at: ts("2024-05-01") },
+    { user_id: 8, username: "very_long_username_layout_test", email: "long@example.com", password: MOCK_PASSWORD, status: "Active", admin_id: null, created_at: ts("2024-05-01") },
   ];
 
   const departments: MDept[] = [
@@ -288,6 +288,8 @@ export function createSeed(): MockDb {
   const ee1141 = addOffering("EE2001", 114, 1, null, "電路學", [112], { schedule_text: "二 3–5", location_text: "電二 102" });
   const me1131 = addOffering("ME3003", 113, 1, null, "熱力學", [113], { schedule_text: "三 2–4", location_text: "工綜 204" });
   addOffering("IM2001", 114, 1, "01", "會計學原理", [102], { schedule_text: "一 3–4", location_text: "管二 101" });
+  // 暑期班次（分析頁以「113-暑」顯示學期）
+  const bdSummer = addOffering("IM5020", 113, 3, null, "巨量資料分析與應用", [114], { schedule_text: "一至五 2–4", location_text: "管一 401" });
 
   // ── 評價 ──
   const remarks: MRemark[] = [];
@@ -424,6 +426,7 @@ export function createSeed(): MockDb {
   addRemark({ kind: "external", offering_id: dbm1121, quality: 4, coolness: 2, sweetness: 3, substance: 5, score_source: "AI", author_id: null, article_id: 502, tags: ["分組報告"], created_at: "2024-01-15T10:02:00+08:00" });
   addRemark({ kind: "external", offering_id: dbm1131, quality: 4, coolness: 3, sweetness: 4, substance: 4, score_source: "Admin", author_id: null, article_id: 503, tags: ["給分甜"], created_at: "2025-02-02T18:40:00+08:00" });
   addRemark({ kind: "external", offering_id: dsa1131, quality: 5, coolness: 1, sweetness: 3, substance: 5, score_source: "AI", author_id: null, article_id: 506, tags: ["很硬"], created_at: "2025-05-01T20:00:00+08:00" });
+  addRemark({ offering_id: bdSummer, quality: 4, coolness: 4, sweetness: 4, substance: 3, author_id: 4, content: "暑期密集班，三週上完，每天都有實作。", created_at: ts("2025-08-20") });
 
   // ── 留言 ──
   const comments: MComment[] = [

@@ -154,6 +154,9 @@ export function InteractionButtons({ remark, invalidate = [] }: { remark: Remark
   const [failure, setFailure] = useState<string | null>(null);
   const { shown, toggleLike, toggleBookmark } = useInteractions(remark, invalidate, setFailure);
   const guard = (fn: () => void) => () => {
+    // 還不知道是否登入（API-04 尚未回應）時不動作：否則已登入的使用者會被導向登入頁再被送回來，
+    // 這次點擊也就消失了（接上真實後端後才出現，P9）
+    if (viewer.loading) return;
     if (!viewer.user) return navigate(login);
     setFailure(null);
     fn();

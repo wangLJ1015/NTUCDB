@@ -1,8 +1,6 @@
 // 查詢未完成（501）時以區塊為單位顯示 QueryPending，其他區塊照常（pages.md 4.1）；
 // 375px 寬度主要頁面沒有水平捲動（藍圖 P8 關卡、3.0.14 UI-2）。
-import { expect, test } from "@playwright/test";
-
-import { expectNoHorizontalScroll, login, pendingQueries } from "./helpers";
+import { expect, expectNoHorizontalScroll, login, pendingQueries, test } from "./helpers";
 
 test("評價查詢 U04 未完成時，只有評價區塊顯示等待提示，其他區塊仍可操作", async ({ page }) => {
   await pendingQueries(page, ["U04"]);
@@ -56,7 +54,7 @@ test.describe("375px 寬度沒有水平捲動", () => {
   const MEMBER_PAGES = ["/me", "/remarks/new?course=IM3009", "/grades/new", "/me/settings"];
   for (const path of MEMBER_PAGES) {
     test(`註冊使用者：${path}`, async ({ page }) => {
-      await login(page, "a_very_long_username_for_layout_test");
+      await login(page, "very_long_username_layout_test");
       await page.goto(path);
       await expect(page.locator(".loading")).toHaveCount(0);
       await expectNoHorizontalScroll(page);

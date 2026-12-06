@@ -146,7 +146,10 @@ def test_department_create_update_and_status(world, events) -> None:
     assert client.patch("/api/admin/departments/NOPE", json={"dept_name": "x"}).status_code == 404
     course = world.f.insert("course", dept_code="9990")
     path = "/api/admin/departments/9990/status"
-    assert client.put(path, json={"status": "Deleted"}).status_code == 409  # 仍有 Active 課程
+    res = client.put(path, json={"status": "Deleted"})  # 仍有 Active 課程
+    assert res.status_code == 409
+    # P-17 顯示 409 的原因：訊息指出是哪一項刪除前提（state_machines.md M2）
+    assert res.json()["error"]["message"] == "不符合刪除的前提：系所底下仍有使用中的課程"
     world.conn.execute(
         "UPDATE course SET status = 'Deleted' WHERE course_code = %(c)s",
         {"c": course["course_code"]},
@@ -200,6 +203,7 @@ def test_instructor_create_update_and_status(world) -> None:
         f"/api/admin/instructors/{busy['instructor_id']}/status", json={"status": "Deleted"}
     )
     assert res.status_code == 409
+    assert res.json()["error"]["message"] == "不符合刪除的前提：教師仍參與開課班次"
 
 
 def test_course_create_update_invalidates_summary_and_syncs_term(world) -> None:

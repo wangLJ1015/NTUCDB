@@ -1,5 +1,6 @@
 // 後端 API 的共用呼叫方式。錯誤格式見 docs/spec/api_spec.md 1.3。
-// VITE_API_MODE 不是 real 時改用前端內建的模擬後端（pages.md 4.1：P8 開發時預設使用模擬資料）。
+// 預設連到真的後端（藍圖 P9：關閉模擬資料）；VITE_API_MODE=mock 時改用前端內建的模擬後端，
+// 只在沒有後端時開發畫面用（pages.md 4.1）。
 
 export interface ApiErrorBody {
   code: string;
@@ -24,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-export const USE_MOCK = import.meta.env.VITE_API_MODE !== "real";
+export const USE_MOCK = import.meta.env.VITE_API_MODE === "mock";
 
 export type QueryValue = string | number | boolean | null | undefined | (string | number)[];
 

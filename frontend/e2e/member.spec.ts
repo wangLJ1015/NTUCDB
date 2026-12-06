@@ -1,7 +1,5 @@
 // 註冊使用者的主要流程：發表評價、按讚與收藏、留言、投稿成績、我的頁面、權限（pages.md 第 1、3 節）。
-import { expect, test } from "@playwright/test";
-
-import { login } from "./helpers";
+import { PASSWORD, expect, gotoReady, login, test } from "./helpers";
 
 test("發表站內評價：選班次、填分數與內文，送出後待審", async ({ page }) => {
   await login(page, "alice");
@@ -36,7 +34,7 @@ test("發表評價：沒選分數時欄位旁顯示錯誤，填寫的內容保�
 
 test("按讚與收藏，收藏出現在我的頁面", async ({ page }) => {
   await login(page, "mingyu");
-  await page.goto("/remarks/9001");
+  await gotoReady(page, "/remarks/9001");
   // 3.0.18 UX-2：結果直接顯示在按鈕上（「讚」與「已讚」）
   const like = page.getByRole("button", { name: /^(已)?讚/ });
   await expect(like).toHaveAttribute("aria-pressed", "false");
@@ -122,8 +120,7 @@ test("登入失敗顯示「帳號或密碼錯誤」；停權帳號顯示已停�
   await page.getByRole("button", { name: "登入", exact: true }).click();
   await expect(page.getByRole("alert").getByText("帳號或密碼錯誤")).toBeVisible();
   await page.getByLabel("帳號或信箱").fill("spam_bot");
-  const { MOCK_PASSWORD } = await import("../src/mock/seed");
-  await page.getByLabel("密碼").fill(MOCK_PASSWORD);
+  await page.getByLabel("密碼").fill(PASSWORD);
   await page.getByRole("button", { name: "登入", exact: true }).click();
   await expect(page.getByText("帳號已停權").first()).toBeVisible();
 });
@@ -135,7 +132,8 @@ test("註冊新帳號後自動登入；重複的使用者名稱顯示在欄位�
   await page.getByLabel("密碼", { exact: true }).fill("long-enough-1");
   await page.getByLabel("再輸入一次密碼").fill("long-enough-1");
   await page.getByRole("button", { name: "建立帳號" }).click();
-  await expect(page.getByText("這個 username 已被使用")).toBeVisible();
+  // pages.md 4.2：409 duplicate 在對應欄位顯示「已被使用」
+  await expect(page.getByText("已被使用", { exact: true })).toBeVisible();
   await page.getByLabel("使用者名稱").fill("new_student");
   await page.getByRole("button", { name: "建立帳號" }).click();
   await expect(page.getByText("目前登入：new_student")).toBeVisible();
