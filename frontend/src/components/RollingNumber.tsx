@@ -67,11 +67,17 @@ export function RollingNumber({ value }: { value: number }) {
     setState({ value, cells: advance(state.cells, text, value > state.value ? "up" : "down") });
   }
 
-  const remove = (ids: ReadonlySet<number>) => setState((s) => ({ ...s, cells: dropLeaving(s.cells, ids) }));
+  const settle = (el: HTMLElement, property: string, g: Glyph) => {
+    if (!g.out) return;
+    const done =
+      typeof el.getAnimations === "function" ? el.getAnimations().length === 0 : property === "opacity";
+    if (done) setState((s) => ({ ...s, cells: dropLeaving(s.cells, new Set([g.id])) }));
+  };
 
-  // 字元還沒畫出來（或進場的透明度還是 0）就被標成離開時，透明度沒有變化，不會產生 transition，
-  // 收不到 transitionend，這個字元就會一直疊在格子裡。每次更新後檢查：離開中的字元沒有進行中的
-  // 動畫就直接移除（接上真實後端後，連續收到同步事件時會出現，P9）
+  // 離開的字元在所有 transition 都結束後移除。字元還沒畫出來，或進場的透明度還是 0 就被標成離開時，
+  // 透明度沒有變化，不會有透明度的 transition（位移的 transition 可能還在進行），只等透明度的
+  // transitionend 會讓字元一直疊在格子裡（接上真實後端後，連續收到同步事件時出現，P9）。
+  // 所以每次更新後、以及任一個 transition 結束或取消時，都檢查離開的字元是否還有進行中的動畫。
   const root = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const leaving = [...(root.current?.querySelectorAll<HTMLElement>(".rolling__glyph--out") ?? [])];
@@ -94,9 +100,8 @@ export function RollingNumber({ value }: { value: number }) {
                   data-id={g.id}
                   data-out={g.out ?? undefined}
                   data-from={g.from ?? undefined}
-                  onTransitionEnd={(e) => {
-                    if (e.propertyName === "opacity" && g.out) remove(new Set([g.id]));
-                  }}
+                  onTransitionEnd={(e) => settle(e.currentTarget, e.propertyName, g)}
+                  onTransitionCancel={(e) => settle(e.currentTarget, e.propertyName, g)}
                 >
                   {g.ch}
                 </span>

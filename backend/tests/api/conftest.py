@@ -107,9 +107,9 @@ def make_settings() -> Settings:
         ai_jobs_enabled=False,
         current_academic_year=115,
         current_term=1,
-        # API 測試的 app 不連 MongoDB：需要 MongoDB 的測試自己換上暫時集合（test_analytics_mongo.py）
-        # 或記憶體中的 sink。_env_file=None 擋不住環境變數，CI 有設 MONGODB_URI，所以明確關掉，
-        # 本機與 CI 的結果才會一致
+        # API 測試的 app 不連 MongoDB：需要 MongoDB 的測試自己換上暫時集合
+        # （test_analytics_mongo.py）或記憶體中的 sink。_env_file=None 擋不住環境變數，
+        # CI 有設 MONGODB_URI，所以明確關掉，本機與 CI 的結果才會一致
         mongodb_uri=None,
     )
 
