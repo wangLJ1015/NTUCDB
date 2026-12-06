@@ -144,12 +144,15 @@ T-01～T-07 已在 2.1 節說明；其餘寫入動作依同樣的方式分析如
 | AL-14 | W-23 | 上述班次上所有評價（不論狀態）的 `remark_id`，直接作為 `Move` 紀錄的來源（新增並讀取在同一個語句） | 不另外鎖；班次已由 AL-13 鎖住 |
 | AL-15 | W-24（API-56） | 先由班次代號找到其課程並鎖住課程列，再鎖班次列並讀取 `course_code`、`status`、`academic_year`、`term`（要求班次與課程為 Active，並判斷是否要讓摘要失效）。兩次讀到的課程不同（期間發生整併）時整筆重試 | 課程列 `FOR NO KEY UPDATE`，班次列 `FOR UPDATE`；順序符合第 1 節 |
 | AL-16 | W-25、W-26 | 依 `username` 找到的帳號：`user_id`、`account_status`、是否已有 `ADMIN` 列 | `FOR UPDATE`（只鎖 `app_user` 列） |
-| AL-17 | API-62 健康檢查 | 不讀任何表的連線測試語句 | 無。這是允許清單中唯一不在寫入交易內的例外（11/12 裁決，檢查 5） |
+| AL-17 | API-62 健康檢查 | 不讀任何表的連線測試語句 | 無。這是允許清單中不在寫入交易內的例外（11/12 裁決，檢查 5）；另一個是 AL-23 |
 | AL-18 | W-04、W-18、W-24、W-30（恢復時） | 被參照的主檔列的 `status`：班次（W-04、W-18）；系所、課程、教師（W-24 新增或修改時參照的列；W-30 恢復時的上層系所或課程，由目標列的外鍵找到，在鎖目標列之前取得） | `FOR SHARE`，依第 1 節的順序（上層先於下層）；與 W-30 的 `FOR UPDATE` 互斥（R-01） |
 | AL-19 | W-24（修改失敗時）、W-30 | 目標主檔列的 `status`；W-30 另檢查刪除前提：系所有沒有 Active 的課程；教師有沒有參與任何班次；課程有沒有任何班次、`merged_into`、有沒有其他課程併入（`state_machines.md` 第 7 節） | 目標列 `FOR UPDATE`；前提檢查只回答有或沒有，不另外鎖 |
 | AL-20 | W-23 | 來源與目標兩門課在 `COURSE_TERM` 中有沒有相同的 (`academic_year`, `term`)，有的話回傳這些學期（11/16，3.0.4） | 不另外鎖：兩門課已由 AL-12 以 `FOR UPDATE` 鎖住，而新增 `COURSE_TERM` 的 W-24 與 ETL 都要先鎖住課程列（AL-18、AL-15），會等整併提交 |
 | AL-21 | W-24（API-55、API-56） | API-55：`ON CONFLICT DO NOTHING` 沒有新增時，該課該學期 `COURSE_TERM` 的 `course_name`（11/16，3.0.4）。API-56 改學期時：班次原學期 `COURSE_TERM` 的 `course_name`，用來在目標學期新增該課的 `COURSE_TERM`（12/2，藍圖 3.0.12 P5-9） | 不另外鎖：課程列已由 AL-18 鎖住；修改課名的 API-56 要先以 AL-15 鎖住同一門課，兩者互斥 |
 | AL-22 | W-23、W-24（API-54～56） | 一門課在 `COURSE_TERM` 中最新的 (`academic_year`, `term`) 與該列的 `course_name`，用來維持 `COURSE.course_name` 等於最新學期課名的冗餘（12/2，藍圖 3.0.12 P5-7） | 不另外鎖：課程列已由 AL-12（W-23）、AL-18（API-55）、AL-15（API-56）或 API-54 的 `UPDATE` 鎖住，新增或改動該課 `COURSE_TERM` 的交易都要先鎖課程列，彼此互斥 |
+| AL-23 | API-60（N01、N02 的 MongoDB 部分） | 執行組員撰寫的 MongoDB 查詢檔：以 `render_pipeline()` 由查詢檔產生 pipeline，直接交給 `aggregate()` 執行，不另寫任何讀取或 pipeline 階段。這是 SQL 查詢經由查詢檔執行的對應做法，不是 agent 撰寫的讀取（12/6，藍圖 3.0.21 P9-1） | 無。不在寫入交易內；與 AL-17 同為非交易例外 |
+
+`scripts/gate.py` 對 AL-23 的判定：`backend/app/` 中的 `.aggregate()` 只有在 `backend/app/queries/mongo.py`、第一個參數直接是 `render_pipeline(...)` 的呼叫（不經由變數），而且整個 `backend/app/` 恰好只有這一處時才放行；其他 MongoDB 讀取一律違反 H-03。
 
 ### 4.1 H-03 的適用範圍（11/12 裁決，Q-08）
 

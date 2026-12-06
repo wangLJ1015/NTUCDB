@@ -48,7 +48,7 @@
 |---|---|
 | H-01 | `backend/app/sql/queries/` 中開始標記與結束標記之間的內容（`-- BEGIN SQL`／`-- END SQL`、`// BEGIN MONGO`／`// END MONGO`），只能在負責組員的 `sql/` 分支修改。組員可以請 AI 以學習助手的角色解釋、協助或直接產出查詢，但提交前要自己跑過測試、看懂內容，並能在展示時說明寫法。協調者、實作者、檢查者、交叉審查者執行各自的職責時，不得撰寫或修改這些內容。 |
 | H-02 | 不得用 ORM 或 query builder 產生查詢；所有 SQL 都要寫在看得到的 `.sql` 檔或程式字串中。 |
-| H-03 | `backend/app/` 中不得出現查詢檔以外的 `SELECT` 或 MongoDB 讀取。例外只有寫入交易內的鎖定與狀態檢查，以及健康檢查的連線測試，都要列在關卡腳本的允許清單上。ETL 與測試可以讀取資料庫，但不得重做 `docs/spec/query_catalog.md` 中任何查詢的功能。 |
+| H-03 | `backend/app/` 中不得出現查詢檔以外的 `SELECT` 或 MongoDB 讀取。例外只有寫入交易內的鎖定與狀態檢查、健康檢查的連線測試，以及執行 MongoDB 查詢檔 pipeline 的唯一呼叫點，都要列在關卡腳本的允許清單上。ETL 與測試可以讀取資料庫，但不得重做 `docs/spec/query_catalog.md` 中任何查詢的功能。 |
 | H-04 | 未經 wangLJ1015 同意，不得修改 `AGENTS.md`、`CONTRIBUTING.md`、`docs/roles/`、`docs/spec/`、`docs/plan/roadmap.md`、`docs/plan/tasks.md`、`scripts/gate.py`。不得關閉或改動其他組員負責的 Issue；`human-gate` Issue 只能由指定的組員關閉。 |
 | H-05 | 不得提交機密：`.env`、資料庫連線字串、API key、密碼。只能提交 `.env.example`。 |
 | H-06 | 業務資料不得硬刪除，一律改 status 欄位；外鍵的 Cascade 只能用在 `docs/spec/data_dictionary.md` 已核准的表。 |
