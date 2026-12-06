@@ -911,6 +911,13 @@ def analytics(
         items = db_of(request).read(lambda repo: repo.run(query_id, params))
         return {"query_id": query_id, "params": params, "items": items}
     mongo_params = _params_for(request, query_id, "mongo")
+    # N02 的 SQL 部分也先檢查完參數（由 MongoDB 結果產生的三個陣列除外），
+    # 參數有誤時直接回 422，不執行任何查詢（藍圖 3.0.23 P9-4）
+    sql_params = (
+        _params_for(request, "N02", "sql", skip={"course_codes", "view_counts", "visitor_counts"})
+        if query_id == "N02"
+        else {}
+    )
     query = request.app.state.db.catalog_or_default().mongo(query_id)
     runner = request.app.state.mongo_runner
     # 查詢檔仍是空白，或沒有設定 MongoDB（MONGODB_URI）而無法執行時回 501。
@@ -919,9 +926,6 @@ def analytics(
     mongo_rows = runner(query, mongo_params)  # AL-23
     if query_id == "N01":
         return {"query_id": query_id, "params": mongo_params, "items": mongo_rows}
-    sql_params = _params_for(
-        request, "N02", "sql", skip={"course_codes", "view_counts", "visitor_counts"}
-    )
     sql_params.update(
         course_codes=[r["course_code"] for r in mongo_rows],
         view_counts=[r["view_count"] for r in mongo_rows],

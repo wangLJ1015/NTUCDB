@@ -77,7 +77,7 @@ P6 關卡「API 延遲不受記錄影響」由 `backend/tests/api/test_behavior_
 ## 5 P6 期間的裁決（wangLJ1015，12/2～12/3）
 
 - P6-1 `interaction_events` 不存 `remark_kind`：取消按讚、取消收藏的寫入語句不讀評價種類（AL-03 不改），四種事件都不存，需要時以 `remark_id` 對回 PostgreSQL。`nosql_spec.md` 2.3 已同步修改（藍圖 3.0.13）。
-- P6-2 API-60 執行 N01、N02 的 MongoDB pipeline（`app.state.mongo_runner`）延到 P9：要呼叫 `.aggregate()`，需先新增允許清單項目並調整 `scripts/gate.py`。P6 期間 API-60 的 N01、N02 回 501。
+- P6-2 API-60 執行 N01、N02 的 MongoDB pipeline（`app.state.mongo_runner`）延到 P9：要呼叫 `.aggregate()`，需先新增允許清單項目並調整 `scripts/gate.py`。P6 期間 API-60 的 N01、N02 回 501。已於 P9 以 AL-23 接上（藍圖 3.0.21 P9-1）。
 - P6-3 互動事件可以反推使用者：修正規格第 3 節的說法，列為已知限制（第 6 節），程式不變。
 - P6-4 合成資料沒有舊課號的瀏覽：接受，見第 3 節。
 - P6-5 合成資料帶 `synthetic: true`，重新產生時只刪除這些文件。

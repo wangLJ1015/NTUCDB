@@ -28,6 +28,15 @@ N01_PARAMS = {
     "limit": 10,
 }
 
+N02_PARAMS = {
+    "since": "2026-01-01T00:00:00+08:00",
+    "until": "2026-02-01T00:00:00+08:00",
+    "top_n": 10,
+    "max_remarks": 5,
+    "recent_since": "2026-01-15T00:00:00+08:00",
+    "limit": 10,
+}
+
 
 def taipei(day: int, hour: int = 12, month: int = 1) -> datetime:
     return datetime(2026, month, day, hour, tzinfo=UTC) - timedelta(hours=8)
@@ -199,3 +208,35 @@ def test_blank_mongo_query_is_501_even_with_runner(app, world, mongo_db) -> None
     client = world.client(world.user(admin=True))
     res = client.get("/api/admin/analytics/N01", params=N01_PARAMS)
     assert res.status_code == 501 and res.json()["error"]["query_id"] == "N01"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"max_remarks": None},  # SQL 部分的必填參數缺少
+        {"recent_since": "2026-01-15"},  # 時間沒有時區
+        {"limit": "abc"},
+        {"top_n": None},  # MongoDB 部分的參數
+    ],
+)
+def test_n02_bad_params_are_422_before_any_query(app, world, change) -> None:
+    """N02 的兩部分參數都先檢查完，有誤時回 422，不呼叫 MongoDB（藍圖 3.0.23 P9-4）。"""
+    calls: list[str] = []
+
+    def runner(query: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
+        calls.append(query.query_id)
+        return []
+
+    params = {key: value for key, value in {**N02_PARAMS, **change}.items() if value is not None}
+    original = app.state.mongo_runner
+    app.state.mongo_runner = runner
+    try:
+        client = world.client(world.user(admin=True))
+        res = client.get("/api/admin/analytics/N02", params=params)
+        assert res.status_code == 422, res.text
+        assert calls == []
+        # 參數正確時才呼叫 MongoDB
+        assert client.get("/api/admin/analytics/N02", params=N02_PARAMS).status_code == 200
+        assert calls == ["N02"]
+    finally:
+        app.state.mongo_runner = original

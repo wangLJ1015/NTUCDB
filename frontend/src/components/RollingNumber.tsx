@@ -2,7 +2,7 @@
 // 每一位是一格：留在畫面上的字元在一般流中撐出寬度，離開的字元疊在同一格上淡出；
 // 進場用 @starting-style 的 transition，所以再次改變時會從目前的位置反轉，不必等動畫結束。
 // 動畫中的數字 aria-hidden，完整數字另外提供給螢幕閱讀器。
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { formatInt } from "../lib/format";
 
@@ -49,6 +49,16 @@ function advance(cells: Cells, text: string, dir: Dir): Cells {
   return next;
 }
 
+/** 移除已離開的字元（叫回來的字元 out 為 null，不受影響） */
+function dropLeaving(cells: Cells, ids: ReadonlySet<number>): Cells {
+  return (
+    cells
+      .map((cell) => cell.filter((g) => !ids.has(g.id) || g.out === null))
+      // 最左邊（陣列尾端）已經空掉的格子移除
+      .filter((cell, i, all) => cell.length > 0 || all.slice(i + 1).some((c) => c.length > 0))
+  );
+}
+
 export function RollingNumber({ value }: { value: number }) {
   const text = formatInt(value);
   const [state, setState] = useState(() => ({ value, cells: initial(text) }));
@@ -57,17 +67,22 @@ export function RollingNumber({ value }: { value: number }) {
     setState({ value, cells: advance(state.cells, text, value > state.value ? "up" : "down") });
   }
 
-  const remove = (cellIndex: number, id: number) =>
-    setState((s) => ({
-      ...s,
-      cells: s.cells
-        .map((cell, i) => (i === cellIndex ? cell.filter((g) => g.id !== id || g.out === null) : cell))
-        // 最左邊（陣列尾端）已經空掉的格子移除
-        .filter((cell, i, all) => cell.length > 0 || all.slice(i + 1).some((c) => c.length > 0)),
-    }));
+  const remove = (ids: ReadonlySet<number>) => setState((s) => ({ ...s, cells: dropLeaving(s.cells, ids) }));
+
+  // 字元還沒畫出來（或進場的透明度還是 0）就被標成離開時，透明度沒有變化，不會產生 transition，
+  // 收不到 transitionend，這個字元就會一直疊在格子裡。每次更新後檢查：離開中的字元沒有進行中的
+  // 動畫就直接移除（接上真實後端後，連續收到同步事件時會出現，P9）
+  const root = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const leaving = [...(root.current?.querySelectorAll<HTMLElement>(".rolling__glyph--out") ?? [])];
+    const idle = leaving.filter((el) => typeof el.getAnimations === "function" && el.getAnimations().length === 0);
+    if (idle.length === 0) return;
+    const ids = new Set(idle.map((el) => Number(el.dataset.id)));
+    setState((s) => ({ ...s, cells: dropLeaving(s.cells, ids) }));
+  }, [state.cells]);
 
   return (
-    <span className="rolling">
+    <span className="rolling" ref={root}>
       <span className="rolling__digits" aria-hidden="true">
         {state.cells
           .map((cell, i) => (
@@ -76,10 +91,11 @@ export function RollingNumber({ value }: { value: number }) {
                 <span
                   key={g.id}
                   className={g.out ? "rolling__glyph rolling__glyph--out" : "rolling__glyph"}
+                  data-id={g.id}
                   data-out={g.out ?? undefined}
                   data-from={g.from ?? undefined}
                   onTransitionEnd={(e) => {
-                    if (e.propertyName === "opacity" && g.out) remove(i, g.id);
+                    if (e.propertyName === "opacity" && g.out) remove(new Set([g.id]));
                   }}
                 >
                   {g.ch}
