@@ -117,7 +117,7 @@ function GradeItem({ g }: { g: AdminGradeItem }) {
               title="退回這份成績？"
               reason="optional"
               disabled={g.is_own}
-              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, reason || undefined), "已退回成績")}
+              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, "Pending", reason || undefined), "已退回成績")}
             />
             {g.is_own && <p className="caption">不能審核自己投稿的成績，請由其他業務經營者審核。</p>}
           </>
@@ -129,7 +129,7 @@ function GradeItem({ g }: { g: AdminGradeItem }) {
               description="下架後狀態改為退回，課程頁不再顯示這份成績。"
               reason="optional"
               danger
-              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, reason || undefined), "已下架成績")}
+              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, "Published", reason || undefined), "已下架成績")}
             />
           )
         )}

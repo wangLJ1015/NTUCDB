@@ -129,8 +129,9 @@ export const api = {
   adminGrades: (p: { status?: GradeReportStatus; course_code?: string; limit?: number; offset?: number }) =>
     apiFetch<Page<AdminGradeItem>>(`/admin/grade-reports${toQuery(p)}`), // API-43
   approveGrade: (id: number) => post<{ report_id: number; status: GradeReportStatus }>(`/admin/grade-reports/${id}/approve`), // API-44
-  rejectGrade: (id: number, reason?: string) =>
-    post<{ report_id: number; status: GradeReportStatus }>(`/admin/grade-reports/${id}/reject`, { reason }), // API-45
+  // expected_status 是畫面上顯示的狀態：Pending 為退回、Published 為下架；狀態已改變時回 409（藍圖 3.0.24 J17-1）
+  rejectGrade: (id: number, expected_status: "Pending" | "Published", reason?: string) =>
+    post<{ report_id: number; status: GradeReportStatus }>(`/admin/grade-reports/${id}/reject`, { expected_status, reason }), // API-45
 
   // ── 管理紀錄、整併 ──
   logs: (p: Params) => apiFetch<Page<LogItem>>(`/admin/logs${toQuery(p)}`), // API-46

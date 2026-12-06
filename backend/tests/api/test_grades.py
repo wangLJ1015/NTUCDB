@@ -81,10 +81,19 @@ def test_grade_review_flow(world, events) -> None:
     assert _report(world, pending)["reviewer_id"] == admin1["admin_id"]
     res = world.client(admin2).post(f"/api/admin/grade-reports/{pending}/approve")
     assert res.status_code == 409 and res.json()["error"]["code"] == "state_conflict"
+    # 要退回的待審成績已被核准：不會變成下架（T-02，藍圖 3.0.24 J17-1）
+    path = f"/api/admin/grade-reports/{pending}/reject"
+    res = world.client(admin2).post(path, json={"expected_status": "Pending"})
+    assert res.status_code == 409 and res.json()["error"]["code"] == "state_conflict"
+    assert _report(world, pending)["status"] == "Published"
     # 下架（G4）
-    res = client.post(f"/api/admin/grade-reports/{pending}/reject", json={"reason": "資料有誤"})
-    assert res.json()["status"] == "Rejected"
-    assert client.post(f"/api/admin/grade-reports/{pending}/reject").status_code == 409
+    res = client.post(path, json={"expected_status": "Published", "reason": "資料有誤"})
+    assert res.status_code == 200 and res.json()["status"] == "Rejected"
+    for expected in ("Published", "Pending"):
+        assert client.post(path, json={"expected_status": expected}).status_code == 409
+    # expected_status 缺少或不合法
+    for body in (None, {}, {"expected_status": "Rejected"}, {"reason": "x"}):
+        assert client.post(path, json=body).status_code == 422, body
     assert client.post("/api/admin/grade-reports/999/approve").status_code == 404
     assert ("queue.changed", {"queue": "grades"}) in events
 
@@ -97,12 +106,15 @@ def test_cannot_review_own_report_even_after_becoming_admin(world) -> None:
     report_id = _submit(world, member, offering).json()["report_id"]
     admin_id = world.f.insert("admin", user_id=member["user_id"])["admin_id"]
     client = world.client({**member, "admin_id": admin_id})
-    for action in ("approve", "reject"):
-        res = client.post(f"/api/admin/grade-reports/{report_id}/{action}")
+    for action, body in (("approve", None), ("reject", {"expected_status": "Pending"})):
+        res = client.post(f"/api/admin/grade-reports/{report_id}/{action}", json=body)
         assert res.status_code == 403 and res.json()["error"]["code"] == "self_review"
     # 已公開的自己的成績可以下架
     own_published = _submit(world, {**member, "admin_id": admin_id}, offering).json()["report_id"]
-    assert client.post(f"/api/admin/grade-reports/{own_published}/reject").status_code == 200
+    res = client.post(
+        f"/api/admin/grade-reports/{own_published}/reject", json={"expected_status": "Published"}
+    )
+    assert res.status_code == 200
 
 
 def test_grade_queue_is_admin_only(world) -> None:

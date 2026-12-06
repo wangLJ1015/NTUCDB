@@ -1158,12 +1158,13 @@ on("GET", "/admin/grade-reports", ({ q }) => {
     });
   return page(items, q);
 });
-function gradeDecision(id: number, approve: boolean) {
+function gradeDecision(id: number, approve: boolean, expected?: unknown) {
   const v = viewerFor("admin");
+  if (!approve && expected !== "Pending" && expected !== "Published") throw invalid("expected_status", "必須是 Pending 或 Published");
   const g = db.grades.find((x) => x.report_id === id);
   if (!g) throw notFound("找不到這份成績");
-  if (approve && g.status !== "Pending") throw conflict("state_conflict", "狀態已改變");
-  if (!approve && g.status === "Rejected") throw conflict("state_conflict", "狀態已改變");
+  // 核准只對 Pending；退回與下架要與畫面上顯示的狀態相同（API-45，藍圖 3.0.24 J17-1）
+  if (g.status !== (approve ? "Pending" : expected)) throw conflict("state_conflict", "狀態已改變");
   if (g.status === "Pending" && g.submitter_id === v.user!.user_id) throw new HttpError(403, "self_review", "不能審核自己投稿的成績");
   g.status = approve ? "Published" : "Rejected";
   g.reviewer_admin_id = adminIdOf(v);
@@ -1173,7 +1174,7 @@ function gradeDecision(id: number, approve: boolean) {
   return { report_id: g.report_id, status: g.status, reviewed_at: g.reviewed_at };
 }
 on("POST", "/admin/grade-reports/:id/approve", ({ params }) => gradeDecision(Number(params[0]), true));
-on("POST", "/admin/grade-reports/:id/reject", ({ params }) => gradeDecision(Number(params[0]), false));
+on("POST", "/admin/grade-reports/:id/reject", ({ params, body }) => gradeDecision(Number(params[0]), false, body.expected_status));
 
 // API-46 管理紀錄
 on("GET", "/admin/logs", ({ q }) => {

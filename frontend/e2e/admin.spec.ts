@@ -52,6 +52,22 @@ test("成績審核：並排比對，自己的投稿停用審核", async ({ page 
   await expect(page.getByText("已核准，成績已公開")).toBeVisible();
 });
 
+test("成績審核：退回待審的成績、下架已公開的成績（API-45 帶畫面上的狀態）", async ({ page }) => {
+  await login(page, "admin_kuan");
+  await page.goto("/admin/grades");
+  const pending = page.locator(".queue-item", { hasText: "投稿者 alice" });
+  await pending.getByRole("button", { name: "退回" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "退回" }).click();
+  await expect(page.getByText("已退回成績")).toBeVisible();
+  await expect(pending).toHaveCount(0);
+
+  await page.getByRole("link", { name: "已公開" }).click();
+  const published = page.locator(".queue-item").first();
+  await published.getByRole("button", { name: "下架成績" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "下架成績" }).click();
+  await expect(page.getByText("已下架成績")).toBeVisible();
+});
+
 test("Admin 看得到被隱藏的留言並可恢復", async ({ page }) => {
   await login(page, "admin_mei");
   await page.goto("/remarks/9001");
