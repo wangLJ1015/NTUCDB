@@ -234,7 +234,7 @@ P6 實作者回報兩處規格衝突，wangLJ1015 依協調者的建議裁決，
 | 項目 | 結果 |
 |---|---|
 | P6-1 `interaction_events.remark_kind` | `nosql_spec.md` 2.3 原本把 `remark_kind` 列為必填，但取消按讚、取消收藏的交易依 AL-03 只經由班次讀出 `course_code`，不讀評價種類，`unlike`、`unbookmark` 事件寫不出這個欄位。改為四種事件都不存 `remark_kind`：種類在評價建立後不會改變，需要時以 `remark_id` 對回關聯式資料庫；`query_catalog.md` 也沒有查詢用到這個集合。AL-03 與 P5 的交易不變。不採用的做法：擴充 AL-03 在取消時一併讀出種類（要改已合併的 P5 交易），或只讓取消事件的種類可為空值（同一集合格式不一致） |
-| P6-2 API-60 執行 N01、N02 的 MongoDB 部分 | P6 的工作不含執行組員撰寫的 aggregation pipeline，API-60 的 N01、N02 在 P6 維持 501。後端以 `.aggregate()` 執行查詢檔的 pipeline 時，`scripts/gate.py` 的 query-boundary 會視為查詢檔以外的 MongoDB 讀取，允許清單也沒有對應項目；這部分移到 P9 接上組員查詢時處理，屆時由協調者提出新增 AL 項目與調整 `scripts/gate.py` 的做法，經 wangLJ1015 同意後實作（H-04） |
+| P6-2 API-60 執行 N01、N02 的 MongoDB 部分 | P6 的工作不含執行組員撰寫的 aggregation pipeline，API-60 的 N01、N02 在 P6 維持 501。後端以 `.aggregate()` 執行查詢檔的 pipeline 時，`scripts/gate.py` 的 query-boundary 會視為查詢檔以外的 MongoDB 讀取，允許清單也沒有對應項目；這部分移到 P9 接上組員查詢時處理，屆時由協調者提出新增 AL 項目與調整 `scripts/gate.py` 的做法，經 wangLJ1015 同意後實作（H-04）。12/6 裁決為新增 AL-23，見 3.0.21 P9-1 |
 | P6-3 從互動事件反推使用者（P6-r1 建議 1） | `nosql_spec.md` 第 3 節原本寫「無法從行為資料反推使用者」，但 `interaction_events` 的 `remark_id` 與 `ts` 可以和 `REMARK_LIKE`、`BOOKMARK` 比對出註冊使用者，再經 `visitor_id` 串到其搜尋與瀏覽事件。修正第 3 節的說法，列為已知限制：MongoDB 只有後端能存取，系統只開放給一般使用者與業務經營者，分析不做這種串接。程式不變。不採用的做法：降低 `interaction_events` 的時間精度（只能降低對出使用者的機率，不能杜絕） |
 | P6-4 合成資料沒有舊課號的瀏覽（P6-r1 建議 3） | 開發 branch 沒有整併過的課程，寫入 Atlas 的合成資料沒有已併入他課的舊課號。接受這個落差：沒有整併過的課程時，N02 本來就沒有可對應的舊課號；對應規則以測試資料驗證，展示時現場整併課程即可產生這類事件。不為此在開發 branch 先整併課程（會讓開發 branch 與正式資料差得更多） |
 | P6-5 重新產生合成資料時的刪除（P6-r1 建議 5） | 三個集合「只新增，不更新、不刪除」的例外只限合成資料：合成文件都帶選填欄位 `synthetic: true`，`scripts/gen_behavior.py` 重新產生時只刪除 `synthetic: true` 的文件，不再刪除整個集合，後端記錄的真實事件不帶這個欄位、不會被刪除。與 3.0.7 P4-18 一致：只有合成資料可以硬刪除 |
@@ -432,6 +432,16 @@ wangLJ1015 看過後臺分析後提出三個問題，依協調者的建議裁決
 | P8-7 X02 的用途 | X02 保留，只在後臺給 Admin 使用。用途定為「判斷某位教師的舊評價是否仍代表現況」（例如教法改變後品質分數明顯上升或下降），不作為教師排名；後臺分析頁的說明文字依此改寫。課程頁本來就公開各班次的教師與平均分數，X02 只是把同一份資料依教師與學期彙總給 Admin，沒有多揭露資訊。不採用的做法：改成課程跨學期趨勢（X02 已合併且是 P11 的調校對象，要重寫查詢與測試） |
 | P8-8 X01 開放給一般使用者 | 方向採用：新增一支公開 API，以固定參數執行 X01 的查詢，列出「口碑偏甜的課」，不新增 SQL；頁面附上只計入有已公開成績的課程、樣本可能很少的說明。範圍超出 P8，等 P8 合併後另立任務，端點與頁面的規格經 wangLJ1015 同意後才實作（H-04）。不採用的做法：在課程頁顯示單一課程的落差（X01 要整群課程才能算百分位，需要新的查詢） |
 | P8-9 課程頁的歷年成績折線圖 | 暫不加入。API-14 已回傳各班次每一份成績的十個等第比例，之後要做時只需前端繪製；3.0.16「歷年成績只列數字、不畫圖」維持不變 |
+
+### 3.0.21 P9 執行 MongoDB 查詢檔（12/6）
+
+P9 開始前處理 3.0.13 P6-2 留下的問題，wangLJ1015 依協調者的建議裁決。
+
+| 項目 | 結果 |
+|---|---|
+| P9-1 API-60 執行 N01、N02 的 MongoDB 部分 | `transactions.md` 第 4 節新增 AL-23：後端在 `backend/app/queries/mongo.py` 以 `aggregate(render_pipeline(...))` 執行組員的查詢檔 pipeline，與 SQL 查詢經由查詢檔執行的方式對應；`app.state.mongo_runner` 改為接收查詢檔與參數，回傳前做與測試相同的回傳欄位檢查。`scripts/gate.py` 的 query-boundary 只在三個條件同時成立時放行 `.aggregate()`：位於 `backend/app/queries/mongo.py`、第一個參數直接是 `render_pipeline(...)` 的呼叫（不經由變數，確保 pipeline 只來自查詢檔）、整個 `backend/app/` 恰好一處；其他 MongoDB 讀取照舊判為違反 H-03，並為放行與三種不放行的寫法加上 gate 的測試。`AGENTS.md` H-03 的例外同步加上這一項。`gate.py` 與其測試由 P9 實作者修改（H-04 已經 wangLJ1015 同意）。不採用的做法：只以檔案與函式名稱豁免、不給 AL 編號（P6-2 已定為新增 AL 項目，豁免不出現在允許清單上，檢查者難以追溯）；把執行器放進 `backend/app/sql/queries/`（該目錄只放有標記的查詢檔，H-01） |
+
+規格同步修改：`transactions.md` 第 4 節（AL-17 說明、AL-23 與 `gate.py` 的判定方式），`AGENTS.md` H-03。
 
 ### 3.1 會影響階段規劃的決策
 
