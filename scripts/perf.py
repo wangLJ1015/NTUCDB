@@ -840,6 +840,9 @@ def measure_write(conn: psycopg.Connection, write: Write) -> dict[str, Any]:
                 "WHERE relid = %(t)s::regclass",
                 {"t": write.table},
             ).fetchone()
+        # ROLLBACK 留下的死列立刻清掉：每次都從相同的狀態開始，branch 的儲存量也不會累積
+        # （免費額度每個 branch 500 MB，藍圖 3.0.26 P11-1）。
+        conn.execute(f"VACUUM {write.table}")
         root = explain_json[0]
         triggers = sum(float(t.get("Time", 0.0)) for t in root.get("Triggers", []))
         runs.append(
