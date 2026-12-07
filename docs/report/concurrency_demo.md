@@ -137,7 +137,24 @@ uv run --project backend python scripts/concurrency_demo.py all
 
 有 SSE 同步時，另一邊的畫面通常在使用者按下按鈕前就已更新，所以手動操作不太會碰到 409。要在畫面上展示 409 的提示，可以在一個畫面暫時擋掉同步事件，讓它停在舊的畫面：
 
-- Chrome 或 Edge：開發人員工具 → 右上角 ⋮ → More tools → **Network request blocking** → 勾選 Enable request blocking → 新增樣式 `*/api/events` → 重新整理頁面。展示完取消勾選並重新整理。
+要擋的畫面先開好開發人員工具（F12），依瀏覽器版本找到擋請求的面板：
+
+- **新版 Chrome（145 起）**：右上角 ⋮ → More tools → **Request conditions**，或按 Ctrl+Shift+P 輸入「Request conditions」並選「Show Request conditions」。勾選 **Enable blocking and throttling**，按 **Add condition** 新增樣式。
+- **舊版 Chrome、Edge**：右上角 ⋮ → More tools → **Network request blocking**，勾選 **Enable request blocking**，按「+」新增樣式。Edge 若已出現 Request conditions，照新版的方式操作。
+
+兩種面板都用同一個樣式：
+
+```text
+*://localhost:*/api/events
+```
+
+- 新版的樣式是 URLPattern 語法，連接埠要寫出來（`*`）才會比對 5173、5174；舊寫法 `*/api/events` 在新版無法解析，`*://*/api/events` 也比對不到 `localhost:5173`。上面的樣式在舊版的萬用字元比對下同樣成立，只會擋 `/api/events`，不會擋其他 API。
+- 也可以在 Network 面板對 `events` 請求按右鍵選 **Block request**（新版會自動加入一條條件）。
+- 新增後**重新整理頁面**才生效。擋住後，Network 面板中的 `events` 顯示為紅色，Status 為 `(blocked:devtools)`。
+- 關閉開發人員工具會停用擋住（樣式會保留），所以展示期間開發人員工具要一直開著。
+- 展示完取消勾選（或刪除該條件）並重新整理頁面，同步就會恢復。
+
+**確認有擋住**：下面 T-02 第 2 步在畫面 A 送出後，如果畫面 B 的那一篇立刻消失，表示同步沒有擋住；回頭確認畫面 B 的 `events` 請求 Status 是否為 `(blocked:devtools)`，再換一篇重來。
 
 **T-02（畫面上）**
 
@@ -177,7 +194,7 @@ npm run test:e2e --prefix frontend -- e2e/sync.spec.ts
 | 現象 | 原因與處理 |
 |---|---|
 | 腳本或畫面的寫入回 403 `forbidden` | 請求的 `Origin` 不在 `.env` 的 `FRONTEND_ORIGINS`。兩個前端的網址都要列入；腳本的 `--frontend` 也要是其中之一 |
-| 另一個畫面沒有同步 | 確認只啟動一個後端行程；確認沒有留著 Network request blocking；開發人員工具的 Network 中 `/api/events` 應該是一直處於等待中的請求。網路中斷後重新連上時，畫面會自動重新讀取 |
+| 另一個畫面沒有同步 | 確認只啟動一個後端行程；確認開發人員工具的 Request conditions（舊版為 Network request blocking）沒有留著擋 `/api/events` 的條件；開發人員工具的 Network 中 `/api/events` 應該是一直處於等待中的請求。網路中斷後重新連上時，畫面會自動重新讀取 |
 | 兩個畫面登入的是同一個人 | 兩個視窗共用 cookie。改用無痕視窗或另一個瀏覽器（第 2 節第 5 步） |
 | 腳本回「登入失敗：429 too_many_attempts」 | 15 分鐘內密碼錯誤 5 次，等 15 分鐘或重新啟動後端 |
 | 腳本回「建立系所 … 失敗：403」 | `--admins` 給的帳號不是 Admin |
