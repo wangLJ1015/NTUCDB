@@ -165,6 +165,7 @@
 - 替代寫法同樣由本人提交，可以請 AI 產出，但要能說明快或慢的原因（H-01）。
 - 在 J27 保留下來的同一個 `perf` branch 上量測。全部量完、數據寫進 `performance.md` 之後，由 W 在 Neon console 刪除 `perf` branch，並在 Issue 留言確認（roadmap 3.0.26 P11-2）。
 - agent 更新 `performance.md` 時，一併修正 P11 第二輪檢查的建議 1、2（roadmap 3.0.28）。
+- agent 在量測替代寫法之前，先修正 `scripts/perf.py` 讀 `--env-file` 時會被環境變數蓋過的問題（P11 第三輪檢查的建議 1，roadmap 3.0.29）。
 - **完成條件**：每人至少一種替代寫法完成量測，並能說明快或慢的原因；`perf` branch 已刪除。
 
 ### J29 P12 繳交準備（A）
