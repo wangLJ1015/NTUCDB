@@ -148,7 +148,7 @@ npm ci --prefix frontend
 
 ### 4. 建立資料庫
 
-組員可以跳過這一步。如果要從零開始重現資料庫，參考文末的「附錄：建立資料庫」。
+組員可以跳過這一步。如果要從零開始重現資料庫，參考文末的「附錄 1：建立資料庫」。
 
 ### 5. 啟動系統
 
@@ -175,18 +175,6 @@ npm run dev --prefix frontend -- --port 5174
 ```
 
 同時送出請求的 T-01～T-05 情境可以用 `scripts/concurrency_demo.py` 重現，步驟見 [`docs/report/concurrency_demo.md`](docs/report/concurrency_demo.md)。
-
-### 補充說明
-
-- **AI 摘要**：有設定 `GEMINI_API_KEY` 時，後端每小時為資料有變動的課程重新生成摘要；Admin 核准站內評價後自動抽取標籤。
-- **模擬後端**：`.env` 的 `VITE_API_MODE` 預設為 `real`（連到後端）；改成 `mock` 時前端使用內建的模擬資料，不需要啟動後端，只用來開發畫面。
-- **寫入 production**：腳本加 `--env-file .env.prod`；後端在啟動前設定環境變數 `NTUCDB_ENV_FILE=.env.prod`。
-- **已知限制**：
-  - 登入失敗次數記在後端行程的記憶體，重新啟動後歸零，多個後端行程不共用。
-  - 登出只清除 cookie，已發出的 token 在到期（1 天）前仍有效；停權與刪除在每次請求時都會擋下。
-  - SSE 廣播在後端行程內完成，展示時只啟動一個後端行程。
-  - 標籤抽取失敗的評價記在後端行程記憶體中的重試清單，下一輪摘要批次前重試，重新啟動後清空。
-  - 「近期開課」以最晚的 Active 班次判斷；最晚的班次是前一學期之後的暑期時，即使目前學期與前一學期都沒有開課，也會顯示為近期開課。
 
 ### 備份
 
@@ -266,11 +254,11 @@ FastAPI 後端 ──┬── Neon PostgreSQL：交易資料（19 張表，查�
 └── .env.example                # 環境變數範本
 ```
 
-## 附錄：建立資料庫
+## 附錄 1：建立資料庫
 
-依序完成 A.1～A.3，指令都在專案根目錄執行。
+依序完成 1.1～1.3，指令都在專案根目錄執行。
 
-### A.1 建立關聯式資料庫
+### 1.1 建立關聯式資料庫
 
 擇一進行：
 
@@ -295,7 +283,7 @@ uv run --project backend python scripts/etl.py all
 - `etl.py all` 依序執行 `courses`（台大課程網 115-1 與 114-2 全部班次）、`articles`（PTT 文章與歷史班次回填）、`synthetic`（合成資料）、`grades`（成績表單）、`report`（檢查與統計），也可以單獨執行其中一步。可以重跑：已存在的資料不動，只新增。
 - 需要 `DATABASE_URL_DIRECT` 與 `GEMINI_API_KEY`；`grades` 需要先把成績表單的 CSV 放在 `data/grades/`（不進版控）。課程網與 Gemini 的結果快取在 `data/cache/`；PTT 文章的內文只在處理時留在記憶體，不寫入任何檔案。
 
-### A.2 建立 MongoDB 行為資料
+### 1.2 建立 MongoDB 行為資料
 
 **從備份還原**（同樣只能寫入空的資料庫）：
 
@@ -317,7 +305,7 @@ uv run --project backend python scripts/gen_behavior.py --end 2026-12-02
 
 重新產生合成資料前要先停止後端：`--replace` 會刪除舊的合成資料再寫入，後端在這段期間記錄的真實事件可能一起被刪除。
 
-### A.3 設定資料庫角色與 Admin 密碼
+### 1.3 設定資料庫角色與 Admin 密碼
 
 API 使用只有 DML 權限的角色。先在 Neon 主控台建立角色，再以 owner 角色授權，並把這個角色的連線字串填進 `DATABASE_URL`：
 
@@ -330,3 +318,15 @@ uv run --project backend python scripts/api_role.py ntucdb_api
 ```bash
 uv run --project backend python scripts/set_password.py admin1
 ```
+
+## 附錄 2：補充說明
+
+- **AI 摘要**：有設定 `GEMINI_API_KEY` 時，後端每小時為資料有變動的課程重新生成摘要；Admin 核准站內評價後自動抽取標籤。
+- **模擬後端**：`.env` 的 `VITE_API_MODE` 預設為 `real`（連到後端）；改成 `mock` 時前端使用內建的模擬資料，不需要啟動後端，只用來開發畫面。
+- **寫入 production**：腳本加 `--env-file .env.prod`；後端在啟動前設定環境變數 `NTUCDB_ENV_FILE=.env.prod`。
+- **已知限制**：
+  - 登入失敗次數記在後端行程的記憶體，重新啟動後歸零，多個後端行程不共用。
+  - 登出只清除 cookie，已發出的 token 在到期（1 天）前仍有效；停權與刪除在每次請求時都會擋下。
+  - SSE 廣播在後端行程內完成，展示時只啟動一個後端行程。
+  - 標籤抽取失敗的評價記在後端行程記憶體中的重試清單，下一輪摘要批次前重試，重新啟動後清空。
+  - 「近期開課」以最晚的 Active 班次判斷；最晚的班次是前一學期之後的暑期時，即使目前學期與前一學期都沒有開課，也會顯示為近期開課。
