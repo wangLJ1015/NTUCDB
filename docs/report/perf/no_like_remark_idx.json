@@ -1,0 +1,193 @@
+{
+  "config": "no_like_remark_idx",
+  "add": [],
+  "drop": [
+    "ix_remark_like_remark_id"
+  ],
+  "note": "暫時拿掉 remark_like (remark_id) 的外鍵基本索引，只量寫入成本",
+  "commit": "be29a87c7c2ff705de72381d4d8b0b66a120b322",
+  "dirty": false,
+  "started_at": "2026-12-07T08:26:24+00:00",
+  "settings": {
+    "warmup": 2,
+    "explain_runs": 7,
+    "plain_runs": 10,
+    "write_runs": 5,
+    "slow_ms": 5000,
+    "slow_explain_runs": 5
+  },
+  "built": [],
+  "indexes_present": [
+    "ix_bookmark_remark_id",
+    "ix_comment_moderation_log_admin_id",
+    "ix_comment_moderation_log_comment_id",
+    "ix_comment_remark_id",
+    "ix_comment_user_id",
+    "ix_course_dept_code",
+    "ix_course_merged_into",
+    "ix_course_offering_course_code",
+    "ix_external_review_article_id",
+    "ix_grade_report_offering_id",
+    "ix_grade_report_reviewer_id",
+    "ix_grade_report_submitter_id",
+    "ix_instructor_dept_code",
+    "ix_internal_review_author_id",
+    "ix_moderation_log_admin_id",
+    "ix_moderation_log_remark_id",
+    "ix_offering_instructor_instructor_id",
+    "ix_remark_offering_id",
+    "pk_admin",
+    "pk_app_user",
+    "pk_bookmark",
+    "pk_comment",
+    "pk_comment_moderation_log",
+    "pk_course",
+    "pk_course_offering",
+    "pk_course_term",
+    "pk_department",
+    "pk_external_article",
+    "pk_external_review",
+    "pk_grade_report",
+    "pk_instructor",
+    "pk_internal_review",
+    "pk_moderation_log",
+    "pk_offering_instructor",
+    "pk_remark",
+    "pk_remark_like",
+    "pk_remark_tag",
+    "uq_admin_user_id",
+    "uq_app_user_email",
+    "uq_app_user_username",
+    "uq_course_course_identifier",
+    "uq_course_offering_course_year_term_class",
+    "uq_course_offering_year_term_serial",
+    "uq_department_dept_name",
+    "uq_external_article_original_url"
+  ],
+  "context": {
+    "top_course": "PHIM7005",
+    "typical_course": "Music5127",
+    "top_instructor": 2417,
+    "viewer_id": 3004
+  },
+  "server_version": "18.7 (3190d2f)",
+  "cases": [],
+  "variant_cases": [],
+  "writes": [
+    {
+      "write": "W1-insert-likes",
+      "runs": [
+        {
+          "execution_ms": 217.512,
+          "trigger_ms": 179.91,
+          "rows": 0,
+          "inserted": 20000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 216.276,
+          "trigger_ms": 180.39,
+          "rows": 0,
+          "inserted": 20000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 225.775,
+          "trigger_ms": 186.0,
+          "rows": 0,
+          "inserted": 40000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 220.74,
+          "trigger_ms": 180.92,
+          "rows": 0,
+          "inserted": 20000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 232.84,
+          "trigger_ms": 191.85,
+          "rows": 0,
+          "inserted": 40000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        }
+      ],
+      "execution_ms_median": 220.74,
+      "per_row_us_median": 11.04
+    },
+    {
+      "write": "W2-update-like-count",
+      "runs": [
+        {
+          "execution_ms": 26.699,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 5000,
+          "hot_updated": 26,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 26.367,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 10000,
+          "hot_updated": 52,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 26.0,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 5000,
+          "hot_updated": 26,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 26.367,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 10000,
+          "hot_updated": 52,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        },
+        {
+          "execution_ms": 26.196,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 15000,
+          "hot_updated": 78,
+          "shared_dirtied": 0,
+          "shared_written": 0
+        }
+      ],
+      "execution_ms_median": 26.367,
+      "per_row_us_median": 5.27
+    }
+  ],
+  "finished_at": "2026-12-07T08:26:32+00:00"
+}
