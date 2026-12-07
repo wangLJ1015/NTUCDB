@@ -1,8 +1,8 @@
 # 效能分析
 
-> 藍圖 P11（任務 J27）；裁決見藍圖 3.0.26、3.0.27。對最複雜的查詢比較有無索引，涵蓋每位組員的調校對象（wangLJ1015：X02；SuperYoruko：U01；MC-Chiang-777：U04、X01）。組員的替代寫法在 J28 以同一套工具、在同一個 `perf` branch 上量測（第 7 節）。
+> 藍圖 P11（任務 J27）；裁決見藍圖 3.0.26、3.0.27（儲存量額度依 3.0.27 P11-3）。對最複雜的查詢比較有無索引，涵蓋每位組員的調校對象（wangLJ1015：X02；SuperYoruko：U01；MC-Chiang-777：U04、X01）。組員的替代寫法在 J28 以同一套工具、在同一個 `perf` branch 上量測（第 7 節）。
 > 原始數據在 [`perf/`](perf/)：[`perf/results.md`](perf/results.md) 是 `scripts/perf.py export` 由原始結果產生的完整表格，[`perf/plans/`](perf/plans/) 是每個案例、每組索引設定（與替代寫法）的 `EXPLAIN (ANALYZE, BUFFERS)` 全文。本文件只摘錄。
-> 正式數據的量測 commit 是 `b49e0f8`（工作目錄乾淨），2026-12-07 11:59～13:22 UTC。第一輪檢查前的量測（commit `be29a87`，07:56～08:26 UTC）保留在 [`perf/run-be29a87/`](perf/run-be29a87/)，只用來核對可重現性（2.3 節）。
+> 正式數據的量測 commit 是 `b49e0f8`（工作目錄乾淨），2026-12-07 11:59～13:22 UTC。之後對 `scripts/perf.py` 的更動只有兩行註解（額度的說法依 3.0.27 P11-3 更正），不影響量測。第一輪檢查前的量測（commit `be29a87`，07:56～08:26 UTC）保留在 [`perf/run-be29a87/`](perf/run-be29a87/)，只用來核對可重現性（2.3 節）。
 
 ## 1 實驗環境與資料量
 
@@ -76,7 +76,23 @@ uv run --project backend python scripts/perf.py load --env-file .env.perf --as-o
 
 ### 1.4 儲存量與免費額度
 
-免費方案的上限是每個 branch 500 MB（藍圖 3.0.26 P11-1）。下表是資料庫內的 `pg_database_size`；量測期間每組設定記錄三個時間點（建立索引後、寫入量測的交易中 `ROLLBACK` 前、量完），完整數字見 `perf/results.md` 的「儲存量」（該表四捨五入到 0.1 MB）。
+**免費方案的儲存量是整個 Neon 專案共用 1 GB**，以所有 branch 的合計判定（藍圖 3.0.27 P11-3，更正 3.0.26 P11-1 原先「每個 branch 各 500 MB」的說法）。`perf` 本身超過 500 MB 不算違反。
+
+**Neon console 上各 branch 的儲存量**（2026-12-07，wangLJ1015 在 Neon console 讀取後由協調者轉交；`perf` 的數字含量測結束後留下的 I1）：
+
+| branch | console 的 Storage | 說明 |
+|---|---:|---|
+| `main`（production） | 64.27 MB | |
+| `perf` | 518.68 MB | P11 的大量資料，保留到 J28 結束（1.1 節） |
+| `test` | 52 MB | 約略值 |
+| 開發 branch（3 個） | 約 64 MB × 3 ≈ 192 MB | 約略值：wangLJ1015 提供的是「各約 64 MB」，沒有各自的精確數字 |
+| **合計** | **約 827 MB** | 在專案共用的 1 GB 內 |
+
+- 合計中 `test` 與開發 branch 是約略值，所以合計也是約略值；即使開發 branch 各多 10%，合計仍在 1 GB 內。
+- console 的數字比資料庫內的 `pg_database_size`（下表，量測結束後 498.7 MB）大約 20 MB，因為 console 另外計入 WAL 等歷史資料。判定額度以 console 為準。
+- 刪除 `perf` 之後（J28 結束，1.1 節），合計會回到約 310 MB。
+
+**量測期間 `perf` 的大小**。下表是資料庫內的 `pg_database_size`；量測期間每組設定記錄三個時間點（建立索引後、寫入量測的交易中 `ROLLBACK` 前、量完），完整數字見 `perf/results.md` 的「儲存量」（該表四捨五入到 0.1 MB）。
 
 | 時間點 | bytes | MB（10⁶） | MiB（2²⁰） |
 |---|---:|---:|---:|
@@ -87,20 +103,10 @@ uv run --project backend python scripts/perf.py load --env-file .env.perf --as-o
 | **正式量測期間的峰值**（`I1`、`adopted` 的寫入交易中） | **499,974,144** | **499.97** | **476.8** |
 | 正式量測結束後（含 I1） | 498,745,344 | 498.7 | 475.6 |
 
-- 正式量測期間的峰值以 MiB 計離上限還有 23 MiB；以 10⁶ bytes 計只差 25,856 bytes，**幾乎貼著上限**。
-- 第一輪量測沒有記錄峰值。依當時的索引大小推算（`remark_like (remark_id)` 灌入後是 30.2 MiB，加上 I1 的 5.4 MiB 與寫入），I1、I2、`adopted` 期間約 502 MB，**以 10⁶ bytes 計超過 500 MB**，以 MiB 計仍在範圍內。兩輪量測都沒有任何寫入因為額度而失敗。
+- 量測期間的峰值比量測結束後只多約 1.2 MB，所以量測期間的專案合計也約在 830 MB 以內，沒有超過 1 GB。第一輪量測沒有記錄峰值，依當時的索引大小推算約 502 MB，同樣不影響合計是否在 1 GB 內。兩輪量測都沒有任何寫入因為額度而失敗。
 - 量完後比量測前大約 4 MB：寫入量測 `ROLLBACK` 後的 `VACUUM` 會把空間標成可重用，但不一定把檔案縮回去，所以 `remark_like` 從 284.8 增加到 288.8 MiB。
 - 量測時一次只建立一個候選索引（每個 2.7～5.4 MiB），量完就拿掉。量測結束後 `perf` branch 留有採用的索引 I1，供 J28 在相同的條件下量測。
-- Neon console 的 branch 儲存量另外計入 WAL 等歷史資料，以 console 為準。各 branch 的實際儲存量由 wangLJ1015 在 console 查看後提供，補在下表：
-
-| branch | console 的儲存量 | 查看時間 |
-|---|---|---|
-| `main` | （待 wangLJ1015 提供） | |
-| `test` | （待 wangLJ1015 提供） | |
-| `perf` | （待 wangLJ1015 提供） | |
-| 各組員的開發 branch | （待 wangLJ1015 提供） | |
-
-- **J28 注意**：`perf` 目前 498.7 MB，再跑 `measure` 的峰值會在 500 MB 上下。如果有寫入因為額度失敗，照 P11-1 停下來回報，不要自行縮小資料。
+- **J28 注意**：再跑一次 `measure`，`perf` 的峰值約多 1～5 MB，專案合計仍有約 170 MB 的餘裕。新增替代寫法不會增加儲存量；若要加新的候選索引，先估算大小。合計超過 1 GB 時，依 P11-1 縮小資料量。
 
 ## 2 量測程序
 
@@ -359,7 +365,7 @@ W1、W2 對應按讚交易（`transactions.md` T-01）的兩個寫入：W1 新�
   - 但 I1、I2、I3 之間的差異（35.3～40.7 ms）在範圍內，**不能據此排出哪個索引的寫入成本較高**。
   - 原因是這批更新幾乎都不是 HOT（heap-only tuple）更新：只有 26／5,000。HOT 的條件是「沒有任何被索引的欄位改變」且「新版本放得進原本的資料頁」。`like_count` 原本不在任何索引中，第一個條件成立；但 `remark` 以 `COPY` 灌入，資料頁都是滿的（fillfactor 100），新版本只能放到別頁，於是每個索引都要多寫一筆新項目。索引越多，每次按讚要寫的索引項目越多。
   - I3 把 `like_count` 放進索引，連第一個條件都不成立，HOT 更新降為 0。在這份滿頁的資料上，時間看不出差別；但在資料頁有空位（一般的線上寫入）時，I3 會讓本來可以 HOT 的按讚全部變成要更新所有索引。這一點是從 HOT 更新數（0 對 26）而不是時間得出的。
-- **空間**：I1、I2 各 5.4 MiB，I3 2.7 MiB，相對 `remark` 本身（含索引 44 MiB）不大。`remark_like` 的兩個索引合計約 135 MiB（主鍵 112.7 MiB、`remark_id` 22.8 MiB），佔整個 `perf` branch 的 28%。如果要再加索引，`remark_like` 是最需要謹慎的表，而且 `perf` 已經貼近 500 MB（1.4 節）。
+- **空間**：I1、I2 各 5.4 MiB，I3 2.7 MiB，相對 `remark` 本身（含索引 44 MiB）不大。`remark_like` 的兩個索引合計約 135 MiB（主鍵 112.7 MiB、`remark_id` 22.8 MiB），佔整個 `perf` branch 的 28%。如果要再加索引，`remark_like` 是最需要謹慎的表；整個專案的儲存量合計約 827 MB，餘裕約 170 MB（1.4 節）。
 
 ## 6 結論
 
@@ -417,7 +423,7 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 
 - **寫法放在哪裡**：替代寫法由組員本人撰寫（H-01、D-03），放在 [`scripts/perf_variants/`](../../scripts/perf_variants/README.md)，檔名 `<查詢代號>_<寫法名稱>.sql`，參數與原查詢相同；keyset 分頁這類需要上一頁資料的寫法，以 `-- cursor:` 宣告游標。唯一的例外是 3.0.27 裁決由實作者撰寫的 `U04_keyset.sql`（4.4 節）。
 - **怎麼量**：`scripts/perf.py measure --env-file .env.perf` 會在每組量讀取的索引設定下，以原查詢的案例量測每個替代寫法，並先確認結果與原查詢完全相同（含順序）；結果不同時 `results.md` 會標示，速度不列入比較。只想量部分設定時加 `--config baseline --config adopted`。U01-tags 一組設定約 14 分鐘，整套約 1 小時 25 分鐘。
-- **儲存量**：`perf` 已貼近 500 MB（1.4 節）。
+- **儲存量**：專案合計約 827 MB，1 GB 的額度還有約 170 MB 餘裕（1.4 節）。
 - **各調校對象的切入點**（從第 4 節的執行計畫整理，寫法由本人決定）：
 
 | 調校對象 | 負責 | 目前（adopted） | 計畫中的主要成本 |

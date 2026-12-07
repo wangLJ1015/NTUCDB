@@ -41,7 +41,7 @@
   pg_stat_xact_user_tables 的 HOT 更新數，然後 ROLLBACK，資料不變。重複 WRITE_RUNS 次取中位數，
   並記錄最小～最大值，取捨時不拿變動範圍內的差異當依據。
 * 儲存量：每組設定記錄建立索引後、寫入交易中（ROLLBACK 前）與量完時的
-  pg_database_size，取峰值（免費額度每個 branch 500 MB，藍圖 3.0.26 P11-1）。
+  pg_database_size，取峰值（免費額度是整個專案共用 1 GB，藍圖 3.0.27 P11-3）。
 
 長時間執行的原則（AGENTS.md「長時間執行的檢查腳本」）：開始前先做健康檢查；連線類錯誤
 立即停止並寫明步驟（結束碼 3），和查詢本身的錯誤（結束碼 1）分開；每組設定一個結果檔，
@@ -955,7 +955,7 @@ def measure_write(conn: psycopg.Connection, write: Write) -> dict[str, Any]:
             ).fetchone()
             in_txn_bytes = database_bytes(conn)
         # ROLLBACK 留下的死列立刻清掉：每次都從相同的狀態開始，branch 的儲存量也不會累積
-        # （免費額度每個 branch 500 MB，藍圖 3.0.26 P11-1）。
+        # （免費額度是整個專案共用 1 GB，藍圖 3.0.27 P11-3）。
         conn.execute(f"VACUUM {write.table}")
         root = explain_json[0]
         triggers = sum(float(t.get("Time", 0.0)) for t in root.get("Triggers", []))
