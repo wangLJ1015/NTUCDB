@@ -26,7 +26,8 @@ SAMPLE_PLAN = [
             "Actual Rows": 21,
             "Shared Hit Blocks": 120,
             "Shared Read Blocks": 7,
-            "Temp Written Blocks": 0,
+            "Temp Read Blocks": 9,
+            "Temp Written Blocks": 4,
             "Plans": [
                 {
                     "Node Type": "Index Only Scan",
@@ -52,10 +53,14 @@ SAMPLE_PLAN = [
 ]
 
 
-def test_slow_cases_run_the_minimum_five_explains_only() -> None:
-    assert perf.runs_for(100.0) == (perf.EXPLAIN_RUNS, perf.PLAIN_RUNS)
-    assert perf.runs_for(perf.SLOW_MS + 1) == (5, 0)
-    assert perf.EXPLAIN_RUNS >= 5 and perf.SLOW_EXPLAIN_RUNS >= 5
+def test_run_counts_follow_query_catalog_1_1() -> None:
+    """使用者操作的查詢 20 次取 p95，分析查詢至少 5 次取中位數；慢查詢只省略直接執行。"""
+    assert perf.USER_RUNS == 20 and perf.ANALYSIS_RUNS >= 5
+    assert perf.runs_for("p95", 100.0) == (20, perf.PLAIN_RUNS)
+    assert perf.runs_for("p95", perf.SLOW_MS + 1) == (20, 0)
+    assert perf.runs_for("median", 100.0) == (perf.ANALYSIS_RUNS, perf.PLAIN_RUNS)
+    for case in perf.CASES:
+        assert case.metric == ("p95" if case.query_id in {"U01", "U04"} else "median")
 
 
 def test_plan_summary_collects_indexes_scans_and_buffers() -> None:
@@ -63,6 +68,7 @@ def test_plan_summary_collects_indexes_scans_and_buffers() -> None:
     assert summary["execution_ms"] == 42.25
     assert summary["planning_ms"] == 1.5
     assert summary["shared_hit"] == 120 and summary["shared_read"] == 7
+    assert summary["temp_read"] == 9 and summary["temp_written"] == 4
     assert summary["indexes"] == ["ix_course_dept_code", "ix_remark_published_offering_scores"]
     assert "Seq Scan:course" in summary["scans"]
     assert "Index Only Scan:remark" in summary["scans"]
@@ -78,10 +84,29 @@ def test_summarize_runs_uses_the_median_run_for_the_plan() -> None:
         plan[0]["Plan"]["Actual Rows"] = int(ms)
         runs.append(perf.plan_summary(plan))
     result = perf.summarize_runs(runs)
-    assert result["execution_ms_median"] == 30.0
+    assert result["execution_ms_median"] == 30.0 and result["metric_ms"] == 30.0
     assert result["execution_ms_min"] == 10.0 and result["execution_ms_max"] == 50.0
     assert result["plan"]["rows"] == 30  # 中位數那一次的計畫
     assert result["runs"] == 5
+    assert result["temp_read_median"] == 9 and result["temp_written_median"] == 4
+    p95 = perf.summarize_runs(runs, "p95")
+    assert p95["metric"] == "p95" and p95["metric_ms"] == 50.0 == p95["execution_ms_p95"]
+
+
+def test_target_spread_and_execution_time_helpers() -> None:
+    assert perf.meets_target(299.9, 300) is True
+    assert perf.meets_target(300.0, 300) is False
+    assert perf.meets_target(5.0, None) is None
+    assert perf.spread([10.0, 12.0, 11.0]) == pytest.approx(2 / 11)
+    assert perf.execution_ms_in_text("Planning Time: 1 ms\nExecution Time: 12.345 ms") == 12.345
+    assert perf.execution_ms_in_text("no timing") is None
+
+
+def test_as_of_must_carry_a_time_zone() -> None:
+    value = perf.parse_as_of("2026-12-07 07:08:15.680950+00:00")
+    assert value.utcoffset() is not None and value.microsecond == 680950
+    with pytest.raises(Exception, match="時區"):
+        perf.parse_as_of("2026-12-07 07:08:15")
 
 
 def test_same_database_ignores_pooler_suffix() -> None:
@@ -170,31 +195,39 @@ def test_cases_cover_every_members_tuning_target() -> None:
 
 def test_render_results_lists_cases_writes_and_indexes() -> None:
     case = {
-        "case": "U01-all", "execution_ms_median": 12.0, "execution_ms_min": 10.0,
-        "execution_ms_max": 15.0, "client_ms_median": 40.0, "client_ms_p95": 55.0,
+        "case": "U01-all", "metric": "p95", "metric_ms": 14.0, "meets_target": True,
+        "execution_ms_median": 12.0, "execution_ms_min": 10.0, "execution_ms_max": 15.0,
+        "timing_on_ms": 18.0, "client_ms_median": 40.0, "client_ms_p95": 55.0,
         "target_ms": 300, "shared_hit_median": 100, "shared_read_median": 0,
+        "temp_read_median": 7, "temp_written_median": 3,
         "plan": {"indexes": ["ix_x"], "heap_fetches": 0},
     }  # fmt: skip
     write = {
         "write": "W2-update-like-count", "execution_ms_median": 80.0, "per_row_us_median": 16.0,
+        "execution_ms_min": 76.0, "execution_ms_max": 92.0, "spread": 0.2,
         "runs": [{"trigger_ms": 0.0, "updated": 5000, "hot_updated": 4900}],
     }  # fmt: skip
     data = {
         "commit": "abc", "dirty": False, "server_version": "17", "context": {"top_course": "A"},
         "cases": [case], "writes": [write],
         "built": [{"name": "ix_x", "build_seconds": 1.25, "bytes": 3 * 2**20}],
+        "storage": {"after_build": 490_000_000, "write_peak": 495_000_000,
+                    "after": 491_000_000, "peak": 495_000_000},
     }  # fmt: skip
     text = perf.render_results({"I1": data})
     assert (
-        "| U01-all | I1 | 原查詢 | 12.0 | 10.0～15.0 | 40.0 | 55.0 | 300.0 | 100 | 0 | ix_x | 0 |"
-        in text
+        "| U01-all | I1 | 原查詢 | p95 14.0 | 300.0 | 是 | 12.0 | 10.0～15.0 | 18.0 | 40.0 | "
+        "55.0 | 100 | 0 | 7 | 3 | ix_x | 0 |" in text
     )
-    assert "| W2-update-like-count | I1 | 80.0 | 16.00 | 0.0 | 5,000 | 4,900 |" in text
+    row = "| W2-update-like-count | I1 | 80.0 | 76.0～92.0 | 20% | 16.00 | 0.0 | 5,000 | 4,900 |"
+    assert row in text
     assert "| I1 | `ix_x` | 1.2 | 3.0 |" in text or "| I1 | `ix_x` | 1.3 | 3.0 |" in text
+    assert "| I1 | 490.0（467.3） | 495.0（472.1） | 491.0（468.3） | 495.0（472.1） |" in text
+    assert "量測期間的峰值：495.0（472.1）。" in text
 
-    variant = {**case, "variant": "U01_alt", "same_result": False}
+    variant = {**case, "variant": "U01_alt", "same_result": False, "meets_target": False}
     text = perf.render_results({"I1": {**data, "variant_cases": [variant]}})
-    assert "| U01-all | I1 | `U01_alt`（**結果不同**） | 12.0 |" in text
+    assert "| U01-all | I1 | `U01_alt`（**結果不同**） | p95 14.0 | 300.0 | **否** |" in text
 
 
 def test_parse_variant_reads_marker_body_and_checks_names(tmp_path) -> None:
@@ -208,8 +241,22 @@ def test_parse_variant_reads_marker_body_and_checks_names(tmp_path) -> None:
         perf.parse_variant(path, text.replace("U04", "U01", 1))
     with pytest.raises(perf.UsageError, match="沒有查詢"):
         perf.parse_variant(path, "-- variant-of: U04\n-- BEGIN SQL\n\n-- END SQL\n")
+    assert variant.cursor == ()
+    keyset = text.replace("-- author: x", "-- cursor: remark_id=after_id, like_count=after_likes")
+    assert perf.parse_variant(path, keyset).cursor == (
+        ("remark_id", "after_id"),
+        ("like_count", "after_likes"),
+    )
+    with pytest.raises(perf.UsageError, match="cursor"):
+        perf.parse_variant(path, text.replace("-- author: x", "-- cursor: remark_id"))
 
 
 def test_variants_in_the_repository_are_well_formed() -> None:
+    from app.queries import QueryCatalog
+
+    catalog = QueryCatalog()
     for variant in perf.load_variants():
         assert variant.query_id in {case.query_id for case in perf.CASES}, variant.name
+        returns = {f.name for f in catalog.sql(variant.query_id).returns}
+        for column, _param in variant.cursor:
+            assert column in returns, f"{variant.name}：游標欄位 {column} 不是原查詢的回傳欄位"

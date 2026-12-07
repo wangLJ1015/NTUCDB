@@ -10,9 +10,10 @@
 
     uv run --project backend python scripts/perf.py check --env-file .env.perf
         健康檢查：連得上、PostgreSQL 版本、目前的資料量。其他子命令開始前也會先做一次。
-    uv run --project backend python scripts/perf.py load --env-file .env.perf
+    uv run --project backend python scripts/perf.py load --env-file .env.perf [--as-of TIME]
         以固定亂數種子產生大量資料（backend/etl/perfdata.py），一個交易以 COPY 寫入，
-        之後 VACUUM ANALYZE。已經有 perf_ 使用者時略過。
+        之後 VACUUM ANALYZE。已經有 perf_ 使用者時略過。產生的資料取決於 MVP 資料、種子與
+        as_of（資料的「現在」）；--as-of 沒給時用資料庫的 now()，重現時給 load.json 記錄的值。
     uv run --project backend python scripts/perf.py counts --env-file .env.perf
         各表筆數與儲存量，寫到 .perf/counts.json。
     uv run --project backend python scripts/perf.py measure --env-file .env.perf [--resume]
@@ -28,12 +29,19 @@
 
 * 每組索引設定套用後先 `VACUUM ANALYZE`：更新統計資訊（planner 依統計選計畫），也更新
   visibility map（index-only scan 要靠它才不必回表）。
-* 讀取：每個案例先暖機 WARMUP 次，再以 `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` 跑
-  EXPLAIN_RUNS 次取中位數，另外不加 EXPLAIN 直接執行 PLAIN_RUNS 次量用戶端看到的時間
-  （含網路往返）。第一次執行超過 SLOW_MS 的案例只跑 SLOW_EXPLAIN_RUNS 次 EXPLAIN、不另外
-  直接執行。案例的參數與 API 相同，查詢本體直接取自 backend/app/sql/queries/。
+* 讀取（query_catalog.md 1.1）：每個案例先暖機 WARMUP 次，再以
+  `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON)` 量資料庫端的執行時間（Execution
+  Time）。使用者操作的查詢（U）連續跑 USER_RUNS 次取 p95，分析查詢（X）跑 ANALYSIS_RUNS 次
+  取中位數，並以這個指標判定是否達到查詢檔的目標。TIMING OFF 不量每個節點的時間，避免
+  EXPLAIN ANALYZE 本身的計時開銷；另外以 TIMING ON 跑一次留下含各節點時間的計畫全文，並
+  不加 EXPLAIN 直接執行 PLAIN_RUNS 次量用戶端看到的時間（含網路往返）。第一次執行超過
+  SLOW_MS 的案例不另外直接執行。案例的參數與 API 相同，查詢本體直接取自
+  backend/app/sql/queries/。
 * 寫入：在交易中以 EXPLAIN ANALYZE 執行批次的按讚寫入與 like_count 更新，讀
-  pg_stat_xact_user_tables 的 HOT 更新數，然後 ROLLBACK，資料不變。重複 WRITE_RUNS 次取中位數。
+  pg_stat_xact_user_tables 的 HOT 更新數，然後 ROLLBACK，資料不變。重複 WRITE_RUNS 次取中位數，
+  並記錄最小～最大值，取捨時不拿變動範圍內的差異當依據。
+* 儲存量：每組設定記錄建立索引後、寫入交易中（ROLLBACK 前）與量完時的
+  pg_database_size，取峰值（免費額度每個 branch 500 MB，藍圖 3.0.26 P11-1）。
 
 長時間執行的原則（AGENTS.md「長時間執行的檢查腳本」）：開始前先做健康檢查；連線類錯誤
 立即停止並寫明步驟（結束碼 3），和查詢本身的錯誤（結束碼 1）分開；每組設定一個結果檔，
@@ -44,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import statistics
 import subprocess
@@ -67,11 +76,11 @@ EXPORT_DIR = REPO_ROOT / "docs" / "report" / "perf"
 MIGRATION_0005 = REPO_ROOT / "backend" / "migrations" / "0005_perf_indexes.sql"
 
 WARMUP = 2
-EXPLAIN_RUNS = 7
+USER_RUNS = 20  # query_catalog.md 1.1：使用者操作的查詢連續執行 20 次取 p95
+ANALYSIS_RUNS = 7  # query_catalog.md 1.1、藍圖 P11：分析查詢至少 5 次取中位數
 PLAIN_RUNS = 10
 SLOW_MS = 5_000
-SLOW_EXPLAIN_RUNS = 5  # 藍圖 P11：暖機後至少 5 次取中位數
-WRITE_RUNS = 5
+WRITE_RUNS = 7
 STATEMENT_TIMEOUT = "300s"
 
 EXIT_QUERY_ERROR = 1
@@ -225,6 +234,11 @@ class Case:
     params: Callable[[Context], dict[str, Any]]
     target_ms: float | None = None  # 查詢檔 performance 欄的目標（perf branch）
 
+    @property
+    def metric(self) -> str:
+        """query_catalog.md 1.1：使用者操作的查詢（U）取 p95，分析查詢（X）取中位數。"""
+        return "p95" if self.query_id.startswith("U") else "median"
+
 
 def _u01(**extra: Any) -> Callable[[Context], dict[str, Any]]:
     return lambda ctx: {"sort": "avg_score", "order_desc": True, "limit": 21, "offset": 0, **extra}
@@ -256,6 +270,31 @@ CASES: tuple[Case, ...] = (
             "offset": 180,
         },  # fmt: skip
         target_ms=300,
+    ),
+    Case(
+        "U04-top-score-p10",
+        "U04",
+        "評價最多的課程，依平均分數排序第 10 頁",
+        lambda ctx: {
+            "course_code": ctx.top_course,
+            "sort": "avg_score",
+            "viewer_id": ctx.viewer_id,
+            "limit": 21,
+            "offset": 180,
+        },  # fmt: skip
+        target_ms=300,
+    ),
+    Case(
+        "U04-top-newest-p100",
+        "U04",
+        "評價最多的課程，依時間排序第 100 頁（超過前 10 頁，不設目標；比較 keyset 分頁）",
+        lambda ctx: {
+            "course_code": ctx.top_course,
+            "sort": "newest",
+            "viewer_id": ctx.viewer_id,
+            "limit": 21,
+            "offset": 1980,
+        },  # fmt: skip
     ),
     Case(
         "U04-typical-newest",
@@ -310,10 +349,11 @@ CASES: tuple[Case, ...] = (
 # 替代寫法由組員本人撰寫（H-01、D-03），放在這個目錄，一個寫法一個檔：
 #   檔名 <查詢代號>_<寫法名稱>.sql，第一行 `-- variant-of: <查詢代號>`，
 #   本體寫在 `-- BEGIN SQL` 與 `-- END SQL` 之間，參數與原查詢相同。
-# measure 會在 VARIANT_CONFIGS 的每組索引設定下，用原查詢的案例量測，並確認結果與原查詢相同。
+#   keyset 分頁的寫法另外以 `-- cursor: <回傳欄位>=<參數>, ...` 宣告游標：量測時用原查詢取得
+#   上一頁最後一列（offset - 1）的這些欄位當作參數；offset 為 0 時游標參數都是空值。
+# measure 會在每組量讀取的索引設定下，用原查詢的案例量測，並確認結果與原查詢相同。
 # 放在 backend/app/ 之外：這些查詢不會被 API 執行（H-03 的查詢邊界只涵蓋 backend/app/）。
 VARIANTS_DIR = REPO_ROOT / "scripts" / "perf_variants"
-VARIANT_CONFIGS = ("baseline", "adopted")
 
 
 @dataclass(frozen=True)
@@ -322,16 +362,25 @@ class Variant:
     query_id: str
     body: str
     path: Path
+    cursor: tuple[tuple[str, str], ...] = ()
 
 
 def parse_variant(path: Path, text: str) -> Variant:
     lines = text.splitlines()
     of = None
+    cursor: list[tuple[str, str]] = []
     for line in lines:
         stripped = line.strip()
-        if stripped.lower().startswith("-- variant-of:"):
-            of = stripped.split(":", 1)[1].strip()
+        if stripped == "-- BEGIN SQL":
             break
+        if stripped.lower().startswith("-- variant-of:") and of is None:
+            of = stripped.split(":", 1)[1].strip()
+        elif stripped.lower().startswith("-- cursor:"):
+            for item in stripped.split(":", 1)[1].split(","):
+                column, sep, param = item.strip().partition("=")
+                if not (sep and column.strip() and param.strip()):
+                    raise UsageError(f"{path.name}：cursor 的格式是 <回傳欄位>=<參數>, ...")
+                cursor.append((column.strip(), param.strip()))
     if not of:
         raise UsageError(f"{path.name}：缺少 `-- variant-of: <查詢代號>`")
     if not path.stem.startswith(of + "_"):
@@ -344,7 +393,7 @@ def parse_variant(path: Path, text: str) -> Variant:
     body = "\n".join(lines[begin + 1 : end]).strip()
     if end < begin or not body:
         raise UsageError(f"{path.name}：BEGIN SQL 與 END SQL 之間沒有查詢")
-    return Variant(name=path.stem, query_id=of, body=body, path=path)
+    return Variant(name=path.stem, query_id=of, body=body, path=path, cursor=tuple(cursor))
 
 
 def load_variants(directory: Path = VARIANTS_DIR) -> list[Variant]:
@@ -464,6 +513,7 @@ def plan_summary(explain: list[dict[str, Any]] | dict[str, Any]) -> dict[str, An
         "planning_ms": float(root.get("Planning Time", 0.0)),
         "shared_hit": int(plan.get("Shared Hit Blocks", 0)),
         "shared_read": int(plan.get("Shared Read Blocks", 0)),
+        "temp_read": int(plan.get("Temp Read Blocks", 0)),
         "temp_written": int(plan.get("Temp Written Blocks", 0)),
         "top_node": plan.get("Node Type", ""),
         "indexes": sorted(indexes),
@@ -473,22 +523,39 @@ def plan_summary(explain: list[dict[str, Any]] | dict[str, Any]) -> dict[str, An
     }
 
 
-def summarize_runs(summaries: list[dict[str, Any]]) -> dict[str, Any]:
-    """多次 EXPLAIN ANALYZE 的中位數；計畫取執行時間為中位數的那一次。"""
+def summarize_runs(summaries: list[dict[str, Any]], metric: str = "median") -> dict[str, Any]:
+    """多次 EXPLAIN ANALYZE 的統計；metric（p95 或 median）是判定目標用的指標。
+    計畫取執行時間為中位數的那一次。"""
     times = [s["execution_ms"] for s in summaries]
     mid = sorted(range(len(times)), key=lambda i: times[i])[(len(times) - 1) // 2]
     chosen = summaries[mid]
+    p95 = percentile(times, 95)
     return {
         "runs": len(summaries),
+        "metric": metric,
+        "metric_ms": p95 if metric == "p95" else median(times),
         "execution_ms_median": median(times),
+        "execution_ms_p95": p95,
         "execution_ms_min": min(times),
         "execution_ms_max": max(times),
         "planning_ms_median": median(s["planning_ms"] for s in summaries),
         "shared_hit_median": median(s["shared_hit"] for s in summaries),
         "shared_read_median": median(s["shared_read"] for s in summaries),
+        "temp_read_median": median(s.get("temp_read", 0) for s in summaries),
+        "temp_written_median": median(s.get("temp_written", 0) for s in summaries),
         "plan_run": mid,
         "plan": {k: chosen[k] for k in ("top_node", "indexes", "scans", "heap_fetches", "rows")},
     }
+
+
+def meets_target(metric_ms: float, target_ms: float | None) -> bool | None:
+    return None if target_ms is None else metric_ms < target_ms
+
+
+def spread(values: list[float]) -> float:
+    """變動範圍佔中位數的比例：(最大 - 最小) / 中位數。"""
+    mid = median(values)
+    return (max(values) - min(values)) / mid if mid else 0.0
 
 
 def same_database(a: str, b: str | None) -> bool:
@@ -646,7 +713,7 @@ def cmd_load(conninfo: str, args: argparse.Namespace) -> int:
         conn.autocommit = False
 
         def run() -> Any:
-            as_of = conn.execute("SELECT now()").fetchone()[0]
+            as_of = args.as_of or conn.execute("SELECT now()").fetchone()[0]
             result = perfdata.generate(conn, as_of=as_of)
             conn.commit()
             return as_of, result
@@ -767,12 +834,20 @@ def resolve_context(conn: psycopg.Connection) -> Context:
 
 
 def explain(conn: psycopg.Connection, body: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-    return conn.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + body, params).fetchone()[0]
+    """資料庫端的執行時間：TIMING OFF 不量每個節點的時間，避免 EXPLAIN ANALYZE 的計時開銷。"""
+    sql = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) " + body
+    return conn.execute(sql, params).fetchone()[0]
 
 
 def explain_text(conn: psycopg.Connection, body: str, params: dict[str, Any]) -> str:
+    """計畫全文，含每個節點的時間（TIMING ON）。"""
     rows = conn.execute("EXPLAIN (ANALYZE, BUFFERS) " + body, params).fetchall()
     return "\n".join(r[0] for r in rows)
+
+
+def execution_ms_in_text(text: str) -> float | None:
+    match = re.search(r"Execution Time: ([0-9.]+) ms", text)
+    return float(match.group(1)) if match else None
 
 
 def case_params(case: Case, ctx: Context) -> dict[str, Any]:
@@ -784,12 +859,31 @@ def case_params(case: Case, ctx: Context) -> dict[str, Any]:
     return params
 
 
-def runs_for(first_ms: float) -> tuple[int, int]:
-    """EXPLAIN 與直接執行的次數。第一次執行超過 SLOW_MS 的案例只跑藍圖要求的最少 5 次
-    EXPLAIN、不另外直接執行：這種查詢的時間幾乎都在伺服器，網路往返的差異可以忽略。"""
-    if first_ms > SLOW_MS:
-        return SLOW_EXPLAIN_RUNS, 0
-    return EXPLAIN_RUNS, PLAIN_RUNS
+def runs_for(metric: str, first_ms: float) -> tuple[int, int]:
+    """量資料庫端時間（EXPLAIN）與直接執行的次數。次數依 query_catalog.md 1.1，不因查詢慢而
+    減少；第一次執行超過 SLOW_MS 的案例不另外直接執行：時間幾乎都在伺服器，網路往返可以忽略。"""
+    explain_runs = USER_RUNS if metric == "p95" else ANALYSIS_RUNS
+    return explain_runs, 0 if first_ms > SLOW_MS else PLAIN_RUNS
+
+
+def cursor_params(
+    conn: psycopg.Connection, original: str, params: dict[str, Any], variant: Variant
+) -> dict[str, Any]:
+    """keyset 分頁的游標：原查詢在 offset - 1 的那一列（上一頁的最後一列）的排序欄位。"""
+    values: dict[str, Any] = {param: None for _, param in variant.cursor}
+    offset = int(params.get("offset") or 0)
+    if offset <= 0:
+        return values
+    cur = conn.execute(original, {**params, "limit": 1, "offset": offset - 1})
+    row = cur.fetchone()
+    if row is None:
+        raise UsageError(f"{variant.name}：offset {offset} 超出資料範圍，取不到游標")
+    names = [d.name for d in cur.description]
+    for column, param in variant.cursor:
+        if column not in names:
+            raise UsageError(f"{variant.name}：原查詢沒有回傳欄位 {column}")
+        values[param] = row[names.index(column)]
+    return values
 
 
 def measure_case(
@@ -799,7 +893,10 @@ def measure_case(
 
     original = QueryCatalog().implemented(case.query_id, "sql").body
     body = variant.body if variant else original
-    params = case_params(case, ctx)
+    original_params = case_params(case, ctx)
+    params = dict(original_params)
+    if variant and variant.cursor:
+        params.update(cursor_params(conn, original, original_params, variant))
     first_ms = None
     for i in range(WARMUP):
         started = time.perf_counter()
@@ -809,16 +906,17 @@ def measure_case(
     same_result = None
     if variant:
         # 替代寫法必須和組員的原查詢回傳完全相同的結果（含順序），否則速度沒有比較的意義。
-        same_result = rows == conn.execute(original, params).fetchall()
-    explain_runs, plain_runs = runs_for(first_ms or 0.0)
+        same_result = rows == conn.execute(original, original_params).fetchall()
+    explain_runs, plain_runs = runs_for(case.metric, first_ms or 0.0)
     raw = [explain(conn, body, params) for _ in range(explain_runs)]
     summaries = [plan_summary(r) for r in raw]
-    result = summarize_runs(summaries)
+    result = summarize_runs(summaries, case.metric)
     plain = []
     for _ in range(plain_runs):
         started = time.perf_counter()
         conn.execute(body, params).fetchall()
         plain.append((time.perf_counter() - started) * 1000)
+    plan_text = explain_text(conn, body, params)
     result.update(
         {
             "case": case.case_id,
@@ -833,9 +931,11 @@ def measure_case(
             "client_ms_median": round(median(plain), 1) if plain else None,
             "client_ms_p95": round(percentile(plain, 95), 1) if plain else None,
             "target_ms": case.target_ms,
+            "meets_target": meets_target(result["metric_ms"], case.target_ms),
             "explain_runs_ms": [s["execution_ms"] for s in summaries],
+            "timing_on_ms": execution_ms_in_text(plan_text),
             "plan_json": raw[result["plan_run"]],
-            "plan_text": explain_text(conn, body, params),
+            "plan_text": plan_text,
         }
     )
     return result
@@ -853,6 +953,7 @@ def measure_write(conn: psycopg.Connection, write: Write) -> dict[str, Any]:
                 "WHERE relid = %(t)s::regclass",
                 {"t": write.table},
             ).fetchone()
+            in_txn_bytes = database_bytes(conn)
         # ROLLBACK 留下的死列立刻清掉：每次都從相同的狀態開始，branch 的儲存量也不會累積
         # （免費額度每個 branch 500 MB，藍圖 3.0.26 P11-1）。
         conn.execute(f"VACUUM {write.table}")
@@ -868,6 +969,7 @@ def measure_write(conn: psycopg.Connection, write: Write) -> dict[str, Any]:
                 "hot_updated": stats[2] if stats else None,
                 "shared_dirtied": int(root["Plan"].get("Shared Dirtied Blocks", 0)),
                 "shared_written": int(root["Plan"].get("Shared Written Blocks", 0)),
+                "database_bytes_in_txn": in_txn_bytes,
             }
         )
     times = [r["execution_ms"] for r in runs]
@@ -875,10 +977,17 @@ def measure_write(conn: psycopg.Connection, write: Write) -> dict[str, Any]:
         "write": write.write_id,
         "runs": runs,
         "execution_ms_median": median(times),
+        "execution_ms_min": min(times),
+        "execution_ms_max": max(times),
+        "spread": round(spread(times), 3),
         "per_row_us_median": round(
             median(times) * 1000 / max(runs[0]["inserted"] or runs[0]["updated"] or 1, 1), 2
         ),
     }
+
+
+def database_bytes(conn: psycopg.Connection) -> int:
+    return conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
 
 
 def run_config(conninfo: str, config: Config, ctx_holder: dict[str, Context]) -> dict[str, Any]:
@@ -893,17 +1002,19 @@ def run_config(conninfo: str, config: Config, ctx_holder: dict[str, Context]) ->
         "started_at": now_iso(),
         "settings": {
             "warmup": WARMUP,
-            "explain_runs": EXPLAIN_RUNS,
+            "user_runs": USER_RUNS,
+            "analysis_runs": ANALYSIS_RUNS,
             "plain_runs": PLAIN_RUNS,
             "write_runs": WRITE_RUNS,
             "slow_ms": SLOW_MS,
-            "slow_explain_runs": SLOW_EXPLAIN_RUNS,
         },  # fmt: skip
     }
     with connect(conninfo, f"設定 {config.name}") as conn:
         step = f"設定 {config.name}：建立索引與 VACUUM ANALYZE"
         result["built"] = guarded(step, lambda: apply_config(conn, config))
         result["indexes_present"] = sorted(guarded(step, lambda: existing_indexes(conn)))
+        storage = {"after_build": guarded(step, lambda: database_bytes(conn))}
+        result["work_mem"] = conn.execute("SHOW work_mem").fetchone()[0]
         if "ctx" not in ctx_holder:
             ctx_holder["ctx"] = guarded("決定案例參數", lambda: resolve_context(conn))
         ctx = ctx_holder["ctx"]
@@ -921,7 +1032,7 @@ def run_config(conninfo: str, config: Config, ctx_holder: dict[str, Context]) ->
                 )
         result["cases"] = cases
         variant_cases = []
-        if config.reads and config.name in VARIANT_CONFIGS:
+        if config.reads:
             for variant in load_variants():
                 for case in CASES:
                     if case.query_id != variant.query_id:
@@ -950,6 +1061,12 @@ def run_config(conninfo: str, config: Config, ctx_holder: dict[str, Context]) ->
                 )
             guarded(f"設定 {config.name}：清理", lambda: conn.execute("VACUUM remark, remark_like"))
         result["writes"] = writes
+        storage["write_peak"] = max(
+            (r["database_bytes_in_txn"] for w in writes for r in w["runs"]), default=None
+        )
+        storage["after"] = guarded(f"設定 {config.name}：儲存量", lambda: database_bytes(conn))
+        storage["peak"] = max(v for v in storage.values() if v is not None)
+        result["storage"] = storage
     result["finished_at"] = now_iso()
     return result
 
@@ -999,9 +1116,13 @@ def render_results(results: dict[str, dict[str, Any]]) -> str:
     lines = [
         "# P11 量測結果（scripts/perf.py export 產生，勿手動修改）",
         "",
-        "說明與結論見 [`../performance.md`](../performance.md)。時間單位為毫秒；"
-        "「伺服器」是 EXPLAIN ANALYZE 的 Execution Time 中位數，"
-        "「用戶端」是不加 EXPLAIN 直接執行（含網路往返）的中位數與 p95。",
+        "說明與結論見 [`../performance.md`](../performance.md)。時間單位為毫秒。"
+        "「指標」依 query_catalog.md 1.1：使用者操作的查詢（U）是暖機後連續 20 次資料庫端"
+        "執行時間（EXPLAIN ANALYZE TIMING OFF 的 Execution Time）的 p95，分析查詢（X）是 7 次的"
+        "中位數，「達標」以指標和目標比較。「中位數」「最小～最大」也是資料庫端時間；"
+        "「TIMING ON」是另外一次含各節點計時的 EXPLAIN ANALYZE；"
+        "「用戶端」是不加 EXPLAIN 直接執行（含網路往返）的中位數與 p95。"
+        "shared 與 temp 的頁數（每頁 8 KiB）是各次的中位數。",
         "",
     ]
     first = next(iter(results.values()))
@@ -1012,9 +1133,10 @@ def render_results(results: dict[str, dict[str, Any]]) -> str:
         "",
         "## 讀取",
         "",
-        "| 案例 | 設定 | 寫法 | 伺服器 | 最小～最大 | 用戶端中位數 | 用戶端 p95 | 目標 | "
-        "shared hit | shared read | 用到的索引 | heap fetches |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+        "| 案例 | 設定 | 寫法 | 指標 | 目標 | 達標 | 中位數 | 最小～最大 | TIMING ON | "
+        "用戶端中位數 | 用戶端 p95 | shared hit | shared read | temp read | temp written | "
+        "用到的索引 | heap fetches |",
+        "|---|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|",
     ]
     case_ids = [c.case_id for c in CASES]
     for case_id in case_ids:
@@ -1026,12 +1148,17 @@ def render_results(results: dict[str, dict[str, Any]]) -> str:
                 if case.get("variant"):
                     same = "結果相同" if case.get("same_result") else "**結果不同**"
                     how = f"`{case['variant']}`（{same}）"
+                metric = "p95" if case["metric"] == "p95" else "中位數"
+                met = {True: "是", False: "**否**", None: "—"}[case.get("meets_target")]
                 lines.append(
-                    f"| {case_id} | {name} | {how} | {fmt_ms(case['execution_ms_median'])} | "
+                    f"| {case_id} | {name} | {how} | {metric} {fmt_ms(case['metric_ms'])} | "
+                    f"{fmt_ms(case['target_ms'])} | {met} | "
+                    f"{fmt_ms(case['execution_ms_median'])} | "
                     f"{fmt_ms(case['execution_ms_min'])}～{fmt_ms(case['execution_ms_max'])} | "
+                    f"{fmt_ms(case.get('timing_on_ms'))} | "
                     f"{fmt_ms(case['client_ms_median'])} | {fmt_ms(case['client_ms_p95'])} | "
-                    f"{fmt_ms(case['target_ms'])} | {case['shared_hit_median']:,.0f} | "
-                    f"{case['shared_read_median']:,.0f} | "
+                    f"{case['shared_hit_median']:,.0f} | {case['shared_read_median']:,.0f} | "
+                    f"{case['temp_read_median']:,.0f} | {case['temp_written_median']:,.0f} | "
                     f"{'、'.join(case['plan']['indexes']) or '—'} | "
                     f"{case['plan']['heap_fetches']:,} |"
                 )
@@ -1039,8 +1166,11 @@ def render_results(results: dict[str, dict[str, Any]]) -> str:
         "",
         "## 寫入",
         "",
-        "| 寫入 | 設定 | 中位數 | 每列（µs） | 外鍵檢查 | 更新列數 | HOT 更新 |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        f"每組設定重複 {WRITE_RUNS} 次；「變動」是 (最大 - 最小) / 中位數。",
+        "",
+        "| 寫入 | 設定 | 中位數 | 最小～最大 | 變動 | 每列（µs） | 外鍵檢查 | 更新列數 | "
+        "HOT 更新 |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for write in WRITES:
         for name, data in results.items():
@@ -1051,7 +1181,8 @@ def render_results(results: dict[str, dict[str, Any]]) -> str:
                 trig = median(r["trigger_ms"] for r in w["runs"])
                 lines.append(
                     f"| {write.write_id} | {name} | {fmt_ms(w['execution_ms_median'])} | "
-                    f"{w['per_row_us_median']:,.2f} | {fmt_ms(trig)} | "
+                    f"{fmt_ms(w['execution_ms_min'])}～{fmt_ms(w['execution_ms_max'])} | "
+                    f"{w['spread']:.0%} | {w['per_row_us_median']:,.2f} | {fmt_ms(trig)} | "
                     f"{run['updated'] or 0:,} | {run['hot_updated'] or 0:,} |"
                 )
     lines += [
@@ -1067,7 +1198,32 @@ def render_results(results: dict[str, dict[str, Any]]) -> str:
                 f"| {name} | `{built['name']}` | {built['build_seconds']:.1f} | "
                 f"{built['bytes'] / 2**20:.1f} |"
             )
+    lines += [
+        "",
+        "## 儲存量（pg_database_size）",
+        "",
+        "單位為 10⁶ bytes（MB）；括號內為 2²⁰ bytes（MiB）。寫入交易中是 ROLLBACK 前的大小。",
+        "",
+        "| 設定 | 建立索引後 | 寫入交易中（最大） | 量完 | 峰值 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    peaks = []
+    for name, data in results.items():
+        storage = data.get("storage")
+        if not storage:
+            continue
+        peaks.append(storage["peak"])
+        cells = [fmt_bytes(storage.get(k)) for k in ("after_build", "write_peak", "after", "peak")]
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    if peaks:
+        lines += ["", f"量測期間的峰值：{fmt_bytes(max(peaks))}。"]
     return "\n".join(lines) + "\n"
+
+
+def fmt_bytes(value: int | None) -> str:
+    if value is None:
+        return "—"
+    return f"{value / 1e6:,.1f}（{value / 2**20:,.1f}）"
 
 
 def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
@@ -1102,6 +1258,13 @@ def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
     return 0
 
 
+def parse_as_of(text: str) -> datetime:
+    value = datetime.fromisoformat(text)
+    if value.tzinfo is None:
+        raise argparse.ArgumentTypeError("--as-of 要含時區，例如 2026-12-07T07:11:02+00:00")
+    return value
+
+
 COMMANDS = {
     "check": cmd_check,
     "load": cmd_load,
@@ -1125,6 +1288,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", action="append", help="measure：只量指定的設定（可重複）")
     parser.add_argument(
         "--allow-dirty", action="store_true", help="export：允許匯出有未提交更動時的結果"
+    )
+    parser.add_argument(
+        "--as-of",
+        type=parse_as_of,
+        help="load：資料的「現在」（ISO 8601，含時區），重現時給 load.json 記錄的 as_of",
     )
     args = parser.parse_args(argv)
     try:
