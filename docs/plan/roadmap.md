@@ -518,6 +518,16 @@ P11 第一輪檢查（`docs/reviews/P11-r1.md`，commit `8f5886a`）結果為 FA
 | P11-r1 建議 6：U04 的 keyset 分頁比較 | H-01 的例外，只適用這一項。實作者在 `scripts/perf_variants/` 新增 U04 的 keyset 分頁替代寫法並量測，不修改 `backend/app/sql/queries/` 中的 U04 查詢檔（MC-Chiang-777 負責）。協調者在 J28 的 Issue 留言，寫明原寫法與替代寫法的程式碼、改寫的目的、遇到的問題與解決方式，由 MC-Chiang-777 審閱。要不要把 keyset 分頁換進 U04 的查詢檔，由 MC-Chiang-777 在 J28 決定並自行提交（H-01 照舊）。MC-Chiang-777 的 J28 調校對象仍是 U04 或 X01 |
 | P11-r1 建議 7：migration 一覽表 | 修正。`backend/migrations/README.md` 補上 `0005_perf_indexes.sql` |
 
+### 3.0.28 P11 第二輪檢查的裁決（12/7）
+
+P11 第二輪檢查（`docs/reviews/P11-r2.md`，commit `4d811c3`）結果為 PASS，第一輪的問題與建議都已修正，另有 3 項建議。wangLJ1015 依協調者的建議裁決：P11 先合併，不跑第三輪；建議 1、2 在 J28 更新 `performance.md` 時一起修正；建議 3 移到 P12。不改規格與 schema。
+
+| 項目 | 結果 |
+|---|---|
+| P11-r2-1 U04 慢的原因（P11-r2 建議 1） | 在 J28 修正。`performance.md` 4.3、4.4 節把原因改成與執行計畫一致：量測課程 PHIM7005 只有一個班次，planner 因資料偏斜把評價列數估得太少，選了會打亂順序的 Bitmap Heap Scan，再做 top-N heapsort；`internal_review` 的 join 也在 `LIMIT` 之前。不採用 I2 的結論不變。協調者先在 J28 的 Issue 補充正確的原因，避免組員依錯誤的原因改寫 |
+| P11-r2-2 I1 的寫入成本（P11-r2 建議 2） | 在 J28 修正。`performance.md` 6.1 節把 `like_count` 更新的額外成本寫成四次量測的範圍（約 +30～50%），和第 5 節一致 |
+| P11-r2-3 MVP 資料量的效能目標（P11-r2 建議 3） | 移到 P12。依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標（使用者操作 20 次取 p95，分析查詢至少 5 次取中位數），結果寫進 `performance.md`。量測不得寫入 production 的資料。P11 只量調校對象，維持藍圖 P11 的範圍 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -813,7 +823,7 @@ P11 第一輪檢查（`docs/reviews/P11-r1.md`，commit `8f5886a`）結果為 FA
 
 ### P12 繳交準備
 
-- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單。報告與影片不在範圍內（D-09）。
+- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）。報告與影片不在範圍內（D-09）。
 - 需要注意：GitHub 單檔上限 100 MB，備份超過時要用 Git LFS，或放在 GitHub Release 並在 README 附連結。
 - 關卡：在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例；備份可完整還原，筆數一致；10 個以上功能的指令與實際程式碼一致。
 - 查核：逐條對照第 2 節中屬於系統的課程要求。
