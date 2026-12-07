@@ -157,13 +157,14 @@
 - **完成條件**：關卡與檢查通過；W 照 `concurrency_demo.md` 實際操作一次並成功重現。
 
 ### J27 P11 效能分析（A）
-- 依 `roadmap.md` 的 P11 執行：開 `perf` branch、灌入大量資料、量測、提出索引，結束後刪除 `perf` branch。
+- 依 `roadmap.md` 的 P11 執行：開 `perf` branch、灌入大量資料、量測、提出索引。`perf` branch 保留給 J28，不在 J27 刪除（roadmap 3.0.26 P11-2）。
 - **完成條件**：關卡與檢查通過；`performance.md` 含每個調校對象的前後對照。
 
 ### J28 查詢調校（W、Y、M）
 - 每人針對自己的調校對象（W：X02；Y：U01；M：U04 或 X01），根據 J27 的執行計畫寫出至少一種替代寫法，交給 agent 量測比較。
 - 替代寫法同樣由本人提交，可以請 AI 產出，但要能說明快或慢的原因（H-01）。
-- **完成條件**：每人至少一種替代寫法完成量測，並能說明快或慢的原因。
+- 在 J27 保留下來的同一個 `perf` branch 上量測。全部量完、數據寫進 `performance.md` 之後，由 W 在 Neon console 刪除 `perf` branch，並在 Issue 留言確認（roadmap 3.0.26 P11-2）。
+- **完成條件**：每人至少一種替代寫法完成量測，並能說明快或慢的原因；`perf` branch 已刪除。
 
 ### J29 P12 繳交準備（A）
 - 依 `roadmap.md` 的 P12 執行。報告與影片不在範圍內。
