@@ -118,8 +118,16 @@ def test_same_database_ignores_pooler_suffix() -> None:
     assert not perf.same_database(direct, None)
 
 
-def test_perf_target_must_be_explicit_and_differ_from_other_databases(tmp_path) -> None:
+def test_perf_target_must_be_explicit_and_differ_from_other_databases(
+    tmp_path, monkeypatch
+) -> None:
     """--env-file 必填；perf 的 DATABASE_URL_DIRECT 不可以是 .env、.env.prod 或 test 的資料庫。"""
+    # Settings 讓環境變數蓋過設定檔（CI 以環境變數設定 TEST_DATABASE_URL 等），
+    # 所以先清掉設定相關的環境變數，只讓這裡寫的暫存設定檔生效。
+    from app.config import ENV_FILE_VAR, Settings
+
+    for name in [*Settings.model_fields, ENV_FILE_VAR]:
+        monkeypatch.delenv(name.upper(), raising=False)
     perf_url = "postgresql://u@ep-perf-1.example.neon.tech/ntucdb"
     dev_url = "postgresql://u@ep-dev-1.example.neon.tech/ntucdb"
     test_url = "postgresql://u@ep-test-1.example.neon.tech/ntucdb"
