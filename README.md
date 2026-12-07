@@ -231,34 +231,39 @@ FastAPI 後端 ──┬── Neon PostgreSQL：交易資料（19 張表，查�
 ### 目錄
 
 ```text
-NTUCDB/
-|
-backend/                      FastAPI 後端
-    |_app/
-        |_api/                API 路由
-        |_writes/             寫入交易
-        |_queries/            查詢檔的載入與執行
-        |_sql/queries/        26 個查詢檔（組員撰寫）
-    |_etl/                    資料建置（課程網、PTT、成績、合成資料）
-    |_migrations/             SQL migration
-    |_tests/                  pytest 測試
-frontend/                     React 前端
-    |_src/
-        |_pages/              頁面（admin/ 為後臺）
-        |_components/         共用元件
-        |_api/                API 用戶端與 SSE
-        |_mock/               模擬後端
-    |_tests/                  單元測試
-    |_e2e/                    端對端測試
-scripts/                      命令列工具：migration、ETL、備份還原、MongoDB 設定、關卡
-data/                         ETL 中間產物與備份（不進版控）
-docs/
-    |_spec/                   規格
-    |_plan/                   開發藍圖與任務
-    |_report/                 報告素材
-    |_figures/                ER Diagram 與 schema 圖
-    |_reviews/                檢查報告
-.env.example                  環境變數範本
+.
+├── backend/
+│   ├── app/
+│   │   ├── main.py             # FastAPI 進入點
+│   │   ├── api/                # API 路由
+│   │   ├── writes/             # 寫入交易
+│   │   ├── queries/            # 查詢檔的載入與執行
+│   │   └── sql/queries/        # 26 個查詢檔（組員撰寫）
+│   ├── etl/                    # 資料建置（課程網、PTT、成績、合成資料）
+│   ├── migrations/             # PostgreSQL schema
+│   └── tests/                  # pytest 測試
+├── frontend/
+│   ├── src/
+│   │   ├── pages/              # 頁面（admin/ 為後臺）
+│   │   ├── components/         # 共用元件
+│   │   ├── api/                # 前端 API 用戶端與 SSE
+│   │   └── mock/               # 模擬後端
+│   ├── tests/                  # 單元測試
+│   └── e2e/                    # 端對端測試
+├── scripts/
+│   ├── migrate.py              # 套用 migration
+│   ├── etl.py                  # 資料建置入口
+│   ├── backup.py、restore.py   # PostgreSQL 備份與還原
+│   ├── mongo_*.py              # MongoDB 設定、備份與還原
+│   └── gate.py                 # 階段關卡
+├── data/                       # ETL 中間產物與備份（不進版控）
+├── docs/
+│   ├── spec/                   # 規格
+│   ├── plan/                   # 開發藍圖與任務
+│   ├── report/                 # 報告素材
+│   ├── figures/                # ER Diagram 與 schema 圖
+│   └── reviews/                # 檢查報告
+└── .env.example                # 環境變數範本
 ```
 
 ## 附錄：建立資料庫
