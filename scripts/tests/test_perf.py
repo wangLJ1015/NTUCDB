@@ -85,11 +85,9 @@ def test_summarize_runs_uses_the_median_run_for_the_plan() -> None:
 
 
 def test_same_database_ignores_pooler_suffix() -> None:
-    direct = "postgresql://u:p@ep-abc-123.ap-southeast-1.aws.neon.tech/ntucdb?sslmode=require"
-    pooled = (
-        "postgresql://u:p@ep-abc-123-pooler.ap-southeast-1.aws.neon.tech/ntucdb?sslmode=require"
-    )
-    other = "postgresql://u:p@ep-xyz-999.ap-southeast-1.aws.neon.tech/ntucdb?sslmode=require"
+    direct = "postgresql://u@ep-abc-123.ap-southeast-1.aws.neon.tech/ntucdb?sslmode=require"
+    pooled = "postgresql://u@ep-abc-123-pooler.ap-southeast-1.aws.neon.tech/ntucdb?sslmode=require"
+    other = "postgresql://u@ep-xyz-999.ap-southeast-1.aws.neon.tech/ntucdb?sslmode=require"
     assert perf.same_database(direct, pooled)
     assert not perf.same_database(direct, other)
     assert not perf.same_database(direct, None)
@@ -97,9 +95,9 @@ def test_same_database_ignores_pooler_suffix() -> None:
 
 def test_perf_target_must_be_explicit_and_differ_from_other_databases(tmp_path) -> None:
     """--env-file 必填；perf 的 DATABASE_URL_DIRECT 不可以是 .env、.env.prod 或 test 的資料庫。"""
-    perf_url = "postgresql://u:p@ep-perf-1.example.neon.tech/ntucdb"
-    dev_url = "postgresql://u:p@ep-dev-1.example.neon.tech/ntucdb"
-    test_url = "postgresql://u:p@ep-test-1.example.neon.tech/ntucdb"
+    perf_url = "postgresql://u@ep-perf-1.example.neon.tech/ntucdb"
+    dev_url = "postgresql://u@ep-dev-1.example.neon.tech/ntucdb"
+    test_url = "postgresql://u@ep-test-1.example.neon.tech/ntucdb"
     dev = tmp_path / "dev.env"
     dev.write_text(
         f"DATABASE_URL_DIRECT={dev_url}\nTEST_DATABASE_URL_DIRECT={test_url}\n", encoding="utf-8"
