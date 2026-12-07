@@ -503,6 +503,20 @@ P11 實作者估計，`perf` branch 會在 MVP 資料（約 38 MB）之外增加
 | P11-1 超過免費額度時的處理 | 縮小資料量，不升級方案。這修改了 D-07「超過再升級一個月」的做法。免費方案的上限是每個 branch 各 500 MB（wangLJ1015 12/7 確認；第 3.4 節的估算以專案計，已不適用）。灌完 300 萬筆後 perf branch 為 473 MB，量測時一次只建一個候選索引（約 5～10 MB），量完就移除，所以不需要縮小。量測中如果寫入因為超過上限而失敗，就停下來回報，改縮小產生腳本的筆數。實際筆數、儲存量與縮小的理由都寫進 `docs/report/performance.md`。資料量仍以產生腳本加上固定的亂數種子重現 |
 | P11-2 `perf` branch 的保留時間 | 保留到 J28 量測完成。J27 結束時不刪除，J28 直接在同一個 `perf` branch 上量測替代寫法，不重開。J28 量測完成、數據寫進 `performance.md` 之後，由 wangLJ1015 在 Neon console 刪除，並在 J28 的 Issue 留言確認。P11 關卡的「`perf` branch 已刪除」改為「`performance.md` 寫明 `perf` branch 保留到 J28 結束，以及屆時由誰刪除」；實際刪除由 P12 的檢查確認。不採用的做法：J27 照原關卡刪除、J28 需要時再用同一個種子重開 |
 
+### 3.0.27 P11 第一輪檢查的裁決（12/7）
+
+P11 第一輪檢查（`docs/reviews/P11-r1.md`，commit `8f5886a`）結果為 FAIL：問題 1 必須修正，另有 6 項建議。wangLJ1015 裁決如下：問題 1 與建議 2～5、7 都由實作者修正；建議 6 破例由實作者撰寫替代寫法。修正後重跑關卡，並由全新的檢查者做第二輪。不改 schema。
+
+| 項目 | 結果 |
+|---|---|
+| P11-r1 問題 1：U01、U04 的效能指標 | 修正。依 `query_catalog.md` 1.1，U01、U04 的案例要在暖機後連續執行 20 次，取資料庫端執行時間的 p95，並以 p95 判定是否達到目標。X01、X02 照舊取中位數 |
+| P11-r1 建議 2：temp 讀寫 | 修正。`performance.md` 的 2.1、4.2 節補上 temp read/written 的數字；說明 U01 的 CTE 和排序溢寫到磁碟的情形，以及 EXPLAIN ANALYZE 本身的計時開銷 |
+| P11-r1 建議 3：儲存量 | 修正。記錄量測期間的儲存量峰值。Neon console 上各 branch 的實際儲存量由 wangLJ1015 提供，補進 `performance.md` |
+| P11-r1 建議 4：產生資料的可重現性 | 修正。`load` 可以指定 `as_of`，`performance.md` 寫明重現所需的條件（MVP 資料的來源、種子、`as_of`）。P12 README 的重現步驟沿用這些條件 |
+| P11-r1 建議 5：寫入量測的變動 | 修正。補上寫入量測的變動範圍，不拿誤差範圍內的差異作為取捨的依據；試量數據若要引用，就放進版控 |
+| P11-r1 建議 6：U04 的 keyset 分頁比較 | H-01 的例外，只適用這一項。實作者在 `scripts/perf_variants/` 新增 U04 的 keyset 分頁替代寫法並量測，不修改 `backend/app/sql/queries/` 中的 U04 查詢檔（MC-Chiang-777 負責）。協調者在 J28 的 Issue 留言，寫明原寫法與替代寫法的程式碼、改寫的目的、遇到的問題與解決方式，由 MC-Chiang-777 審閱。要不要把 keyset 分頁換進 U04 的查詢檔，由 MC-Chiang-777 在 J28 決定並自行提交（H-01 照舊）。MC-Chiang-777 的 J28 調校對象仍是 U04 或 X01 |
+| P11-r1 建議 7：migration 一覽表 | 修正。`backend/migrations/README.md` 補上 `0005_perf_indexes.sql` |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
