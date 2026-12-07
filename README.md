@@ -228,84 +228,38 @@ FastAPI 後端 ──┬── Neon PostgreSQL：交易資料（19 張表，查�
                └── Gemini：AI 摘要與標籤抽取（背景工作）
 ```
 
-### 根目錄
+### 目錄
 
-| 路徑 | 內容 |
-|---|---|
-| `backend/` | FastAPI 後端、資料建置（ETL）、migration 與後端測試 |
-| `frontend/` | React 前端與前端測試 |
-| `scripts/` | 命令列工具：migration、ETL 入口、備份還原、MongoDB 設定、關卡 |
-| `data/` | ETL 的中間產物、快取與備份檔（只有 `data/README.md` 進版控） |
-| `docs/` | 規格、開發藍圖、角色、檢查報告、報告素材、計畫書與圖 |
-| `.github/` | CI（測試、lint、PR 格式檢查） |
-| `.env.example` | 環境變數範本；實際的 `.env` 不進版控 |
-| `AGENTS.md`、`CONTRIBUTING.md` | AI agent 的工作規範、組員分工 |
-
-### `backend/`
-
-| 路徑 | 內容 |
-|---|---|
-| `app/main.py` | FastAPI 應用程式的進入點，掛上各路由與背景工作 |
-| `app/api/` | API 路由：`public.py`（公開瀏覽）、`accounts.py`（註冊與登入）、`members.py`（註冊使用者的評價、留言、收藏、按讚、成績投稿）、`admin.py`（後臺）、`stream.py`（SSE）、`health.py`（健康檢查） |
-| `app/writes/` | 寫入交易：評價、互動與留言、成績、站外文章、主檔與課程整併、帳號、AI 摘要寫回；鎖定與狀態檢查都在交易內完成 |
-| `app/sql/queries/` | 26 個查詢的查詢檔，一個查詢一個檔，由負責的組員撰寫：SQL 為 `A01.sql`～`X05.sql`，MongoDB 為 `N01.mongo.jsonc`、`N02.mongo.jsonc`（N02 另有 `N02.sql` 處理 PostgreSQL 的部分）。檔頭的合約說明見同目錄的 `README.md` |
-| `app/queries/` | 查詢檔的載入、檔頭合約解析與執行介面（MongoDB 查詢檔轉成 aggregation pipeline） |
-| `app/auth.py`、`app/security.py` | 權限判斷、密碼雜湊、JWT 與登入失敗次數限制 |
-| `app/db.py`、`app/dberrors.py`、`app/errors.py` | PostgreSQL 連線池與交易、資料庫錯誤對應到 HTTP 狀態碼、錯誤格式 |
-| `app/mongo.py`、`app/behavior.py` | MongoDB 連線與行為事件寫入 |
-| `app/events.py`、`app/jobs.py` | SSE 事件廣播；背景工作（AI 摘要批次等） |
-| `app/config.py` | 讀取 `.env` 設定 |
-| `etl/` | 資料建置：課程網（`nol.py`、`courses.py`）、PTT（`ptt.py`、`matching.py`、`articles.py`）、Gemini 抽取（`gemini.py`）、成績（`grades.py`）、合成資料（`synthetic.py`）、人工標註（`annotation.py`）、統計（`report.py`） |
-| `migrations/` | 依序編號的 SQL migration：`0001_schema.sql`（資料表與約束）、`0002_triggers.sql`、`0003_seed.sql`（種子帳號）、`0004_course_term.sql` |
-| `tests/` | pytest：`schema/`（約束與 trigger）、`queries/`（查詢的合約與已知答案測試）、`api/`（API、交易與併行情境）、`etl/` |
-
-### `frontend/`
-
-| 路徑 | 內容 |
-|---|---|
-| `src/main.tsx`、`src/router.tsx` | 進入點與路由表 |
-| `src/pages/` | 頁面：首頁、搜尋、課程頁、評價頁、發表評價、投稿成績、我的頁面、登入註冊、設定 |
-| `src/pages/admin/` | 後臺頁面：評價審核、站外文章、成績審核、管理紀錄、主檔維護、課程整併、帳號管理、分析報表 |
-| `src/components/` | 共用元件：成績表、評價卡片、互動按鈕、表單、分頁等 |
-| `src/api/` | API 用戶端、端點定義、型別、SSE 訂閱與 TanStack Query 設定 |
-| `src/app/` | 版面、登入狀態與路由守衛 |
-| `src/lib/` | 日期、數字、學期格式化等工具函式 |
-| `src/design/`、`src/styles/` | 設計 token 與樣式 |
-| `src/mock/` | 模擬後端與虛構資料（`VITE_API_MODE=mock` 與端對端測試使用） |
-| `src/pages/preview/`、`src/preview/` | P7 前端風格選擇時的預覽頁 |
-| `tests/` | Node 內建測試：格式化、色彩對比、樣式規則 |
-| `e2e/` | Playwright 端對端測試：訪客、會員、Admin、兩個前端的同步 |
-
-### `scripts/`
-
-| 檔案 | 用途 |
-|---|---|
-| `migrate.py` | 套用 `backend/migrations/` |
-| `etl.py` | 資料建置的入口（實作在 `backend/etl/`） |
-| `backup.py`、`restore.py`、`pgtools.py` | PostgreSQL 備份與還原（`pg_dump`、`psql`） |
-| `mongo_setup.py`、`gen_behavior.py` | 建立 MongoDB 集合、validator 與索引；產生合成行為資料 |
-| `mongo_backup.py`、`mongo_restore.py`、`mongotools.py` | MongoDB 備份與還原（`mongodump`、`mongorestore`） |
-| `api_role.py`、`set_password.py` | API 資料庫角色授權；設定帳號密碼 |
-| `concurrency_demo.py` | 併行控制展示：同時送出請求重現 T-01～T-05 |
-| `e2e_server.py` | 端對端測試用的後端 |
-| `query_sandbox.py` | 把查詢的測試資料放進自己開發 branch 的 schema，方便試寫查詢 |
-| `draw_schema.py` | 由資料字典產生 relational schema 圖（Graphviz） |
-| `gate.py` | 階段關卡 |
-| `spike/`、`tests/` | P1 的技術驗證；腳本本身的測試 |
-
-### `docs/`
-
-| 路徑 | 內容 |
-|---|---|
-| `spec/` | 規格：資料字典、業務規則、API、查詢要求、狀態轉移、交易與併行、NoSQL、前端頁面、設計說明、需求對照 |
-| `plan/` | 開發藍圖（含決策紀錄）與任務拆分 |
-| `report/` | 報告素材：資料來源、行為資料統計、併行控制展示、人工標註 |
-| `figures/` | ER Diagram（四張子圖）與 relational schema 圖 |
-| `team/` | 組員撰寫查詢的說明（`sql_guide.md`） |
-| `roles/` | AI agent 各角色的職責 |
-| `reviews/` | 各階段的檢查報告與交叉審查 |
-| `design/` | 前端風格的設計方向與截圖 |
-| `proposal/`、`course/` | 已繳交的計畫書、課程的期末專案說明 |
+```text
+NTUCDB/
+|
+backend/                      FastAPI 後端
+    |_app/
+        |_api/                API 路由
+        |_writes/             寫入交易
+        |_queries/            查詢檔的載入與執行
+        |_sql/queries/        26 個查詢檔（組員撰寫）
+    |_etl/                    資料建置（課程網、PTT、成績、合成資料）
+    |_migrations/             SQL migration
+    |_tests/                  pytest 測試
+frontend/                     React 前端
+    |_src/
+        |_pages/              頁面（admin/ 為後臺）
+        |_components/         共用元件
+        |_api/                API 用戶端與 SSE
+        |_mock/               模擬後端
+    |_tests/                  單元測試
+    |_e2e/                    端對端測試
+scripts/                      命令列工具：migration、ETL、備份還原、MongoDB 設定、關卡
+data/                         ETL 中間產物與備份（不進版控）
+docs/
+    |_spec/                   規格
+    |_plan/                   開發藍圖與任務
+    |_report/                 報告素材
+    |_figures/                ER Diagram 與 schema 圖
+    |_reviews/                檢查報告
+.env.example                  環境變數範本
+```
 
 ## 附錄：建立資料庫
 
