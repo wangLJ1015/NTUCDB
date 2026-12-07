@@ -89,23 +89,37 @@ def test_same_database_ignores_pooler_suffix() -> None:
     assert not perf.same_database(direct, None)
 
 
-def test_perf_target_must_differ_from_dev_and_test(monkeypatch, tmp_path) -> None:
-    same = "postgresql://u:p@ep-abc-123.example.neon.tech/ntucdb"
+def test_perf_target_must_be_explicit_and_differ_from_other_databases(tmp_path) -> None:
+    """--env-file 必填；perf 的 DATABASE_URL_DIRECT 不可以是 .env、.env.prod 或 test 的資料庫。"""
+    perf_url = "postgresql://u:p@ep-perf-1.example.neon.tech/ntucdb"
+    dev_url = "postgresql://u:p@ep-dev-1.example.neon.tech/ntucdb"
+    test_url = "postgresql://u:p@ep-test-1.example.neon.tech/ntucdb"
+    dev = tmp_path / "dev.env"
+    dev.write_text(
+        f"DATABASE_URL_DIRECT={dev_url}\nTEST_DATABASE_URL_DIRECT={test_url}\n", encoding="utf-8"
+    )
     env = tmp_path / "perf.env"
     env.write_text(
-        f"PERF_DATABASE_URL_DIRECT={same}\nDATABASE_URL_DIRECT={same}\n", encoding="utf-8"
+        f"DATABASE_URL_DIRECT={perf_url}\nTEST_DATABASE_URL_DIRECT={test_url}\n", encoding="utf-8"
     )
+    assert perf.perf_conninfo(str(env), references=[dev]) == perf_url
+
+    with pytest.raises(perf.UsageError, match="--env-file"):
+        perf.perf_conninfo(None, references=[dev])
+    with pytest.raises(perf.UsageError, match="不是 perf branch"):
+        perf.perf_conninfo(str(dev), references=[dev])
+    pooled_dev = dev_url.replace("ep-dev-1", "ep-dev-1-pooler")
+    env.write_text(f"DATABASE_URL_DIRECT={pooled_dev}\n", encoding="utf-8")
     with pytest.raises(perf.UsageError, match="同一個資料庫"):
-        perf.perf_conninfo(str(env))
+        perf.perf_conninfo(str(env), references=[dev])
     env.write_text(
-        f"PERF_DATABASE_URL_DIRECT={same}\n"
-        "DATABASE_URL_DIRECT=postgresql://u:p@ep-dev-1.example.neon.tech/ntucdb\n",
-        encoding="utf-8",
+        f"DATABASE_URL_DIRECT={test_url}\nTEST_DATABASE_URL_DIRECT={test_url}\n", encoding="utf-8"
     )
-    assert perf.perf_conninfo(str(env)) == same
-    env.write_text("DATABASE_URL_DIRECT=postgresql://u:p@h/ntucdb\n", encoding="utf-8")
-    with pytest.raises(perf.UsageError, match="PERF_DATABASE_URL_DIRECT"):
-        perf.perf_conninfo(str(env))
+    with pytest.raises(perf.UsageError, match="TEST_DATABASE_URL_DIRECT"):
+        perf.perf_conninfo(str(env), references=[])
+    env.write_text("APP_ENV=development\n", encoding="utf-8")
+    with pytest.raises(perf.UsageError, match="缺少 DATABASE_URL_DIRECT"):
+        perf.perf_conninfo(str(env), references=[])
 
 
 def test_resume_requires_same_commit_and_clean_trees() -> None:

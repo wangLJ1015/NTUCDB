@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
 """P11 效能分析的量測工具（藍圖第 6 節 P11、D-03、D-07；結果見 docs/report/performance.md）。
 
-只連 PERF_DATABASE_URL_DIRECT，也就是從 main 另開的 Neon `perf` branch（direct 端點、owner
-角色）。連線字串與開發 branch 或 test branch 相同時拒絕執行，避免把大量資料灌進其他資料庫。
+只連 `--env-file` 指定的設定檔（例如 `.env.perf`，不進版控）中的 DATABASE_URL_DIRECT，也就是
+從 main 另開的 Neon `perf` branch（direct 端點、owner 角色；藍圖 3.0.3 P4-1 的 --env-file 慣例）。
+沒有指定設定檔，或它和 .env、.env.prod 中任何一個資料庫相同時拒絕執行，避免把大量資料灌進
+其他資料庫。
 
-用法（在專案根目錄）：
+用法（在專案根目錄；以下每個子命令都要加 --env-file .env.perf）：
 
-    uv run --project backend python scripts/perf.py check
+    uv run --project backend python scripts/perf.py check --env-file .env.perf
         健康檢查：連得上、PostgreSQL 版本、目前的資料量。其他子命令開始前也會先做一次。
-    uv run --project backend python scripts/perf.py load
+    uv run --project backend python scripts/perf.py load --env-file .env.perf
         以固定亂數種子產生大量資料（backend/etl/perfdata.py），一個交易以 COPY 寫入，
         之後 VACUUM ANALYZE。已經有 perf_ 使用者時略過。
-    uv run --project backend python scripts/perf.py counts
+    uv run --project backend python scripts/perf.py counts --env-file .env.perf
         各表筆數與儲存量，寫到 .perf/counts.json。
-    uv run --project backend python scripts/perf.py measure [--resume] [--config NAME ...]
-        依序套用每一組索引設定（CONFIGS），每組都先 VACUUM ANALYZE，再量讀取（CASES）與
-        寫入（WRITES）；每組一個結果檔 .perf/results/<設定>.json。
+    uv run --project backend python scripts/perf.py measure --env-file .env.perf [--resume]
+        依序套用每一組索引設定（CONFIGS；--config NAME 只量指定的設定），每組都先
+        VACUUM ANALYZE，再量讀取（CASES）與寫入（WRITES）；每組一個結果檔
+        .perf/results/<設定>.json。
     uv run --project backend python scripts/perf.py export
         把 .perf/ 的結果複製到 docs/report/perf/，並產生 docs/report/perf/results.md 的表格。
-    uv run --project backend python scripts/perf.py reset
+    uv run --project backend python scripts/perf.py reset --env-file .env.perf
         拿掉所有候選索引、補回被暫時拿掉的外鍵基本索引（回到 migration 的狀態）。
 
 量測程序（docs/report/performance.md 第 2 節）：
@@ -522,29 +525,42 @@ def git_state() -> tuple[str | None, bool]:
     return commit, bool(status.strip())
 
 
-def perf_conninfo(env_file: str | None) -> str:
+def reference_env_files() -> list[Path]:
+    """perf branch 不可以和這些設定檔中的資料庫相同：開發用的 .env 與 production 的 .env.prod。"""
+    from app.config import DEFAULT_ENV_FILE
+
+    return [p for p in (DEFAULT_ENV_FILE, REPO_ROOT / ".env.prod") if p.is_file()]
+
+
+def perf_conninfo(env_file: str | None, references: list[Path] | None = None) -> str:
+    """perf branch 的設定檔（藍圖 3.0.3 P4-1 的 --env-file 慣例，例如 .env.perf）中的
+    DATABASE_URL_DIRECT。必須明確指定，且不可以和開發、test、production 的資料庫相同。"""
     from app.config import load_settings, resolve_env_file
 
+    if not env_file:
+        raise UsageError("請以 --env-file 指定 perf branch 的設定檔，例如 --env-file .env.perf")
     try:
         path = resolve_env_file(env_file)
     except FileNotFoundError as exc:
         raise UsageError(str(exc)) from None
     settings = load_settings(path)
-    conninfo = settings.perf_database_url_direct
+    conninfo = settings.database_url_direct
     if not conninfo:
-        raise UsageError(
-            f"缺少環境變數 PERF_DATABASE_URL_DIRECT，請在 {path.name} 填入 perf branch 的 "
-            "direct 端點（格式見 .env.example）。"
-        )
-    for other_name, other in (
-        ("DATABASE_URL_DIRECT", settings.database_url_direct),
-        ("DATABASE_URL", settings.database_url),
-        ("TEST_DATABASE_URL_DIRECT", settings.test_database_url_direct),
-        ("TEST_DATABASE_URL", settings.test_database_url),
-    ):
+        raise UsageError(f"{path.name} 缺少 DATABASE_URL_DIRECT（perf branch 的 direct 端點）")
+    others = [(path.name, "TEST_DATABASE_URL_DIRECT", settings.test_database_url_direct)]
+    others.append((path.name, "TEST_DATABASE_URL", settings.test_database_url))
+    for ref in reference_env_files() if references is None else references:
+        if ref.resolve() == path.resolve():
+            raise UsageError(f"{ref.name} 不是 perf branch 的設定檔；請另外準備（例如 .env.perf）")
+        ref_settings = load_settings(ref)
+        for name in (
+            "DATABASE_URL_DIRECT", "DATABASE_URL", "TEST_DATABASE_URL_DIRECT", "TEST_DATABASE_URL"
+        ):  # fmt: skip
+            others.append((ref.name, name, getattr(ref_settings, name.lower())))
+    for file_name, var, other in others:
         if same_database(conninfo, other):
             raise UsageError(
-                f"PERF_DATABASE_URL_DIRECT 和 {other_name} 指向同一個資料庫；"
+                f"{path.name} 的 DATABASE_URL_DIRECT 和 {file_name} 的 {var} 指向同一個資料庫；"
                 "大量資料只能寫入另開的 perf branch。"
             )
     return conninfo
@@ -1084,7 +1100,9 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="P11 效能分析的量測工具（只連 perf branch）")
     parser.add_argument("command", choices=sorted(COMMANDS))
-    parser.add_argument("--env-file", help="設定檔路徑（預設為專案根目錄的 .env）")
+    parser.add_argument(
+        "--env-file", help="perf branch 的設定檔（例如 .env.perf；export 以外必填）"
+    )
     parser.add_argument("--resume", action="store_true", help="measure：沿用同一 commit 的結果")
     parser.add_argument("--config", action="append", help="measure：只量指定的設定（可重複）")
     parser.add_argument(

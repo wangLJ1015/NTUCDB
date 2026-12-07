@@ -30,9 +30,6 @@ class Settings(BaseSettings):
     database_url_direct: str | None = None
     test_database_url: str | None = None
     test_database_url_direct: str | None = None
-    # P11 效能實驗用的 Neon `perf` branch（direct 端點），只有 scripts/perf.py 與
-    # `scripts/migrate.py --target perf` 會用；實驗結束後刪除 branch，這一行也清空。
-    perf_database_url_direct: str | None = None
 
     # MongoDB（Atlas）
     mongodb_uri: str | None = None
