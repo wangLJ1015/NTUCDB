@@ -5,16 +5,16 @@
     "ix_remark_like_remark_id"
   ],
   "note": "暫時拿掉 remark_like (remark_id) 的外鍵基本索引，只量寫入成本",
-  "commit": "be29a87c7c2ff705de72381d4d8b0b66a120b322",
+  "commit": "b49e0f84763189ea7d301332ec935821712fb9ea",
   "dirty": false,
-  "started_at": "2026-12-07T08:26:24+00:00",
+  "started_at": "2026-12-07T13:21:59+00:00",
   "settings": {
     "warmup": 2,
-    "explain_runs": 7,
+    "user_runs": 20,
+    "analysis_runs": 7,
     "plain_runs": 10,
-    "write_runs": 5,
-    "slow_ms": 5000,
-    "slow_explain_runs": 5
+    "write_runs": 7,
+    "slow_ms": 5000
   },
   "built": [],
   "indexes_present": [
@@ -64,6 +64,7 @@
     "uq_department_dept_name",
     "uq_external_article_original_url"
   ],
+  "work_mem": "4MB",
   "context": {
     "top_course": "PHIM7005",
     "typical_course": "Music5127",
@@ -78,116 +79,182 @@
       "write": "W1-insert-likes",
       "runs": [
         {
-          "execution_ms": 217.512,
-          "trigger_ms": 179.91,
+          "execution_ms": 231.602,
+          "trigger_ms": 193.06,
           "rows": 0,
           "inserted": 20000,
           "updated": 0,
           "hot_updated": 0,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         },
         {
-          "execution_ms": 216.276,
-          "trigger_ms": 180.39,
-          "rows": 0,
-          "inserted": 20000,
-          "updated": 0,
-          "hot_updated": 0,
-          "shared_dirtied": 0,
-          "shared_written": 0
-        },
-        {
-          "execution_ms": 225.775,
-          "trigger_ms": 186.0,
+          "execution_ms": 240.282,
+          "trigger_ms": 202.49,
           "rows": 0,
           "inserted": 40000,
           "updated": 0,
           "hot_updated": 0,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         },
         {
-          "execution_ms": 220.74,
-          "trigger_ms": 180.92,
+          "execution_ms": 230.534,
+          "trigger_ms": 189.76,
           "rows": 0,
           "inserted": 20000,
           "updated": 0,
           "hot_updated": 0,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         },
         {
-          "execution_ms": 232.84,
-          "trigger_ms": 191.85,
+          "execution_ms": 227.426,
+          "trigger_ms": 187.72,
           "rows": 0,
           "inserted": 40000,
           "updated": 0,
           "hot_updated": 0,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
+        },
+        {
+          "execution_ms": 227.331,
+          "trigger_ms": 187.91,
+          "rows": 0,
+          "inserted": 20000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
+        },
+        {
+          "execution_ms": 226.139,
+          "trigger_ms": 190.03,
+          "rows": 0,
+          "inserted": 40000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
+        },
+        {
+          "execution_ms": 230.861,
+          "trigger_ms": 187.73,
+          "rows": 0,
+          "inserted": 20000,
+          "updated": 0,
+          "hot_updated": 0,
+          "shared_dirtied": 0,
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         }
       ],
-      "execution_ms_median": 220.74,
-      "per_row_us_median": 11.04
+      "execution_ms_median": 230.534,
+      "execution_ms_min": 226.139,
+      "execution_ms_max": 240.282,
+      "spread": 0.061,
+      "per_row_us_median": 11.53
     },
     {
       "write": "W2-update-like-count",
       "runs": [
         {
-          "execution_ms": 26.699,
+          "execution_ms": 26.918,
           "trigger_ms": 0,
           "rows": 0,
           "inserted": 0,
           "updated": 5000,
           "hot_updated": 26,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         },
         {
-          "execution_ms": 26.367,
-          "trigger_ms": 0,
-          "rows": 0,
-          "inserted": 0,
-          "updated": 10000,
-          "hot_updated": 52,
-          "shared_dirtied": 0,
-          "shared_written": 0
-        },
-        {
-          "execution_ms": 26.0,
+          "execution_ms": 26.473,
           "trigger_ms": 0,
           "rows": 0,
           "inserted": 0,
           "updated": 5000,
           "hot_updated": 26,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         },
         {
-          "execution_ms": 26.367,
+          "execution_ms": 26.056,
           "trigger_ms": 0,
           "rows": 0,
           "inserted": 0,
           "updated": 10000,
           "hot_updated": 52,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         },
         {
-          "execution_ms": 26.196,
+          "execution_ms": 26.702,
           "trigger_ms": 0,
           "rows": 0,
           "inserted": 0,
-          "updated": 15000,
-          "hot_updated": 78,
+          "updated": 5000,
+          "hot_updated": 26,
           "shared_dirtied": 0,
-          "shared_written": 0
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
+        },
+        {
+          "execution_ms": 27.016,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 10000,
+          "hot_updated": 52,
+          "shared_dirtied": 0,
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
+        },
+        {
+          "execution_ms": 26.421,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 5000,
+          "hot_updated": 26,
+          "shared_dirtied": 0,
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
+        },
+        {
+          "execution_ms": 26.544,
+          "trigger_ms": 0,
+          "rows": 0,
+          "inserted": 0,
+          "updated": 10000,
+          "hot_updated": 52,
+          "shared_dirtied": 0,
+          "shared_written": 0,
+          "database_bytes_in_txn": 469254144
         }
       ],
-      "execution_ms_median": 26.367,
-      "per_row_us_median": 5.27
+      "execution_ms_median": 26.544,
+      "execution_ms_min": 26.056,
+      "execution_ms_max": 27.016,
+      "spread": 0.036,
+      "per_row_us_median": 5.31
     }
   ],
-  "finished_at": "2026-12-07T08:26:32+00:00"
+  "storage": {
+    "after_build": 469254144,
+    "write_peak": 469254144,
+    "after": 469254144,
+    "peak": 469254144
+  },
+  "finished_at": "2026-12-07T13:22:11+00:00"
 }

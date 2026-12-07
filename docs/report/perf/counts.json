@@ -1,6 +1,6 @@
 {
-  "collected_at": "2026-12-07T08:26:48+00:00",
-  "database_bytes": 494583808,
+  "collected_at": "2026-12-07T13:22:43+00:00",
+  "database_bytes": 498745344,
   "tables": {
     "app_user": {
       "rows": 53003,
@@ -79,8 +79,8 @@
     },
     "remark_like": {
       "rows": 3000000,
-      "total_bytes": 298672128,
-      "heap_bytes": 156540928
+      "total_bytes": 302833664,
+      "heap_bytes": 160702464
     },
     "moderation_log": {
       "rows": 152764,
