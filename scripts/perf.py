@@ -30,7 +30,8 @@
   visibility map（index-only scan 要靠它才不必回表）。
 * 讀取：每個案例先暖機 WARMUP 次，再以 `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` 跑
   EXPLAIN_RUNS 次取中位數，另外不加 EXPLAIN 直接執行 PLAIN_RUNS 次量用戶端看到的時間
-  （含網路往返）。案例的參數與 API 相同，查詢本體直接取自 backend/app/sql/queries/。
+  （含網路往返）。第一次執行超過 SLOW_MS 的案例只跑 SLOW_EXPLAIN_RUNS 次 EXPLAIN、不另外
+  直接執行。案例的參數與 API 相同，查詢本體直接取自 backend/app/sql/queries/。
 * 寫入：在交易中以 EXPLAIN ANALYZE 執行批次的按讚寫入與 like_count 更新，讀
   pg_stat_xact_user_tables 的 HOT 更新數，然後 ROLLBACK，資料不變。重複 WRITE_RUNS 次取中位數。
 
@@ -68,6 +69,8 @@ MIGRATION_0005 = REPO_ROOT / "backend" / "migrations" / "0005_perf_indexes.sql"
 WARMUP = 2
 EXPLAIN_RUNS = 7
 PLAIN_RUNS = 10
+SLOW_MS = 5_000
+SLOW_EXPLAIN_RUNS = 5  # 藍圖 P11：暖機後至少 5 次取中位數
 WRITE_RUNS = 5
 STATEMENT_TIMEOUT = "300s"
 
@@ -781,6 +784,14 @@ def case_params(case: Case, ctx: Context) -> dict[str, Any]:
     return params
 
 
+def runs_for(first_ms: float) -> tuple[int, int]:
+    """EXPLAIN 與直接執行的次數。第一次執行超過 SLOW_MS 的案例只跑藍圖要求的最少 5 次
+    EXPLAIN、不另外直接執行：這種查詢的時間幾乎都在伺服器，網路往返的差異可以忽略。"""
+    if first_ms > SLOW_MS:
+        return SLOW_EXPLAIN_RUNS, 0
+    return EXPLAIN_RUNS, PLAIN_RUNS
+
+
 def measure_case(
     conn: psycopg.Connection, case: Case, ctx: Context, variant: Variant | None = None
 ) -> dict[str, Any]:
@@ -799,11 +810,12 @@ def measure_case(
     if variant:
         # 替代寫法必須和組員的原查詢回傳完全相同的結果（含順序），否則速度沒有比較的意義。
         same_result = rows == conn.execute(original, params).fetchall()
-    raw = [explain(conn, body, params) for _ in range(EXPLAIN_RUNS)]
+    explain_runs, plain_runs = runs_for(first_ms or 0.0)
+    raw = [explain(conn, body, params) for _ in range(explain_runs)]
     summaries = [plan_summary(r) for r in raw]
     result = summarize_runs(summaries)
     plain = []
-    for _ in range(PLAIN_RUNS):
+    for _ in range(plain_runs):
         started = time.perf_counter()
         conn.execute(body, params).fetchall()
         plain.append((time.perf_counter() - started) * 1000)
@@ -816,9 +828,10 @@ def measure_case(
             "rows_returned": len(rows),
             "params": params,
             "first_run_ms": round(first_ms or 0.0, 1),
+            "slow": plain_runs == 0,
             "client_ms": [round(x, 1) for x in plain],
-            "client_ms_median": round(median(plain), 1),
-            "client_ms_p95": round(percentile(plain, 95), 1),
+            "client_ms_median": round(median(plain), 1) if plain else None,
+            "client_ms_p95": round(percentile(plain, 95), 1) if plain else None,
             "target_ms": case.target_ms,
             "explain_runs_ms": [s["execution_ms"] for s in summaries],
             "plan_json": raw[result["plan_run"]],
@@ -883,6 +896,8 @@ def run_config(conninfo: str, config: Config, ctx_holder: dict[str, Context]) ->
             "explain_runs": EXPLAIN_RUNS,
             "plain_runs": PLAIN_RUNS,
             "write_runs": WRITE_RUNS,
+            "slow_ms": SLOW_MS,
+            "slow_explain_runs": SLOW_EXPLAIN_RUNS,
         },  # fmt: skip
     }
     with connect(conninfo, f"設定 {config.name}") as conn:

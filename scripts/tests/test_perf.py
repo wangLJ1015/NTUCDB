@@ -52,6 +52,12 @@ SAMPLE_PLAN = [
 ]
 
 
+def test_slow_cases_run_the_minimum_five_explains_only() -> None:
+    assert perf.runs_for(100.0) == (perf.EXPLAIN_RUNS, perf.PLAIN_RUNS)
+    assert perf.runs_for(perf.SLOW_MS + 1) == (5, 0)
+    assert perf.EXPLAIN_RUNS >= 5 and perf.SLOW_EXPLAIN_RUNS >= 5
+
+
 def test_plan_summary_collects_indexes_scans_and_buffers() -> None:
     summary = perf.plan_summary(SAMPLE_PLAN)
     assert summary["execution_ms"] == 42.25
