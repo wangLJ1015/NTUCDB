@@ -370,6 +370,38 @@ def test_synthetic_data_is_consistent_and_runs_once(conn: psycopg.Connection) ->
     assert again.skipped
 
 
+def test_perf_data_tops_up_likes_and_keeps_the_checks(conn: psycopg.Connection) -> None:
+    """P11 的大量資料（etl/perfdata.py）：在既有的合成資料上再加一批 perf_ 使用者，
+    按讚補到指定的總數；只有 perf_ 使用者按讚；report 的檢查仍全部為 0；可以重跑。"""
+    from etl import perfdata
+
+    as_of = conn.execute("SELECT now()").fetchone()[0]
+    likes_before = count(conn, "remark_like")
+    volumes = perfdata.PerfVolumes(
+        users=50, internal_reviews=120, comments=60, bookmarks=60, target_likes=likes_before + 300
+    )
+    result = perfdata.generate(conn, as_of=as_of, volumes=volumes)
+    conn.commit()
+    assert not result.skipped
+    assert result.counts["app_user"] == 50
+    assert result.counts["remark_like"] == 300
+    assert count(conn, "remark_like") == likes_before + 300
+    perf_likes = conn.execute(
+        "SELECT count(*) FROM remark_like AS l JOIN app_user AS u ON u.user_id = l.user_id "
+        "WHERE u.username LIKE 'perf\\_%%'"
+    ).fetchone()[0]
+    conn.rollback()
+    assert perf_likes == 300
+
+    collected = report.collect(conn)
+    conn.rollback()
+    assert collected["checks"] == {name: 0 for name in report.CHECKS}
+
+    again = perfdata.generate(conn, as_of=as_of, volumes=volumes)
+    conn.rollback()
+    assert again.skipped
+
+
 PCT_HEADER = ["A+比例", "A比例", "A-比例", "B+比例", "B比例", "B-比例", "C+比例", "C比例",
               "C-比例", "F比例"]  # fmt: skip
 

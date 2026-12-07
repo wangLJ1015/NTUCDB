@@ -1,0 +1,36 @@
+{
+  "loaded_at": "2026-12-07T07:11:45+00:00",
+  "as_of": "2026-12-07 07:08:15.680950+00:00",
+  "seed": 20261207,
+  "volumes": {
+    "users": 50000,
+    "internal_reviews": 150000,
+    "comments": 100000,
+    "bookmarks": 100000,
+    "target_likes": 3000000
+  },
+  "added": {
+    "app_user": 50000,
+    "remark": 150000,
+    "internal_review": 150000,
+    "remark_tag": 243432,
+    "moderation_log": 141405,
+    "remark_like": 2920000,
+    "bookmark": 100000,
+    "comment": 100000,
+    "comment_moderation_log": 4943
+  },
+  "seconds": 211.3,
+  "before": {
+    "server_version": "18.7 (3190d2f)",
+    "database_bytes": 40255488,
+    "perf_users": 0,
+    "remark_like": 80000
+  },
+  "after": {
+    "server_version": "18.7 (3190d2f)",
+    "database_bytes": 496508928,
+    "perf_users": 50000,
+    "remark_like": 3000000
+  }
+}

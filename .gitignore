@@ -13,6 +13,9 @@
 # 關卡輸出（協調者執行 scripts/gate.py 產生）
 .gate/
 
+# P11 效能量測的原始結果（scripts/perf.py；匯出後的版本在 docs/report/perf/）
+.perf/
+
 # Python
 __pycache__/
 *.pyc

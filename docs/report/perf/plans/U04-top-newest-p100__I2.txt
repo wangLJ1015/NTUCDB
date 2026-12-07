@@ -1,0 +1,126 @@
+Sort  (cost=243.23..243.23 rows=1 width=778) (actual time=22.497..22.505 rows=21.00 loops=1)
+  Sort Key: (NULL::integer) DESC, (NULL::numeric) DESC, r.published_at DESC, r.remark_id DESC
+  Sort Method: quicksort  Memory: 34kB
+  Buffers: shared hit=35774
+  ->  Nested Loop  (cost=205.90..243.22 rows=1 width=778) (actual time=20.316..22.462 rows=21.00 loops=1)
+        Buffers: shared hit=35774
+        ->  Nested Loop  (cost=187.51..211.91 rows=1 width=616) (actual time=20.246..21.524 rows=21.00 loops=1)
+              Buffers: shared hit=35539
+              ->  Nested Loop  (cost=183.02..207.40 rows=1 width=584) (actual time=20.226..21.265 rows=21.00 loops=1)
+                    Buffers: shared hit=35454
+                    ->  Nested Loop Left Join  (cost=170.40..194.76 rows=1 width=528) (actual time=20.072..20.374 rows=21.00 loops=1)
+                          Buffers: shared hit=35327
+                          ->  Nested Loop  (cost=170.11..186.45 rows=1 width=510) (actual time=20.064..20.295 rows=21.00 loops=1)
+                                Buffers: shared hit=35264
+                                ->  Nested Loop  (cost=169.83..186.12 rows=1 width=495) (actual time=20.057..20.251 rows=21.00 loops=1)
+                                      Buffers: shared hit=35201
+                                      ->  Nested Loop  (cost=169.54..185.79 rows=1 width=465) (actual time=20.048..20.157 rows=21.00 loops=1)
+                                            Buffers: shared hit=35138
+                                            ->  Nested Loop Left Join  (cost=169.25..177.48 rows=1 width=436) (actual time=20.041..20.107 rows=21.00 loops=1)
+                                                  Buffers: shared hit=35075
+                                                  ->  Limit  (cost=168.71..168.71 rows=1 width=308) (actual time=20.031..20.042 rows=21.00 loops=1)
+                                                        Buffers: shared hit=35033
+                                                        ->  Sort  (cost=168.67..168.71 rows=15 width=308) (actual time=19.712..19.957 rows=2001.00 loops=1)
+                                                              Sort Key: r.published_at DESC, r.remark_id DESC
+                                                              Sort Method: top-N heapsort  Memory: 1473kB
+                                                              Buffers: shared hit=35033
+                                                              ->  Nested Loop Left Join  (cost=5.54..168.38 rows=15 width=308) (actual time=0.480..16.870 rows=8351.00 loops=1)
+                                                                    Buffers: shared hit=35033
+                                                                    ->  Nested Loop  (cost=5.12..159.69 rows=15 width=48) (actual time=0.469..3.604 rows=8351.00 loops=1)
+                                                                          Buffers: shared hit=1629
+                                                                          ->  Nested Loop  (cost=0.57..20.65 rows=2 width=8) (actual time=0.015..0.021 rows=1.00 loops=1)
+                                                                                Buffers: shared hit=6
+                                                                                ->  Index Scan using ix_course_offering_course_code on course_offering offering_1  (cost=0.29..12.32 rows=2 width=16) (actual time=0.007..0.008 rows=1.00 loops=1)
+                                                                                      Index Cond: ((course_code)::text = 'PHIM7005'::text)
+                                                                                      Index Searches: 1
+                                                                                      Buffers: shared hit=3
+                                                                                ->  Materialize  (cost=0.29..8.31 rows=1 width=8) (actual time=0.008..0.011 rows=1.00 loops=1)
+                                                                                      Storage: Memory  Maximum Storage: 17kB
+                                                                                      Buffers: shared hit=3
+                                                                                      ->  Index Scan using pk_course on course c_1  (cost=0.29..8.30 rows=1 width=8) (actual time=0.005..0.007 rows=1.00 loops=1)
+                                                                                            Index Cond: ((course_code)::text = 'PHIM7005'::text)
+                                                                                            Filter: ((status)::text = 'Active'::text)
+                                                                                            Index Searches: 1
+                                                                                            Buffers: shared hit=3
+                                                                          ->  Bitmap Heap Scan on remark r  (cost=4.55..69.35 rows=17 width=48) (actual time=0.453..2.505 rows=8351.00 loops=1)
+                                                                                Recheck Cond: ((offering_1.offering_id = offering_id) AND ((status)::text = 'Published'::text))
+                                                                                Heap Blocks: exact=1579
+                                                                                Buffers: shared hit=1623
+                                                                                ->  Bitmap Index Scan on ix_remark_published_offering_time  (cost=0.00..4.55 rows=17 width=0) (actual time=0.330..0.330 rows=8351.00 loops=1)
+                                                                                      Index Cond: (offering_id = offering_1.offering_id)
+                                                                                      Index Searches: 1
+                                                                                      Buffers: shared hit=44
+                                                                    ->  Index Scan using pk_internal_review on internal_review ir  (cost=0.42..0.57 rows=1 width=168) (actual time=0.001..0.001 rows=1.00 loops=8351)
+                                                                          Index Cond: (remark_id = r.remark_id)
+                                                                          Index Searches: 8351
+                                                                          Buffers: shared hit=33404
+                                                  ->  Nested Loop Left Join  (cost=0.55..8.75 rows=1 width=136) (actual time=0.002..0.002 rows=0.00 loops=21)
+                                                        Buffers: shared hit=42
+                                                        ->  Index Scan using pk_external_review on external_review er  (cost=0.27..8.29 rows=1 width=16) (actual time=0.001..0.001 rows=0.00 loops=21)
+                                                              Index Cond: (remark_id = r.remark_id)
+                                                              Index Searches: 21
+                                                              Buffers: shared hit=42
+                                                        ->  Index Scan using pk_external_article on external_article article  (cost=0.28..0.46 rows=1 width=128) (never executed)
+                                                              Index Cond: (article_id = er.article_id)
+                                                              Index Searches: 0
+                                            ->  Index Scan using pk_course_offering on course_offering offering  (cost=0.29..8.30 rows=1 width=29) (actual time=0.002..0.002 rows=1.00 loops=21)
+                                                  Index Cond: (offering_id = r.offering_id)
+                                                  Index Searches: 21
+                                                  Buffers: shared hit=63
+                                      ->  Index Scan using pk_course_term on course_term ct  (cost=0.29..0.34 rows=1 width=34) (actual time=0.004..0.004 rows=1.00 loops=21)
+                                            Index Cond: (((course_code)::text = (offering.course_code)::text) AND (academic_year = offering.academic_year) AND (term = offering.term))
+                                            Index Searches: 21
+                                            Buffers: shared hit=63
+                                ->  Index Scan using pk_course on course c  (cost=0.29..0.33 rows=1 width=31) (actual time=0.001..0.001 rows=1.00 loops=21)
+                                      Index Cond: ((course_code)::text = (offering.course_code)::text)
+                                      Index Searches: 21
+                                      Buffers: shared hit=63
+                          ->  Index Scan using pk_app_user on app_user author  (cost=0.29..8.31 rows=1 width=26) (actual time=0.003..0.003 rows=1.00 loops=21)
+                                Index Cond: (user_id = ir.author_id)
+                                Index Searches: 21
+                                Buffers: shared hit=63
+                    ->  Aggregate  (cost=12.62..12.63 rows=1 width=64) (actual time=0.042..0.042 rows=1.00 loops=21)
+                          Buffers: shared hit=127
+                          ->  Nested Loop  (cost=0.57..12.61 rows=1 width=17) (actual time=0.003..0.039 rows=1.00 loops=21)
+                                Buffers: shared hit=127
+                                ->  Index Only Scan using pk_offering_instructor on offering_instructor assignment  (cost=0.29..4.30 rows=1 width=8) (actual time=0.002..0.037 rows=1.00 loops=21)
+                                      Index Cond: (offering_id = r.offering_id)
+                                      Heap Fetches: 0
+                                      Index Searches: 21
+                                      Buffers: shared hit=64
+                                ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (actual time=0.001..0.001 rows=1.00 loops=21)
+                                      Index Cond: (instructor_id = assignment.instructor_id)
+                                      Filter: ((status)::text = 'Active'::text)
+                                      Index Searches: 21
+                                      Buffers: shared hit=63
+              ->  Aggregate  (cost=4.49..4.50 rows=1 width=32) (actual time=0.011..0.011 rows=1.00 loops=21)
+                    Buffers: shared hit=85
+                    ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.42..4.48 rows=3 width=10) (actual time=0.009..0.010 rows=1.43 loops=21)
+                          Index Cond: (remark_id = r.remark_id)
+                          Heap Fetches: 0
+                          Index Searches: 21
+                          Buffers: shared hit=85
+        ->  Aggregate  (cost=18.39..18.40 rows=1 width=8) (actual time=0.005..0.005 rows=1.00 loops=21)
+              Buffers: shared hit=67
+              ->  Index Scan using ix_comment_remark_id on comment cm  (cost=0.29..18.38 rows=4 width=0) (actual time=0.003..0.004 rows=1.14 loops=21)
+                    Index Cond: (remark_id = r.remark_id)
+                    Filter: ((status)::text = 'Visible'::text)
+                    Rows Removed by Filter: 0
+                    Index Searches: 21
+                    Buffers: shared hit=67
+        SubPlan 1
+          ->  Index Only Scan using pk_remark_like on remark_like rl  (cost=0.43..8.45 rows=1 width=0) (actual time=0.003..0.003 rows=0.00 loops=21)
+                Index Cond: ((user_id = '3004'::bigint) AND (remark_id = r.remark_id))
+                Heap Fetches: 0
+                Index Searches: 21
+                Buffers: shared hit=84
+        SubPlan 3
+          ->  Index Only Scan using pk_bookmark on bookmark b  (cost=0.42..4.44 rows=1 width=0) (actual time=0.035..0.035 rows=0.00 loops=21)
+                Index Cond: ((user_id = '3004'::bigint) AND (remark_id = r.remark_id))
+                Heap Fetches: 0
+                Index Searches: 21
+                Buffers: shared hit=84
+Planning:
+  Buffers: shared hit=169
+Planning Time: 3.601 ms
+Execution Time: 22.659 ms

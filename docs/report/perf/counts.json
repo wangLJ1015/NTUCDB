@@ -1,0 +1,338 @@
+{
+  "collected_at": "2026-12-07T13:22:43+00:00",
+  "database_bytes": 498745344,
+  "tables": {
+    "app_user": {
+      "rows": 53003,
+      "total_bytes": 13795328,
+      "heap_bytes": 4939776
+    },
+    "admin": {
+      "rows": 2,
+      "total_bytes": 73728,
+      "heap_bytes": 8192
+    },
+    "department": {
+      "rows": 246,
+      "total_bytes": 106496,
+      "heap_bytes": 24576
+    },
+    "instructor": {
+      "rows": 3100,
+      "total_bytes": 352256,
+      "heap_bytes": 188416
+    },
+    "course": {
+      "rows": 8306,
+      "total_bytes": 1531904,
+      "heap_bytes": 811008
+    },
+    "course_term": {
+      "rows": 11388,
+      "total_bytes": 1187840,
+      "heap_bytes": 778240
+    },
+    "course_offering": {
+      "rows": 18858,
+      "total_bytes": 3833856,
+      "heap_bytes": 1662976
+    },
+    "offering_instructor": {
+      "rows": 18858,
+      "total_bytes": 1703936,
+      "heap_bytes": 835584
+    },
+    "remark": {
+      "rows": 162448,
+      "total_bytes": 46415872,
+      "heap_bytes": 30310400
+    },
+    "remark_tag": {
+      "rows": 265452,
+      "total_bytes": 23863296,
+      "heap_bytes": 13492224
+    },
+    "internal_review": {
+      "rows": 162000,
+      "total_bytes": 39403520,
+      "heap_bytes": 32841728
+    },
+    "external_article": {
+      "rows": 713,
+      "total_bytes": 278528,
+      "heap_bytes": 122880
+    },
+    "external_review": {
+      "rows": 448,
+      "total_bytes": 122880,
+      "heap_bytes": 24576
+    },
+    "comment": {
+      "rows": 120000,
+      "total_bytes": 20299776,
+      "heap_bytes": 13205504
+    },
+    "bookmark": {
+      "rows": 115000,
+      "total_bytes": 12722176,
+      "heap_bytes": 6004736
+    },
+    "remark_like": {
+      "rows": 3000000,
+      "total_bytes": 302833664,
+      "heap_bytes": 160702464
+    },
+    "moderation_log": {
+      "rows": 152764,
+      "total_bytes": 19652608,
+      "heap_bytes": 10690560
+    },
+    "comment_moderation_log": {
+      "rows": 5914,
+      "total_bytes": 950272,
+      "heap_bytes": 483328
+    },
+    "grade_report": {
+      "rows": 2795,
+      "total_bytes": 565248,
+      "heap_bytes": 278528
+    }
+  },
+  "indexes": [
+    {
+      "index": "pk_admin",
+      "table": "admin",
+      "bytes": 16384
+    },
+    {
+      "index": "uq_admin_user_id",
+      "table": "admin",
+      "bytes": 16384
+    },
+    {
+      "index": "pk_app_user",
+      "table": "app_user",
+      "bytes": 1204224
+    },
+    {
+      "index": "uq_app_user_email",
+      "table": "app_user",
+      "bytes": 4661248
+    },
+    {
+      "index": "uq_app_user_username",
+      "table": "app_user",
+      "bytes": 2957312
+    },
+    {
+      "index": "ix_bookmark_remark_id",
+      "table": "bookmark",
+      "bytes": 2310144
+    },
+    {
+      "index": "pk_bookmark",
+      "table": "bookmark",
+      "bytes": 4374528
+    },
+    {
+      "index": "ix_comment_remark_id",
+      "table": "comment",
+      "bytes": 2162688
+    },
+    {
+      "index": "ix_comment_user_id",
+      "table": "comment",
+      "bytes": 2187264
+    },
+    {
+      "index": "pk_comment",
+      "table": "comment",
+      "bytes": 2703360
+    },
+    {
+      "index": "ix_comment_moderation_log_admin_id",
+      "table": "comment_moderation_log",
+      "bytes": 65536
+    },
+    {
+      "index": "ix_comment_moderation_log_comment_id",
+      "table": "comment_moderation_log",
+      "bytes": 212992
+    },
+    {
+      "index": "pk_comment_moderation_log",
+      "table": "comment_moderation_log",
+      "bytes": 155648
+    },
+    {
+      "index": "ix_course_dept_code",
+      "table": "course",
+      "bytes": 81920
+    },
+    {
+      "index": "ix_course_merged_into",
+      "table": "course",
+      "bytes": 73728
+    },
+    {
+      "index": "pk_course",
+      "table": "course",
+      "bytes": 245760
+    },
+    {
+      "index": "uq_course_course_identifier",
+      "table": "course",
+      "bytes": 278528
+    },
+    {
+      "index": "ix_course_offering_course_code",
+      "table": "course_offering",
+      "bytes": 344064
+    },
+    {
+      "index": "pk_course_offering",
+      "table": "course_offering",
+      "bytes": 442368
+    },
+    {
+      "index": "uq_course_offering_course_year_term_class",
+      "table": "course_offering",
+      "bytes": 737280
+    },
+    {
+      "index": "uq_course_offering_year_term_serial",
+      "table": "course_offering",
+      "bytes": 614400
+    },
+    {
+      "index": "pk_course_term",
+      "table": "course_term",
+      "bytes": 376832
+    },
+    {
+      "index": "pk_department",
+      "table": "department",
+      "bytes": 16384
+    },
+    {
+      "index": "uq_department_dept_name",
+      "table": "department",
+      "bytes": 32768
+    },
+    {
+      "index": "pk_external_article",
+      "table": "external_article",
+      "bytes": 32768
+    },
+    {
+      "index": "uq_external_article_original_url",
+      "table": "external_article",
+      "bytes": 81920
+    },
+    {
+      "index": "ix_external_review_article_id",
+      "table": "external_review",
+      "bytes": 32768
+    },
+    {
+      "index": "pk_external_review",
+      "table": "external_review",
+      "bytes": 32768
+    },
+    {
+      "index": "ix_grade_report_offering_id",
+      "table": "grade_report",
+      "bytes": 81920
+    },
+    {
+      "index": "ix_grade_report_reviewer_id",
+      "table": "grade_report",
+      "bytes": 40960
+    },
+    {
+      "index": "ix_grade_report_submitter_id",
+      "table": "grade_report",
+      "bytes": 49152
+    },
+    {
+      "index": "pk_grade_report",
+      "table": "grade_report",
+      "bytes": 81920
+    },
+    {
+      "index": "ix_instructor_dept_code",
+      "table": "instructor",
+      "bytes": 40960
+    },
+    {
+      "index": "pk_instructor",
+      "table": "instructor",
+      "bytes": 90112
+    },
+    {
+      "index": "ix_internal_review_author_id",
+      "table": "internal_review",
+      "bytes": 2859008
+    },
+    {
+      "index": "pk_internal_review",
+      "table": "internal_review",
+      "bytes": 3661824
+    },
+    {
+      "index": "ix_moderation_log_admin_id",
+      "table": "moderation_log",
+      "bytes": 1015808
+    },
+    {
+      "index": "ix_moderation_log_remark_id",
+      "table": "moderation_log",
+      "bytes": 4456448
+    },
+    {
+      "index": "pk_moderation_log",
+      "table": "moderation_log",
+      "bytes": 3457024
+    },
+    {
+      "index": "ix_offering_instructor_instructor_id",
+      "table": "offering_instructor",
+      "bytes": 221184
+    },
+    {
+      "index": "pk_offering_instructor",
+      "table": "offering_instructor",
+      "bytes": 614400
+    },
+    {
+      "index": "ix_remark_offering_id",
+      "table": "remark",
+      "bytes": 3129344
+    },
+    {
+      "index": "ix_remark_published_offering_scores",
+      "table": "remark",
+      "bytes": 5619712
+    },
+    {
+      "index": "pk_remark",
+      "table": "remark",
+      "bytes": 7323648
+    },
+    {
+      "index": "ix_remark_like_remark_id",
+      "table": "remark_like",
+      "bytes": 23871488
+    },
+    {
+      "index": "pk_remark_like",
+      "table": "remark_like",
+      "bytes": 118145024
+    },
+    {
+      "index": "pk_remark_tag",
+      "table": "remark_tag",
+      "bytes": 10338304
+    }
+  ]
+}

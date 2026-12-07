@@ -8,6 +8,7 @@
 | `0002_triggers.sql` | G-01（互斥且完全特化）、G-10（同文章同班次唯一）、G-12（併入不可成環） |
 | `0003_seed.sql` | 種子資料：`system` 使用者與兩位 Admin（`admin1`、`admin2`） |
 | `0004_course_term.sql` | P4 資料剖析後的變更（藍圖 3.0.4）：新增 `course_term` 並把當期課名搬過去、班次改參照 `course_term`、(`course_code`, `academic_year`, `term`, `class_code`) 唯一（NULLS NOT DISTINCT）、`credits` ≥ 0、`schedule_text` 放寬為 varchar(100) |
+| `0005_perf_indexes.sql` | P11 效能分析採用的索引（J27）：`remark` 上只收已公開評價、帶四項分數的 partial covering index `ix_remark_published_offering_scores`，依據見 [`docs/report/performance.md`](../../docs/report/performance.md) 第 4、6 節 |
 
 ## 執行
 
