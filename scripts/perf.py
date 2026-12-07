@@ -1,0 +1,1110 @@
+#!/usr/bin/env python3
+"""P11 效能分析的量測工具（藍圖第 6 節 P11、D-03、D-07；結果見 docs/report/performance.md）。
+
+只連 PERF_DATABASE_URL_DIRECT，也就是從 main 另開的 Neon `perf` branch（direct 端點、owner
+角色）。連線字串與開發 branch 或 test branch 相同時拒絕執行，避免把大量資料灌進其他資料庫。
+
+用法（在專案根目錄）：
+
+    uv run --project backend python scripts/perf.py check
+        健康檢查：連得上、PostgreSQL 版本、目前的資料量。其他子命令開始前也會先做一次。
+    uv run --project backend python scripts/perf.py load
+        以固定亂數種子產生大量資料（backend/etl/perfdata.py），一個交易以 COPY 寫入，
+        之後 VACUUM ANALYZE。已經有 perf_ 使用者時略過。
+    uv run --project backend python scripts/perf.py counts
+        各表筆數與儲存量，寫到 .perf/counts.json。
+    uv run --project backend python scripts/perf.py measure [--resume] [--config NAME ...]
+        依序套用每一組索引設定（CONFIGS），每組都先 VACUUM ANALYZE，再量讀取（CASES）與
+        寫入（WRITES）；每組一個結果檔 .perf/results/<設定>.json。
+    uv run --project backend python scripts/perf.py export
+        把 .perf/ 的結果複製到 docs/report/perf/，並產生 docs/report/perf/results.md 的表格。
+    uv run --project backend python scripts/perf.py reset
+        拿掉所有候選索引、補回被暫時拿掉的外鍵基本索引（回到 migration 的狀態）。
+
+量測程序（docs/report/performance.md 第 2 節）：
+
+* 每組索引設定套用後先 `VACUUM ANALYZE`：更新統計資訊（planner 依統計選計畫），也更新
+  visibility map（index-only scan 要靠它才不必回表）。
+* 讀取：每個案例先暖機 WARMUP 次，再以 `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` 跑
+  EXPLAIN_RUNS 次取中位數，另外不加 EXPLAIN 直接執行 PLAIN_RUNS 次量用戶端看到的時間
+  （含網路往返）。案例的參數與 API 相同，查詢本體直接取自 backend/app/sql/queries/。
+* 寫入：在交易中以 EXPLAIN ANALYZE 執行批次的按讚寫入與 like_count 更新，讀
+  pg_stat_xact_user_tables 的 HOT 更新數，然後 ROLLBACK，資料不變。重複 WRITE_RUNS 次取中位數。
+
+長時間執行的原則（AGENTS.md「長時間執行的檢查腳本」）：開始前先做健康檢查；連線類錯誤
+立即停止並寫明步驟（結束碼 3），和查詢本身的錯誤（結束碼 1）分開；每組設定一個結果檔，
+`--resume` 只重跑缺少的設定，條件是 commit 相同且工作目錄沒有未提交的更動。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "backend"))
+
+OUT_DIR = REPO_ROOT / ".perf"
+RESULTS_DIR = OUT_DIR / "results"
+EXPORT_DIR = REPO_ROOT / "docs" / "report" / "perf"
+MIGRATION_0005 = REPO_ROOT / "backend" / "migrations" / "0005_perf_indexes.sql"
+
+WARMUP = 2
+EXPLAIN_RUNS = 7
+PLAIN_RUNS = 10
+WRITE_RUNS = 5
+STATEMENT_TIMEOUT = "300s"
+
+EXIT_QUERY_ERROR = 1
+EXIT_USAGE = 2
+EXIT_CONNECTION = 3
+
+
+class ConnectionLost(Exception):
+    """連線類錯誤：和查詢本身的錯誤分開回報（AGENTS.md）。"""
+
+
+class UsageError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# 索引
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class IndexCandidate:
+    key: str
+    name: str
+    table: str
+    ddl: str
+    purpose: str
+
+
+# 候選索引。名稱依 migration 的命名規則 ix_<表>_<欄位>。是否採用由量測決定（ADOPTED）。
+CANDIDATES: dict[str, IndexCandidate] = {
+    c.key: c
+    for c in (
+        IndexCandidate(
+            key="I1",
+            name="ix_remark_published_offering_scores",
+            table="remark",
+            ddl=(
+                "CREATE INDEX IF NOT EXISTS ix_remark_published_offering_scores "
+                "ON remark (offering_id) "
+                "INCLUDE (remark_id, quality_score, coolness_score, sweetness_score, "
+                "substance_score) "
+                "WHERE status = 'Published'"
+            ),
+            purpose=(
+                "partial + covering：只收已公開的評價，帶四項分數與 remark_id，"
+                "讓 U01、X01、X02 彙總分數時可以 index-only scan，不必讀 remark 的資料頁"
+            ),
+        ),
+        IndexCandidate(
+            key="I2",
+            name="ix_remark_published_offering_time",
+            table="remark",
+            ddl=(
+                "CREATE INDEX IF NOT EXISTS ix_remark_published_offering_time "
+                "ON remark (offering_id, published_at DESC, remark_id DESC) "
+                "WHERE status = 'Published'"
+            ),
+            purpose="partial + 多欄：U04 依公開時間由新到舊排序，看能不能省掉排序",
+        ),
+        IndexCandidate(
+            key="I3",
+            name="ix_remark_published_offering_likes",
+            table="remark",
+            ddl=(
+                "CREATE INDEX IF NOT EXISTS ix_remark_published_offering_likes "
+                "ON remark (offering_id, like_count DESC) "
+                "WHERE status = 'Published'"
+            ),
+            purpose=(
+                "partial + 多欄：U04 依讚數排序；like_count 進了索引，按讚時的 "
+                "like_count 更新就不能 HOT，用來量寫入成本"
+            ),
+        ),
+    )
+}
+
+# 採用的索引：寫在 backend/migrations/0005_perf_indexes.sql，依據見 performance.md 第 4 節。
+ADOPTED: tuple[str, ...] = ("I1",)
+
+# migration 建立的外鍵基本索引；只有寫入成本的對照會暫時拿掉，量完補回。
+BASE_INDEXES: dict[str, str] = {
+    "ix_remark_like_remark_id": (
+        "CREATE INDEX IF NOT EXISTS ix_remark_like_remark_id ON remark_like (remark_id)"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Config:
+    name: str
+    add: tuple[str, ...] = ()
+    drop: tuple[str, ...] = ()
+    reads: bool = True
+    writes: bool = True
+    note: str = ""
+
+
+CONFIGS: tuple[Config, ...] = (
+    Config("baseline", note="只有 migration 0001～0004 的索引（主鍵、Unique、外鍵基本索引）"),
+    Config("I1", add=("I1",)),
+    Config("I2", add=("I2",)),
+    Config("I3", add=("I3",)),
+    Config("adopted", add=ADOPTED, note="0005_perf_indexes.sql 採用的索引"),
+    Config(
+        "no_like_remark_idx",
+        drop=("ix_remark_like_remark_id",),
+        reads=False,
+        note="暫時拿掉 remark_like (remark_id) 的外鍵基本索引，只量寫入成本",
+    ),
+)
+
+
+def config_by_name(name: str) -> Config:
+    for config in CONFIGS:
+        if config.name == name:
+            return config
+    raise UsageError(f"沒有這組設定：{name}（可用：{'、'.join(c.name for c in CONFIGS)}）")
+
+
+def migration_index_ddls(text: str) -> list[str]:
+    """0005 中的 CREATE INDEX 語句（去掉註解、合併空白），用來和 ADOPTED 比對。"""
+    lines = [line.split("--", 1)[0] for line in text.splitlines()]
+    statements = " ".join(lines).split(";")
+    return [" ".join(s.split()) for s in statements if "CREATE INDEX" in s.upper()]
+
+
+# ---------------------------------------------------------------------------
+# 案例
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Context:
+    """案例參數中依資料而定的值：熱門課程、一般課程、評價最多的教師、檢視者。"""
+
+    top_course: str
+    typical_course: str
+    top_instructor: int
+    viewer_id: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+
+@dataclass(frozen=True)
+class Case:
+    case_id: str
+    query_id: str
+    description: str
+    params: Callable[[Context], dict[str, Any]]
+    target_ms: float | None = None  # 查詢檔 performance 欄的目標（perf branch）
+
+
+def _u01(**extra: Any) -> Callable[[Context], dict[str, Any]]:
+    return lambda ctx: {"sort": "avg_score", "order_desc": True, "limit": 21, "offset": 0, **extra}
+
+
+CASES: tuple[Case, ...] = (
+    Case(
+        "U04-top-newest",
+        "U04",
+        "評價最多的課程，依時間排序第 1 頁（API 預設）",
+        lambda ctx: {
+            "course_code": ctx.top_course,
+            "sort": "newest",
+            "viewer_id": ctx.viewer_id,
+            "limit": 21,
+            "offset": 0,
+        },  # fmt: skip
+        target_ms=300,
+    ),
+    Case(
+        "U04-top-likes-p10",
+        "U04",
+        "評價最多的課程，依讚數排序第 10 頁",
+        lambda ctx: {
+            "course_code": ctx.top_course,
+            "sort": "likes",
+            "viewer_id": ctx.viewer_id,
+            "limit": 21,
+            "offset": 180,
+        },  # fmt: skip
+        target_ms=300,
+    ),
+    Case(
+        "U04-typical-newest",
+        "U04",
+        "評價數排名第 500 的課程，依時間排序第 1 頁",
+        lambda ctx: {
+            "course_code": ctx.typical_course,
+            "sort": "newest",
+            "viewer_id": ctx.viewer_id,
+            "limit": 21,
+            "offset": 0,
+        },  # fmt: skip
+        target_ms=300,
+    ),
+    Case("U01-all", "U01", "不給條件，依平均分數排序第 1 頁（API 預設）", _u01(), 300),
+    Case("U01-q", "U01", "關鍵字「微積分」", _u01(q="微積分"), 300),
+    Case(
+        "U01-tags",
+        "U01",
+        "標籤「涼課」「甜課」且平均 ≥ 3.5",
+        _u01(tags=["涼課", "甜課"], min_avg=3.5),
+        300,
+    ),
+    Case(
+        "X01-both",
+        "X01",
+        "後臺預設：至少 3 篇、兩個方向、前 20 門",
+        lambda ctx: {"min_remarks": 3, "direction": "both", "limit": 20},
+        2000,
+    ),
+    Case(
+        "X02-all",
+        "X02",
+        "後臺預設：每學期至少 3 篇、前 10 位教師",
+        lambda ctx: {"min_remarks": 3, "limit": 10},
+        2000,
+    ),
+    Case(
+        "X02-one",
+        "X02",
+        "指定評價最多的教師",
+        lambda ctx: {"instructor_id": ctx.top_instructor, "min_remarks": 1, "limit": 10},
+        2000,
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
+# 組員的替代寫法（J28）
+# ---------------------------------------------------------------------------
+
+# 替代寫法由組員本人撰寫（H-01、D-03），放在這個目錄，一個寫法一個檔：
+#   檔名 <查詢代號>_<寫法名稱>.sql，第一行 `-- variant-of: <查詢代號>`，
+#   本體寫在 `-- BEGIN SQL` 與 `-- END SQL` 之間，參數與原查詢相同。
+# measure 會在 VARIANT_CONFIGS 的每組索引設定下，用原查詢的案例量測，並確認結果與原查詢相同。
+# 放在 backend/app/ 之外：這些查詢不會被 API 執行（H-03 的查詢邊界只涵蓋 backend/app/）。
+VARIANTS_DIR = REPO_ROOT / "scripts" / "perf_variants"
+VARIANT_CONFIGS = ("baseline", "adopted")
+
+
+@dataclass(frozen=True)
+class Variant:
+    name: str
+    query_id: str
+    body: str
+    path: Path
+
+
+def parse_variant(path: Path, text: str) -> Variant:
+    lines = text.splitlines()
+    of = None
+    for line in lines:
+        stripped = line.strip()
+        if stripped.lower().startswith("-- variant-of:"):
+            of = stripped.split(":", 1)[1].strip()
+            break
+    if not of:
+        raise UsageError(f"{path.name}：缺少 `-- variant-of: <查詢代號>`")
+    if not path.stem.startswith(of + "_"):
+        raise UsageError(f"{path.name}：檔名要以 {of}_ 開頭")
+    try:
+        begin = next(i for i, x in enumerate(lines) if x.strip() == "-- BEGIN SQL")
+        end = next(i for i, x in enumerate(lines) if x.strip() == "-- END SQL")
+    except StopIteration:
+        raise UsageError(f"{path.name}：缺少 -- BEGIN SQL 或 -- END SQL") from None
+    body = "\n".join(lines[begin + 1 : end]).strip()
+    if end < begin or not body:
+        raise UsageError(f"{path.name}：BEGIN SQL 與 END SQL 之間沒有查詢")
+    return Variant(name=path.stem, query_id=of, body=body, path=path)
+
+
+def load_variants(directory: Path = VARIANTS_DIR) -> list[Variant]:
+    if not directory.is_dir():
+        return []
+    return [
+        parse_variant(path, path.read_text(encoding="utf-8"))
+        for path in sorted(directory.glob("*.sql"))
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 寫入
+# ---------------------------------------------------------------------------
+
+LIKE_BATCH = 20_000
+UPDATE_BATCH = 5_000
+
+# 要寫入的列先放進暫存表，EXPLAIN ANALYZE 只量寫入本身。暫存表在 direct 連線上可用。
+# 挑選規則：前 200 位 perf_ 使用者 × 最新的 200 份已公開站內評價中，還沒按讚的組合。
+WRITE_SETUP = (
+    "CREATE TEMP TABLE IF NOT EXISTS perf_like_batch "
+    "(user_id bigint, remark_id bigint) ON COMMIT PRESERVE ROWS",
+    "TRUNCATE perf_like_batch",
+    f"""
+    INSERT INTO perf_like_batch (user_id, remark_id)
+    SELECT u.user_id, r.remark_id
+    FROM (SELECT user_id FROM app_user WHERE username LIKE 'perf\\_%%'
+          AND account_status = 'Active' ORDER BY user_id LIMIT 200) AS u
+    CROSS JOIN (SELECT r.remark_id FROM remark AS r
+                JOIN internal_review AS i ON i.remark_id = r.remark_id
+                WHERE r.status = 'Published' ORDER BY r.remark_id DESC LIMIT 200) AS r
+    WHERE NOT EXISTS (SELECT 1 FROM remark_like AS l
+                      WHERE l.user_id = u.user_id AND l.remark_id = r.remark_id)
+    ORDER BY u.user_id, r.remark_id
+    LIMIT {LIKE_BATCH}
+    """,
+    "CREATE TEMP TABLE IF NOT EXISTS perf_update_batch (remark_id bigint) ON COMMIT PRESERVE ROWS",
+    "TRUNCATE perf_update_batch",
+    f"""
+    INSERT INTO perf_update_batch (remark_id)
+    SELECT remark_id FROM remark WHERE status = 'Published'
+    ORDER BY remark_id LIMIT {UPDATE_BATCH}
+    """,
+    "ANALYZE perf_like_batch",
+    "ANALYZE perf_update_batch",
+)
+
+
+@dataclass(frozen=True)
+class Write:
+    write_id: str
+    description: str
+    sql: str
+    table: str
+
+
+WRITES: tuple[Write, ...] = (
+    Write(
+        "W1-insert-likes",
+        f"新增 {LIKE_BATCH:,} 筆按讚（REMARK_LIKE，含外鍵檢查）",
+        "INSERT INTO remark_like (user_id, remark_id, created_at) "
+        "SELECT user_id, remark_id, now() FROM perf_like_batch",
+        "remark_like",
+    ),
+    Write(
+        "W2-update-like-count",
+        f"{UPDATE_BATCH:,} 份評價的 like_count + 1（按讚交易中的第二步）",
+        "UPDATE remark SET like_count = like_count + 1 "
+        "WHERE remark_id IN (SELECT remark_id FROM perf_update_batch)",
+        "remark",
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
+# 純函式（有單元測試）
+# ---------------------------------------------------------------------------
+
+
+def median(values: Iterable[float]) -> float:
+    return float(statistics.median(list(values)))
+
+
+def percentile(values: Iterable[float], pct: float) -> float:
+    """最近秩法（nearest-rank）：n 筆中第 ceil(pct/100 × n) 小的值。"""
+    ordered = sorted(values)
+    if not ordered:
+        raise ValueError("沒有資料")
+    rank = max(1, -(-int(pct * len(ordered)) // 100))
+    return float(ordered[min(rank, len(ordered)) - 1])
+
+
+def plan_summary(explain: list[dict[str, Any]] | dict[str, Any]) -> dict[str, Any]:
+    """從 EXPLAIN (FORMAT JSON) 的結果取出量測用的數字與用到的索引、掃描方式。"""
+    root = explain[0] if isinstance(explain, list) else explain
+    plan = root["Plan"]
+    indexes: set[str] = set()
+    scans: set[str] = set()
+    heap_fetches = 0
+
+    def walk(node: dict[str, Any]) -> None:
+        nonlocal heap_fetches
+        node_type = node.get("Node Type", "")
+        if "Scan" in node_type:
+            relation = node.get("Relation Name") or node.get("Index Name") or ""
+            scans.add(f"{node_type}:{relation}" if relation else node_type)
+        if node.get("Index Name"):
+            indexes.add(node["Index Name"])
+        heap_fetches += int(node.get("Heap Fetches", 0) or 0)
+        for child in node.get("Plans", []):
+            walk(child)
+
+    walk(plan)
+    return {
+        "execution_ms": float(root.get("Execution Time", 0.0)),
+        "planning_ms": float(root.get("Planning Time", 0.0)),
+        "shared_hit": int(plan.get("Shared Hit Blocks", 0)),
+        "shared_read": int(plan.get("Shared Read Blocks", 0)),
+        "temp_written": int(plan.get("Temp Written Blocks", 0)),
+        "top_node": plan.get("Node Type", ""),
+        "indexes": sorted(indexes),
+        "scans": sorted(scans),
+        "heap_fetches": heap_fetches,
+        "rows": int(plan.get("Actual Rows", 0)),
+    }
+
+
+def summarize_runs(summaries: list[dict[str, Any]]) -> dict[str, Any]:
+    """多次 EXPLAIN ANALYZE 的中位數；計畫取執行時間為中位數的那一次。"""
+    times = [s["execution_ms"] for s in summaries]
+    mid = sorted(range(len(times)), key=lambda i: times[i])[(len(times) - 1) // 2]
+    chosen = summaries[mid]
+    return {
+        "runs": len(summaries),
+        "execution_ms_median": median(times),
+        "execution_ms_min": min(times),
+        "execution_ms_max": max(times),
+        "planning_ms_median": median(s["planning_ms"] for s in summaries),
+        "shared_hit_median": median(s["shared_hit"] for s in summaries),
+        "shared_read_median": median(s["shared_read"] for s in summaries),
+        "plan_run": mid,
+        "plan": {k: chosen[k] for k in ("top_node", "indexes", "scans", "heap_fetches", "rows")},
+    }
+
+
+def same_database(a: str, b: str | None) -> bool:
+    """兩個連線字串是否指向同一個資料庫（主機與資料庫名稱相同）。"""
+    if not b:
+        return False
+    da, db = conninfo_to_dict(a), conninfo_to_dict(b)
+    host_a = (da.get("host") or "").replace("-pooler", "")
+    host_b = (db.get("host") or "").replace("-pooler", "")
+    return host_a == host_b and da.get("dbname") == db.get("dbname")
+
+
+def can_resume(saved: dict[str, Any], commit: str | None, dirty: bool) -> bool:
+    """AGENTS.md：commit 相同、工作目錄乾淨、上次也是乾淨的，才能沿用先前的結果。"""
+    return bool(commit) and not dirty and saved.get("commit") == commit and not saved.get("dirty")
+
+
+# ---------------------------------------------------------------------------
+# 連線與 git
+# ---------------------------------------------------------------------------
+
+
+def git_state() -> tuple[str | None, bool]:
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None, True
+    return commit, bool(status.strip())
+
+
+def perf_conninfo(env_file: str | None) -> str:
+    from app.config import load_settings, resolve_env_file
+
+    try:
+        path = resolve_env_file(env_file)
+    except FileNotFoundError as exc:
+        raise UsageError(str(exc)) from None
+    settings = load_settings(path)
+    conninfo = settings.perf_database_url_direct
+    if not conninfo:
+        raise UsageError(
+            f"缺少環境變數 PERF_DATABASE_URL_DIRECT，請在 {path.name} 填入 perf branch 的 "
+            "direct 端點（格式見 .env.example）。"
+        )
+    for other_name, other in (
+        ("DATABASE_URL_DIRECT", settings.database_url_direct),
+        ("DATABASE_URL", settings.database_url),
+        ("TEST_DATABASE_URL_DIRECT", settings.test_database_url_direct),
+        ("TEST_DATABASE_URL", settings.test_database_url),
+    ):
+        if same_database(conninfo, other):
+            raise UsageError(
+                f"PERF_DATABASE_URL_DIRECT 和 {other_name} 指向同一個資料庫；"
+                "大量資料只能寫入另開的 perf branch。"
+            )
+    return conninfo
+
+
+def connect(conninfo: str, step: str) -> psycopg.Connection:
+    try:
+        conn = psycopg.connect(conninfo, connect_timeout=20, autocommit=True)
+        conn.execute(f"SET statement_timeout = '{STATEMENT_TIMEOUT}'")
+        return conn
+    except psycopg.OperationalError as exc:
+        raise ConnectionLost(f"{step}：無法連線（{type(exc).__name__}）") from None
+
+
+def guarded(step: str, func: Callable[[], Any]) -> Any:
+    """執行一個步驟；連線類錯誤轉成 ConnectionLost，寫明是哪個步驟。"""
+    try:
+        return func()
+    except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
+        if isinstance(exc, psycopg.errors.QueryCanceled):
+            raise
+        raise ConnectionLost(f"{step}：連線中斷（{type(exc).__name__}：{exc}）") from None
+
+
+def health(conn: psycopg.Connection) -> dict[str, Any]:
+    version = conn.execute("SHOW server_version").fetchone()[0]
+    size = conn.execute("SELECT pg_database_size(current_database())").fetchone()[0]
+    perf_users = conn.execute(
+        "SELECT count(*) FROM app_user WHERE username LIKE 'perf\\_%%'"
+    ).fetchone()[0]
+    likes = conn.execute("SELECT count(*) FROM remark_like").fetchone()[0]
+    return {
+        "server_version": version,
+        "database_bytes": size,
+        "perf_users": perf_users,
+        "remark_like": likes,
+    }
+
+
+def write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+# ---------------------------------------------------------------------------
+# 子命令
+# ---------------------------------------------------------------------------
+
+TABLES = (
+    "app_user", "admin", "department", "instructor", "course", "course_term", "course_offering",
+    "offering_instructor", "remark", "remark_tag", "internal_review", "external_article",
+    "external_review", "comment", "bookmark", "remark_like", "moderation_log",
+    "comment_moderation_log", "grade_report",
+)  # fmt: skip
+
+
+def cmd_check(conninfo: str, args: argparse.Namespace) -> int:
+    with connect(conninfo, "健康檢查") as conn:
+        info = guarded("健康檢查", lambda: health(conn))
+    print(json.dumps(info, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_load(conninfo: str, args: argparse.Namespace) -> int:
+    from etl import perfdata
+
+    with connect(conninfo, "健康檢查") as conn:
+        before = guarded("健康檢查", lambda: health(conn))
+    print("灌入前：" + json.dumps(before, ensure_ascii=False))
+    if before["perf_users"]:
+        print("已經有 perf_ 使用者，略過（要重來請刪掉 perf branch 再從 main 開一個）。")
+        return 0
+
+    started = time.perf_counter()
+    with connect(conninfo, "灌入資料") as conn:
+        conn.autocommit = False
+
+        def run() -> Any:
+            as_of = conn.execute("SELECT now()").fetchone()[0]
+            result = perfdata.generate(conn, as_of=as_of)
+            conn.commit()
+            return as_of, result
+
+        as_of, result = guarded("灌入資料", run)
+        conn.autocommit = True
+        loaded = time.perf_counter() - started
+        print(f"寫入完成（{loaded:.0f} 秒），VACUUM ANALYZE 中…")
+        guarded("VACUUM ANALYZE", lambda: conn.execute("VACUUM ANALYZE"))
+        after = guarded("健康檢查", lambda: health(conn))
+    summary = {
+        "loaded_at": now_iso(),
+        "as_of": as_of,
+        "seed": perfdata.PERF_SEED,
+        "volumes": perfdata.PerfVolumes().__dict__,
+        "added": dict(result.counts),
+        "seconds": round(time.perf_counter() - started, 1),
+        "before": before,
+        "after": after,
+    }
+    write_json(OUT_DIR / "load.json", summary)
+    print(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def collect_counts(conn: psycopg.Connection) -> dict[str, Any]:
+    tables = {}
+    for table in TABLES:
+        rows = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        total, heap = conn.execute(
+            "SELECT pg_total_relation_size(%(t)s::regclass), pg_relation_size(%(t)s::regclass)",
+            {"t": table},
+        ).fetchone()
+        tables[table] = {"rows": rows, "total_bytes": total, "heap_bytes": heap}
+    indexes = conn.execute(
+        "SELECT c.relname, t.relname, pg_relation_size(c.oid) "
+        "FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid "
+        "JOIN pg_class AS t ON t.oid = i.indrelid "
+        "JOIN pg_namespace AS n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = current_schema() ORDER BY t.relname, c.relname"
+    ).fetchall()
+    return {
+        "collected_at": now_iso(),
+        "database_bytes": conn.execute("SELECT pg_database_size(current_database())").fetchone()[0],
+        "tables": tables,
+        "indexes": [{"index": i, "table": t, "bytes": b} for i, t, b in indexes],
+    }
+
+
+def cmd_counts(conninfo: str, args: argparse.Namespace) -> int:
+    with connect(conninfo, "筆數") as conn:
+        data = guarded("筆數", lambda: collect_counts(conn))
+    write_json(OUT_DIR / "counts.json", data)
+    for table, info in data["tables"].items():
+        print(f"{table:24} {info['rows']:>10,} 列 {info['total_bytes'] / 2**20:>8.1f} MB")
+    print(f"資料庫合計 {data['database_bytes'] / 2**20:.1f} MB")
+    return 0
+
+
+def existing_indexes(conn: psycopg.Connection) -> set[str]:
+    rows = conn.execute(
+        "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()"
+    ).fetchall()
+    return {r[0] for r in rows}
+
+
+def apply_config(conn: psycopg.Connection, config: Config) -> list[dict[str, Any]]:
+    """回到 migration 的狀態，再套用這組設定；回傳新建索引的建立時間與大小。"""
+    for candidate in CANDIDATES.values():
+        conn.execute(f"DROP INDEX IF EXISTS {candidate.name}")
+    present = existing_indexes(conn)
+    for name, ddl in BASE_INDEXES.items():
+        if name not in present:
+            conn.execute(ddl)
+    built = []
+    for key in config.add:
+        candidate = CANDIDATES[key]
+        started = time.perf_counter()
+        conn.execute(candidate.ddl)
+        seconds = time.perf_counter() - started
+        size = conn.execute(
+            "SELECT pg_relation_size(%(n)s::regclass)", {"n": candidate.name}
+        ).fetchone()[0]
+        built.append(
+            {"key": key, "name": candidate.name, "build_seconds": round(seconds, 2), "bytes": size}
+        )
+    for name in config.drop:
+        conn.execute(f"DROP INDEX IF EXISTS {name}")
+    conn.execute("VACUUM ANALYZE")
+    return built
+
+
+def resolve_context(conn: psycopg.Connection) -> Context:
+    """案例參數取自組員的查詢本身（U01 依評價數排序、X02 依評價數選教師），不另寫查詢。"""
+    from app.queries import QueryCatalog, execute_sql
+
+    catalog = QueryCatalog()
+
+    def run(query_id: str, params: dict[str, Any]) -> list[tuple]:
+        query = catalog.implemented(query_id, "sql")
+        full = {f.name: None for f in query.params}
+        full.update(params)
+        return execute_sql(conn, query, full).rows
+
+    by_count = {"sort": "remark_count", "order_desc": True}
+    top = run("U01", {**by_count, "limit": 1, "offset": 0})
+    typical = run("U01", {**by_count, "limit": 1, "offset": 499})
+    instructor = run("X02", {"min_remarks": 1, "limit": 1})
+    viewer = conn.execute("SELECT user_id FROM app_user WHERE username = 'perf_u00001'").fetchone()
+    if not (top and typical and instructor and viewer):
+        raise UsageError("perf branch 的資料不足，請先執行 load")
+    return Context(
+        top_course=top[0][0],
+        typical_course=typical[0][0],
+        top_instructor=instructor[0][0],
+        viewer_id=viewer[0],
+    )
+
+
+def explain(conn: psycopg.Connection, body: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    return conn.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + body, params).fetchone()[0]
+
+
+def explain_text(conn: psycopg.Connection, body: str, params: dict[str, Any]) -> str:
+    rows = conn.execute("EXPLAIN (ANALYZE, BUFFERS) " + body, params).fetchall()
+    return "\n".join(r[0] for r in rows)
+
+
+def case_params(case: Case, ctx: Context) -> dict[str, Any]:
+    from app.queries import QueryCatalog
+
+    query = QueryCatalog().implemented(case.query_id, "sql")
+    params = {f.name: None for f in query.params}
+    params.update(case.params(ctx))
+    return params
+
+
+def measure_case(
+    conn: psycopg.Connection, case: Case, ctx: Context, variant: Variant | None = None
+) -> dict[str, Any]:
+    from app.queries import QueryCatalog
+
+    original = QueryCatalog().implemented(case.query_id, "sql").body
+    body = variant.body if variant else original
+    params = case_params(case, ctx)
+    first_ms = None
+    for i in range(WARMUP):
+        started = time.perf_counter()
+        rows = conn.execute(body, params).fetchall()
+        if i == 0:
+            first_ms = (time.perf_counter() - started) * 1000
+    same_result = None
+    if variant:
+        # 替代寫法必須和組員的原查詢回傳完全相同的結果（含順序），否則速度沒有比較的意義。
+        same_result = rows == conn.execute(original, params).fetchall()
+    raw = [explain(conn, body, params) for _ in range(EXPLAIN_RUNS)]
+    summaries = [plan_summary(r) for r in raw]
+    result = summarize_runs(summaries)
+    plain = []
+    for _ in range(PLAIN_RUNS):
+        started = time.perf_counter()
+        conn.execute(body, params).fetchall()
+        plain.append((time.perf_counter() - started) * 1000)
+    result.update(
+        {
+            "case": case.case_id,
+            "query_id": case.query_id,
+            "variant": variant.name if variant else None,
+            "same_result": same_result,
+            "rows_returned": len(rows),
+            "params": params,
+            "first_run_ms": round(first_ms or 0.0, 1),
+            "client_ms": [round(x, 1) for x in plain],
+            "client_ms_median": round(median(plain), 1),
+            "client_ms_p95": round(percentile(plain, 95), 1),
+            "target_ms": case.target_ms,
+            "explain_runs_ms": [s["execution_ms"] for s in summaries],
+            "plan_json": raw[result["plan_run"]],
+            "plan_text": explain_text(conn, body, params),
+        }
+    )
+    return result
+
+
+def measure_write(conn: psycopg.Connection, write: Write) -> dict[str, Any]:
+    runs = []
+    for _ in range(WRITE_RUNS):
+        with conn.transaction(force_rollback=True):
+            explain_json = conn.execute(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + write.sql
+            ).fetchone()[0]
+            stats = conn.execute(
+                "SELECT n_tup_ins, n_tup_upd, n_tup_hot_upd FROM pg_stat_xact_user_tables "
+                "WHERE relid = %(t)s::regclass",
+                {"t": write.table},
+            ).fetchone()
+        root = explain_json[0]
+        triggers = sum(float(t.get("Time", 0.0)) for t in root.get("Triggers", []))
+        runs.append(
+            {
+                "execution_ms": float(root["Execution Time"]),
+                "trigger_ms": round(triggers, 2),
+                "rows": int(root["Plan"].get("Actual Rows", 0)),
+                "inserted": stats[0] if stats else None,
+                "updated": stats[1] if stats else None,
+                "hot_updated": stats[2] if stats else None,
+                "shared_dirtied": int(root["Plan"].get("Shared Dirtied Blocks", 0)),
+                "shared_written": int(root["Plan"].get("Shared Written Blocks", 0)),
+            }
+        )
+    times = [r["execution_ms"] for r in runs]
+    return {
+        "write": write.write_id,
+        "runs": runs,
+        "execution_ms_median": median(times),
+        "per_row_us_median": round(
+            median(times) * 1000 / max(runs[0]["inserted"] or runs[0]["updated"] or 1, 1), 2
+        ),
+    }
+
+
+def run_config(conninfo: str, config: Config, ctx_holder: dict[str, Context]) -> dict[str, Any]:
+    commit, dirty = git_state()
+    result: dict[str, Any] = {
+        "config": config.name,
+        "add": list(config.add),
+        "drop": list(config.drop),
+        "note": config.note,
+        "commit": commit,
+        "dirty": dirty,
+        "started_at": now_iso(),
+        "settings": {
+            "warmup": WARMUP,
+            "explain_runs": EXPLAIN_RUNS,
+            "plain_runs": PLAIN_RUNS,
+            "write_runs": WRITE_RUNS,
+        },  # fmt: skip
+    }
+    with connect(conninfo, f"設定 {config.name}") as conn:
+        step = f"設定 {config.name}：建立索引與 VACUUM ANALYZE"
+        result["built"] = guarded(step, lambda: apply_config(conn, config))
+        result["indexes_present"] = sorted(guarded(step, lambda: existing_indexes(conn)))
+        if "ctx" not in ctx_holder:
+            ctx_holder["ctx"] = guarded("決定案例參數", lambda: resolve_context(conn))
+        ctx = ctx_holder["ctx"]
+        result["context"] = ctx.as_dict()
+        result["server_version"] = conn.execute("SHOW server_version").fetchone()[0]
+        cases = []
+        if config.reads:
+            for case in CASES:
+                print(f"  {config.name} / {case.case_id}", flush=True)
+                cases.append(
+                    guarded(
+                        f"設定 {config.name}、案例 {case.case_id}",
+                        lambda case=case: measure_case(conn, case, ctx),
+                    )
+                )
+        result["cases"] = cases
+        variant_cases = []
+        if config.reads and config.name in VARIANT_CONFIGS:
+            for variant in load_variants():
+                for case in CASES:
+                    if case.query_id != variant.query_id:
+                        continue
+                    print(f"  {config.name} / {case.case_id} / {variant.name}", flush=True)
+                    variant_cases.append(
+                        guarded(
+                            f"設定 {config.name}、案例 {case.case_id}、寫法 {variant.name}",
+                            lambda case=case, variant=variant: measure_case(
+                                conn, case, ctx, variant
+                            ),
+                        )
+                    )
+        result["variant_cases"] = variant_cases
+        writes = []
+        if config.writes:
+            for statement in WRITE_SETUP:
+                guarded(f"設定 {config.name}：準備寫入", lambda s=statement: conn.execute(s))
+            for write in WRITES:
+                print(f"  {config.name} / {write.write_id}", flush=True)
+                writes.append(
+                    guarded(
+                        f"設定 {config.name}、寫入 {write.write_id}",
+                        lambda write=write: measure_write(conn, write),
+                    )
+                )
+            guarded(f"設定 {config.name}：清理", lambda: conn.execute("VACUUM remark, remark_like"))
+        result["writes"] = writes
+    result["finished_at"] = now_iso()
+    return result
+
+
+def cmd_measure(conninfo: str, args: argparse.Namespace) -> int:
+    configs = [config_by_name(n) for n in args.config] if args.config else list(CONFIGS)
+    commit, dirty = git_state()
+    if dirty:
+        print("注意：工作目錄有未提交的更動，結果會標記 dirty，不能接續，也不能當作正式數據。")
+    with connect(conninfo, "健康檢查") as conn:
+        info = guarded("健康檢查", lambda: health(conn))
+    if not info["perf_users"]:
+        raise UsageError("perf branch 還沒有大量資料，請先執行 load")
+    ctx_holder: dict[str, Context] = {}
+    reused = []
+    for config in configs:
+        path = RESULTS_DIR / f"{config.name}.json"
+        if args.resume and path.exists():
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if can_resume(saved, commit, dirty):
+                reused.append(config.name)
+                print(f"沿用先前的結果：{config.name}（{saved.get('finished_at')}）")
+                continue
+        print(f"量測設定 {config.name}…", flush=True)
+        data = run_config(conninfo, config, ctx_holder)
+        if args.resume and reused:
+            data["resumed_with"] = reused
+        write_json(path, data)
+    with connect(conninfo, "回復索引") as conn:
+        guarded("回復索引", lambda: apply_config(conn, config_by_name("adopted")))
+    print("完成；perf branch 目前套用的是 adopted 的索引。")
+    return 0
+
+
+def cmd_reset(conninfo: str, args: argparse.Namespace) -> int:
+    with connect(conninfo, "回復索引") as conn:
+        guarded("回復索引", lambda: apply_config(conn, config_by_name("baseline")))
+    print("已回到 migration 的索引。")
+    return 0
+
+
+def fmt_ms(value: float | None) -> str:
+    return "—" if value is None else f"{value:,.1f}"
+
+
+def render_results(results: dict[str, dict[str, Any]]) -> str:
+    lines = [
+        "# P11 量測結果（scripts/perf.py export 產生，勿手動修改）",
+        "",
+        "說明與結論見 [`../performance.md`](../performance.md)。時間單位為毫秒；"
+        "「伺服器」是 EXPLAIN ANALYZE 的 Execution Time 中位數，"
+        "「用戶端」是不加 EXPLAIN 直接執行（含網路往返）的中位數與 p95。",
+        "",
+    ]
+    first = next(iter(results.values()))
+    lines += [
+        f"- commit：`{first.get('commit')}`（dirty：{first.get('dirty')}）",
+        f"- PostgreSQL：{first.get('server_version')}",
+        f"- 案例參數：`{json.dumps(first.get('context'), ensure_ascii=False)}`",
+        "",
+        "## 讀取",
+        "",
+        "| 案例 | 設定 | 寫法 | 伺服器 | 最小～最大 | 用戶端中位數 | 用戶端 p95 | 目標 | "
+        "shared hit | shared read | 用到的索引 | heap fetches |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|",
+    ]
+    case_ids = [c.case_id for c in CASES]
+    for case_id in case_ids:
+        for name, data in results.items():
+            for case in [*data.get("cases", []), *data.get("variant_cases", [])]:
+                if case["case"] != case_id:
+                    continue
+                how = "原查詢"
+                if case.get("variant"):
+                    same = "結果相同" if case.get("same_result") else "**結果不同**"
+                    how = f"`{case['variant']}`（{same}）"
+                lines.append(
+                    f"| {case_id} | {name} | {how} | {fmt_ms(case['execution_ms_median'])} | "
+                    f"{fmt_ms(case['execution_ms_min'])}～{fmt_ms(case['execution_ms_max'])} | "
+                    f"{fmt_ms(case['client_ms_median'])} | {fmt_ms(case['client_ms_p95'])} | "
+                    f"{fmt_ms(case['target_ms'])} | {case['shared_hit_median']:,.0f} | "
+                    f"{case['shared_read_median']:,.0f} | "
+                    f"{'、'.join(case['plan']['indexes']) or '—'} | "
+                    f"{case['plan']['heap_fetches']:,} |"
+                )
+    lines += [
+        "",
+        "## 寫入",
+        "",
+        "| 寫入 | 設定 | 中位數 | 每列（µs） | 外鍵檢查 | 更新列數 | HOT 更新 |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for write in WRITES:
+        for name, data in results.items():
+            for w in data.get("writes", []):
+                if w["write"] != write.write_id:
+                    continue
+                run = w["runs"][0]
+                trig = median(r["trigger_ms"] for r in w["runs"])
+                lines.append(
+                    f"| {write.write_id} | {name} | {fmt_ms(w['execution_ms_median'])} | "
+                    f"{w['per_row_us_median']:,.2f} | {fmt_ms(trig)} | "
+                    f"{run['updated'] or 0:,} | {run['hot_updated'] or 0:,} |"
+                )
+    lines += [
+        "",
+        "## 建立的索引",
+        "",
+        "| 設定 | 索引 | 建立時間（秒） | 大小（MB） |",
+        "|---|---|---:|---:|",
+    ]
+    for name, data in results.items():
+        for built in data.get("built", []):
+            lines.append(
+                f"| {name} | `{built['name']}` | {built['build_seconds']:.1f} | "
+                f"{built['bytes'] / 2**20:.1f} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
+    results = {}
+    for config in CONFIGS:
+        path = RESULTS_DIR / f"{config.name}.json"
+        if path.exists():
+            results[config.name] = json.loads(path.read_text(encoding="utf-8"))
+    if not results:
+        raise UsageError("還沒有量測結果（.perf/results/）")
+    dirty = [n for n, d in results.items() if d.get("dirty")]
+    if dirty and not args.allow_dirty:
+        raise UsageError("這些結果是在有未提交更動時量的，不能匯出：" + "、".join(dirty))
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    plans = EXPORT_DIR / "plans"
+    plans.mkdir(exist_ok=True)
+    for name, data in results.items():
+        slim = json.loads(json.dumps(data))
+        for case in [*slim.get("cases", []), *slim.get("variant_cases", [])]:
+            text = case.pop("plan_text")
+            case.pop("plan_json")
+            label = f"{case['case']}__{name}"
+            if case.get("variant"):
+                label += f"__{case['variant']}"
+            (plans / f"{label}.txt").write_text(text + "\n", encoding="utf-8")
+        write_json(EXPORT_DIR / f"{name}.json", slim)
+    for extra in ("load.json", "counts.json"):
+        if (OUT_DIR / extra).exists():
+            shutil.copyfile(OUT_DIR / extra, EXPORT_DIR / extra)
+    (EXPORT_DIR / "results.md").write_text(render_results(results), encoding="utf-8")
+    print(f"已匯出到 {EXPORT_DIR.relative_to(REPO_ROOT)}")
+    return 0
+
+
+COMMANDS = {
+    "check": cmd_check,
+    "load": cmd_load,
+    "counts": cmd_counts,
+    "measure": cmd_measure,
+    "reset": cmd_reset,
+    "export": cmd_export,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description="P11 效能分析的量測工具（只連 perf branch）")
+    parser.add_argument("command", choices=sorted(COMMANDS))
+    parser.add_argument("--env-file", help="設定檔路徑（預設為專案根目錄的 .env）")
+    parser.add_argument("--resume", action="store_true", help="measure：沿用同一 commit 的結果")
+    parser.add_argument("--config", action="append", help="measure：只量指定的設定（可重複）")
+    parser.add_argument(
+        "--allow-dirty", action="store_true", help="export：允許匯出有未提交更動時的結果"
+    )
+    args = parser.parse_args(argv)
+    try:
+        conninfo = None if args.command == "export" else perf_conninfo(args.env_file)
+        return COMMANDS[args.command](conninfo, args)
+    except UsageError as exc:
+        print(exc, file=sys.stderr)
+        return EXIT_USAGE
+    except ConnectionLost as exc:
+        print(f"連線錯誤（不是程式或查詢的錯誤）：{exc}", file=sys.stderr)
+        print("確認網路與 Neon 狀態後，以 --resume 從中斷的設定接續。", file=sys.stderr)
+        return EXIT_CONNECTION
+    except psycopg.Error as exc:
+        print(f"查詢錯誤：{type(exc).__name__}：{exc}", file=sys.stderr)
+        return EXIT_QUERY_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

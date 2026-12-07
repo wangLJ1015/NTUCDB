@@ -30,6 +30,7 @@ SCHEMA_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 TARGETS = {
     "dev": "database_url_direct",
     "test": "test_database_url_direct",
+    "perf": "perf_database_url_direct",  # P11 的 perf branch（docs/report/performance.md）
 }
 
 
@@ -73,7 +74,8 @@ def main(argv: list[str] | None = None) -> int:
         "--target",
         choices=sorted(TARGETS),
         default="dev",
-        help="dev：DATABASE_URL_DIRECT（預設）；test：TEST_DATABASE_URL_DIRECT",
+        help="dev：DATABASE_URL_DIRECT（預設）；test：TEST_DATABASE_URL_DIRECT；"
+        "perf：PERF_DATABASE_URL_DIRECT（P11 的 perf branch）",
     )
     parser.add_argument("--schema", help="套用到指定的 schema（預設為連線的 search_path）")
     parser.add_argument(

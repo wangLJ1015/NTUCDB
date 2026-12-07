@@ -194,15 +194,21 @@ def generate(
     as_of: datetime,
     volumes: Volumes | None = None,
     seed: int = SEED,
+    user_prefix: str = USER_PREFIX,
 ) -> SyntheticResult:
-    """在目前的交易中寫入合成資料；呼叫端負責提交。"""
+    """在目前的交易中寫入合成資料；呼叫端負責提交。
+
+    `user_prefix` 是合成使用者的帳號前綴，也是「已經產生過」的判斷依據。P11 的大量資料
+    （`etl/perfdata.py`）用另一個前綴，才能在已有 `syn_` 資料的 branch 上再產生一批。
+    """
     volumes = volumes or Volumes()
     rng = random.Random(seed)
     result = SyntheticResult()
     cur = conn.cursor()
 
     exists = cur.execute(
-        "SELECT 1 FROM app_user WHERE username LIKE %(p)s LIMIT 1", {"p": USER_PREFIX + "%"}
+        "SELECT 1 FROM app_user WHERE username LIKE %(p)s LIMIT 1",
+        {"p": user_prefix.replace("_", "\\_") + "%"},
     ).fetchone()
     if exists:
         result.skipped = True
@@ -236,7 +242,7 @@ def generate(
         created = _between(rng, SITE_OPEN, as_of - timedelta(days=3))
         roll = rng.random()
         status = "Active" if roll < 0.97 else ("Suspended" if roll < 0.99 else "Deleted")
-        name = f"{USER_PREFIX}u{i + 1:05d}"
+        name = f"{user_prefix}u{i + 1:05d}"
         user_rows.append((user_id, name, f"{name}@ntucdb.invalid", "!", status, created))
         users.append((user_id, created, status))
     _copy(
