@@ -40,14 +40,14 @@
 
 ### 系統工具
 
-| 工具 | 版本 | 用途 | 什麼時候需要 |
-|---|---|---|---|
-| Git | 任一版本 | 取得專案 | 一開始 |
-| [uv](https://docs.astral.sh/uv/) | 0.5 以上 | Python 套件與虛擬環境，鎖定檔為 `backend/uv.lock` | 一開始 |
-| Python | 3.12 | 後端 | 不用自己裝，uv 會依 `backend/.python-version` 自動下載 |
-| Node.js | 24.x | 前端，鎖定檔為 `frontend/package-lock.json` | 要跑前端時 |
-| PostgreSQL 用戶端工具（`pg_dump`、`psql`） | 主版本不低於資料庫 | 備份與還原關聯式資料庫 | 還原或備份時 |
-| MongoDB Database Tools（`mongodump`、`mongorestore`） | 100.3 以上 | 備份與還原行為資料 | 還原或備份時 |
+| 工具 | 版本 |
+|---|---|
+| Git | 任一版本 |
+| [uv](https://docs.astral.sh/uv/) | 0.5 以上 |
+| Python | 3.12（不用自己裝，uv 會依 `backend/.python-version` 自動下載） |
+| Node.js | 24.x |
+| PostgreSQL 用戶端工具（`pg_dump`、`psql`） | 主版本不低於資料庫（只有備份與還原時需要） |
+| MongoDB Database Tools（`mongodump`、`mongorestore`） | 100.3 以上（只有備份與還原時需要） |
 
 **Windows**（在 PowerShell 執行）：
 
@@ -76,38 +76,37 @@ node --version   # 應該是 v24.x
 
 出現「找不到指令」時，通常是終端機沒有重開。如果是用官方安裝指令裝的 uv，重開後仍找不到，就用完整路徑執行一次 `uv tool update-shell` 把它加進 `PATH`，再重開終端機：Windows 是 `%USERPROFILE%\.local\bin\uv.exe tool update-shell`，macOS 與 Linux 是 `~/.local/bin/uv tool update-shell`。
 
-### 外部服務
+### Python 套件
 
-| 服務 | 用途 | 必要性 |
-|---|---|---|
-| Neon（PostgreSQL） | 關聯式資料庫；API 走 pooled 端點，migration、`COPY`、`pg_dump`、ETL 走 direct 端點 | 必要 |
-| MongoDB Atlas | 行為資料與 NoSQL 分析 | 必要（沒設定時後端仍可啟動，但不記錄事件，N01、N02 分析無法使用） |
-| Gemini API | AI 摘要、站外評價的分數與標籤抽取 | 選用（沒設定時不重新生成摘要；重跑 ETL 的站外文章步驟需要） |
+版本以 `backend/uv.lock` 鎖定，在專案根目錄執行 `uv sync --project backend` 安裝（會建立 `backend/.venv`，不要用 `pip install`）。
 
-### Python 套件（`backend/pyproject.toml`）
-
-由 `uv sync` 依鎖定檔安裝，不需要自己 `pip install`。
-
-| 套件 | 用途 |
+| 套件 | 版本 |
 |---|---|
-| `fastapi`、`uvicorn[standard]` | Web 框架與伺服器 |
-| `psycopg[binary,pool]` | PostgreSQL 驅動與連線池 |
-| `pymongo` | MongoDB 驅動 |
-| `pydantic-settings` | 讀取 `.env` 設定 |
-| `bcrypt`、`pyjwt` | 密碼雜湊與登入 token |
-| `pytest`、`httpx`、`ruff`（開發用） | 測試、API 測試用戶端、lint |
+| `fastapi` | 0.162.5 |
+| `uvicorn[standard]` | 0.54.0 |
+| `psycopg[binary,pool]` | 3.3.8 |
+| `pymongo` | 4.19.0 |
+| `pydantic-settings` | 2.16.2 |
+| `bcrypt` | 5.0.0 |
+| `pyjwt` | 2.15.1 |
+| `pytest`（開發用） | 8.4.2 |
+| `httpx`（開發用） | 0.28.1 |
+| `ruff`（開發用） | 0.17.4 |
 
-### 前端套件（`frontend/package.json`）
+### 前端套件
 
-由 `npm ci` 依鎖定檔安裝。
+版本以 `frontend/package-lock.json` 鎖定，在專案根目錄執行 `npm ci --prefix frontend` 安裝。
 
-| 套件 | 用途 |
+| 套件 | 版本 |
 |---|---|
-| `react`、`react-dom` | UI |
-| `react-router-dom` | 路由 |
-| `@tanstack/react-query` | 伺服器資料快取與重新取得 |
-| `vite`、`@vitejs/plugin-react`、`typescript`（開發用） | 開發伺服器與建置 |
-| `@playwright/test`、`oxlint`（開發用） | 端對端測試、lint |
+| `react`、`react-dom` | 19.3.1 |
+| `react-router-dom` | 7.18.5 |
+| `@tanstack/react-query` | 5.107.1 |
+| `vite`（開發用） | 8.3.8 |
+| `@vitejs/plugin-react`（開發用） | 6.3.0 |
+| `typescript`（開發用） | 7.0.2 |
+| `@playwright/test`（開發用） | 1.65.1 |
+| `oxlint`（開發用） | 1.94.0 |
 
 ## 專案建置步驟
 
@@ -122,7 +121,7 @@ cd NTUCDB
 
 ### 2. 設定環境變數
 
-複製 `.env.example` 為 `.env`，填入連線資訊。各欄位的說明寫在 `.env.example` 中。`.env` 不進版控，不要貼到 issue、PR 或群組。
+複製 `.env.example` 為 `.env`，填入 Neon（PostgreSQL）與 MongoDB Atlas 的連線資訊；Gemini API key 可以不填。各欄位的說明寫在 `.env.example` 中。`.env` 不進版控，不要貼到 issue、PR 或群組。
 
 | 變數 | 內容 |
 |---|---|
@@ -147,68 +146,11 @@ npm ci --prefix frontend
 
 虛擬環境不用自己建：`uv sync` 會建立 `backend/.venv`，之後的 `uv run --project backend ...` 會自動使用它，不需要 activate。
 
-### 4. 建立關聯式資料庫
+### 4. 建立資料庫
 
-擇一進行：
+組員可以跳過這一步。如果要從零開始重現資料庫，參考文末的「附錄：建立資料庫」。
 
-**做法 A：從備份還原（建議）。** 還原只能在空的資料庫上進行，目標已有資料表時會拒絕，不會刪除或覆寫任何東西；還原後自動執行 `ANALYZE`。
-
-```bash
-uv run --project backend python scripts/restore.py data/backups/<備份檔>.sql
-```
-
-> 繳交用的備份檔與取得方式會在 P12（J29）補上。
-
-**做法 B：從頭建置。** 先建立資料表（可以重複執行，說明見 [`backend/migrations/README.md`](backend/migrations/README.md)），再執行資料建置：
-
-```bash
-uv run --project backend python scripts/migrate.py
-```
-
-```bash
-uv run --project backend python scripts/etl.py all
-```
-
-- `etl.py all` 依序執行 `courses`（台大課程網 115-1 與 114-2 全部班次）、`articles`（PTT 文章與歷史班次回填）、`synthetic`（合成資料）、`grades`（成績表單）、`report`（檢查與統計），也可以單獨執行其中一步。可以重跑：已存在的資料不動，只新增。
-- 需要 `DATABASE_URL_DIRECT` 與 `GEMINI_API_KEY`；`grades` 需要先把成績表單的 CSV 放在 `data/grades/`（不進版控）。課程網與 Gemini 的結果快取在 `data/cache/`；PTT 文章的內文只在處理時留在記憶體，不寫入任何檔案。
-
-### 5. 建立 MongoDB 行為資料
-
-**從備份還原**（同樣只能寫入空的資料庫）：
-
-```bash
-uv run --project backend python scripts/mongo_restore.py data/backups/<備份檔>.archive.gz
-```
-
-沒有 `.env` 時可以直接執行 `mongorestore --uri=<連線字串> --archive=<封存檔> --gzip --nsInclude="ntucdb.*"`。
-
-**或從頭產生**：先建立集合、validator 與索引，再依關聯式資料庫的課程、按讚與收藏產生約 62 萬筆合成事件（固定亂數種子，可以重現）：
-
-```bash
-uv run --project backend python scripts/mongo_setup.py --stats
-```
-
-```bash
-uv run --project backend python scripts/gen_behavior.py --end 2026-12-02
-```
-
-重新產生合成資料前要先停止後端：`--replace` 會刪除舊的合成資料再寫入，後端在這段期間記錄的真實事件可能一起被刪除。
-
-### 6. 設定資料庫角色與 Admin 密碼
-
-API 使用只有 DML 權限的角色。先在 Neon 主控台建立角色，再以 owner 角色授權，並把這個角色的連線字串填進 `DATABASE_URL`：
-
-```bash
-uv run --project backend python scripts/api_role.py ntucdb_api
-```
-
-種子的 Admin 帳號（`admin1`、`admin2`）要先設定密碼才能登入。密碼以互動方式讀入，不經命令列：
-
-```bash
-uv run --project backend python scripts/set_password.py admin1
-```
-
-### 7. 啟動系統
+### 5. 啟動系統
 
 啟動後端（<http://localhost:8000>）：
 
@@ -222,7 +164,7 @@ uv run --project backend uvicorn app.main:app --app-dir backend --reload
 npm run dev --prefix frontend
 ```
 
-### 8. 確認
+### 6. 確認
 
 開啟 <http://localhost:5173>，或呼叫 `GET http://localhost:8000/api/health`。兩個資料庫都連得上時回傳 `{"postgres": "ok", "mongodb": "ok"}`。
 
@@ -364,3 +306,68 @@ FastAPI 後端 ──┬── Neon PostgreSQL：交易資料（19 張表，查�
 | `reviews/` | 各階段的檢查報告與交叉審查 |
 | `design/` | 前端風格的設計方向與截圖 |
 | `proposal/`、`course/` | 已繳交的計畫書、課程的期末專案說明 |
+
+## 附錄：建立資料庫
+
+依序完成 A.1～A.3，指令都在專案根目錄執行。
+
+### A.1 建立關聯式資料庫
+
+擇一進行：
+
+**做法 A：從備份還原（建議）。** 還原只能在空的資料庫上進行，目標已有資料表時會拒絕，不會刪除或覆寫任何東西；還原後自動執行 `ANALYZE`。
+
+```bash
+uv run --project backend python scripts/restore.py data/backups/<備份檔>.sql
+```
+
+> 繳交用的備份檔與取得方式會在 P12（J29）補上。
+
+**做法 B：從頭建置。** 先建立資料表（可以重複執行，說明見 [`backend/migrations/README.md`](backend/migrations/README.md)），再執行資料建置：
+
+```bash
+uv run --project backend python scripts/migrate.py
+```
+
+```bash
+uv run --project backend python scripts/etl.py all
+```
+
+- `etl.py all` 依序執行 `courses`（台大課程網 115-1 與 114-2 全部班次）、`articles`（PTT 文章與歷史班次回填）、`synthetic`（合成資料）、`grades`（成績表單）、`report`（檢查與統計），也可以單獨執行其中一步。可以重跑：已存在的資料不動，只新增。
+- 需要 `DATABASE_URL_DIRECT` 與 `GEMINI_API_KEY`；`grades` 需要先把成績表單的 CSV 放在 `data/grades/`（不進版控）。課程網與 Gemini 的結果快取在 `data/cache/`；PTT 文章的內文只在處理時留在記憶體，不寫入任何檔案。
+
+### A.2 建立 MongoDB 行為資料
+
+**從備份還原**（同樣只能寫入空的資料庫）：
+
+```bash
+uv run --project backend python scripts/mongo_restore.py data/backups/<備份檔>.archive.gz
+```
+
+沒有 `.env` 時可以直接執行 `mongorestore --uri=<連線字串> --archive=<封存檔> --gzip --nsInclude="ntucdb.*"`。
+
+**或從頭產生**：先建立集合、validator 與索引，再依關聯式資料庫的課程、按讚與收藏產生約 62 萬筆合成事件（固定亂數種子，可以重現）：
+
+```bash
+uv run --project backend python scripts/mongo_setup.py --stats
+```
+
+```bash
+uv run --project backend python scripts/gen_behavior.py --end 2026-12-02
+```
+
+重新產生合成資料前要先停止後端：`--replace` 會刪除舊的合成資料再寫入，後端在這段期間記錄的真實事件可能一起被刪除。
+
+### A.3 設定資料庫角色與 Admin 密碼
+
+API 使用只有 DML 權限的角色。先在 Neon 主控台建立角色，再以 owner 角色授權，並把這個角色的連線字串填進 `DATABASE_URL`：
+
+```bash
+uv run --project backend python scripts/api_role.py ntucdb_api
+```
+
+種子的 Admin 帳號（`admin1`、`admin2`）要先設定密碼才能登入。密碼以互動方式讀入，不經命令列：
+
+```bash
+uv run --project backend python scripts/set_password.py admin1
+```
