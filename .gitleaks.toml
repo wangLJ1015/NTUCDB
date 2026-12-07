@@ -1,0 +1,19 @@
+# gitleaks 設定（CI 的機密掃描，H-05）
+#
+# 沿用 gitleaks 的預設規則，只放行 PostgreSQL EXPLAIN 輸出中的節點屬性行，
+# 例如 `Group Key: k_1.instructor_id`、`Sort Key: k.instructor_id, k.academic_year`。
+# P11 把執行計畫存成 docs/report/perf/plans/*.txt，這些行會被 generic-api-key 規則
+# 誤判成 API key。只比對整行是否為這種格式，不放行整個資料夾：計畫檔裡若出現其他
+# 像金鑰的字串，仍然會被抓出來。
+
+title = "NTUCDB gitleaks 設定"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "PostgreSQL EXPLAIN 的 Key 屬性行（P11 執行計畫檔）"
+regexTarget = "line"
+regexes = [
+  '''^\s*(Group|Sort|Presorted|Hash|Cache) Key:''',
+]
