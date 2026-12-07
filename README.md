@@ -91,7 +91,7 @@ cd NTUCDB
 
 7. 開啟前端首頁，或直接呼叫 `GET http://localhost:8000/api/health`。兩個資料庫都連得上時回傳 `{"postgres": "ok", "mongodb": "ok"}`。
 
-展示併行控制時要開第二個前端：`npm run dev --prefix frontend -- --port 5174`。
+展示併行控制時要開第二個前端：`npm run dev --prefix frontend -- --port 5174`。兩個瀏覽器的同步與 T-01～T-05 的展示步驟（含同時送出請求的 `scripts/concurrency_demo.py`）見 [`docs/report/concurrency_demo.md`](docs/report/concurrency_demo.md)。
 
 ## 後端 API（P5）
 

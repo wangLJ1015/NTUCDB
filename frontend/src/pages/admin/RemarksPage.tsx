@@ -19,6 +19,7 @@ import { Pager, useOffset, useUrlParams } from "../../components/Pager";
 import { scoreLine } from "../../components/remarks";
 import { formatDateTime, formatOffering, formatScore } from "../../lib/format";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { useListChanges } from "../../lib/useListChanges";
 import { parseTags, useAdminAction } from "./common";
 
 const LIMIT = 20;
@@ -110,10 +111,10 @@ function TagsDialog({ r, act }: { r: AdminRemarkItem; act: ReturnType<typeof use
   );
 }
 
-function QueueItem({ r }: { r: AdminRemarkItem }) {
-  const act = useAdminAction([keys.admin.remarksAll, keys.admin.logsAll]);
+function QueueItem({ r, fresh }: { r: AdminRemarkItem; fresh: boolean }) {
+  const act = useAdminAction([keys.admin.remarksAll, keys.admin.logsAll], "remark");
   return (
-    <li className="queue-item">
+    <li className={fresh ? "queue-item fresh" : "queue-item"}>
       <div className="queue-item__head">
         <p>
           <Link to={`/courses/${encodeURIComponent(r.course_code)}`}>
@@ -164,7 +165,7 @@ function QueueItem({ r }: { r: AdminRemarkItem }) {
               primary
               pendingLabel="核准中…"
               disabled={r.is_own}
-              onClick={() => act(() => api.approve(r.remark_id, { expected_updated_at: r.updated_at }), "已核准，評價已公開", { inline: true })}
+              onClick={() => act(() => api.approve(r.remark_id, { expected_updated_at: r.updated_at }), "已核准，評價已公開", { inline: true, handles: r.remark_id })}
             >
               核准
             </ActionButton>
@@ -174,7 +175,7 @@ function QueueItem({ r }: { r: AdminRemarkItem }) {
               description="作者可以修改後重新送審。"
               reason="required"
               disabled={r.is_own}
-              onConfirm={(reason) => act(() => api.reject(r.remark_id, { expected_updated_at: r.updated_at, reason }), "已退回評價")}
+              onConfirm={(reason) => act(() => api.reject(r.remark_id, { expected_updated_at: r.updated_at, reason }), "已退回評價", { handles: r.remark_id })}
             />
             {r.is_own && <p className="caption">不能審核自己的評價，請由其他業務經營者審核。</p>}
           </div>
@@ -186,7 +187,7 @@ function QueueItem({ r }: { r: AdminRemarkItem }) {
               title="恢復這篇評價？"
               description="恢復後回到已公開。"
               reason="optional"
-              onConfirm={(reason) => act(() => api.restore(r.remark_id, reason || undefined), "已恢復評價")}
+              onConfirm={(reason) => act(() => api.restore(r.remark_id, reason || undefined), "已恢復評價", { handles: r.remark_id })}
             />
           )}
           {r.kind === "external" && r.status !== "Deleted" && (
@@ -203,7 +204,7 @@ function QueueItem({ r }: { r: AdminRemarkItem }) {
               description="隱藏後不再公開，之後可以恢復。"
               reason="required"
               danger
-              onConfirm={(reason) => act(() => api.hide(r.remark_id, reason), "已隱藏評價")}
+              onConfirm={(reason) => act(() => api.hide(r.remark_id, reason), "已隱藏評價", { handles: r.remark_id })}
             />
           )}
           {r.status !== "Deleted" && (
@@ -213,13 +214,20 @@ function QueueItem({ r }: { r: AdminRemarkItem }) {
               description="刪除後不能恢復。"
               reason="required"
               danger
-              onConfirm={(reason) => act(() => api.adminDelete(r.remark_id, reason), "已刪除評價")}
+              onConfirm={(reason) => act(() => api.adminDelete(r.remark_id, reason), "已刪除評價", { handles: r.remark_id })}
             />
           )}
         </div>
       </div>
     </li>
   );
+}
+
+/** 播報用的摘要：站內取內文開頭，站外取文章標題 */
+function excerpt(r: AdminRemarkItem | undefined): string {
+  if (!r) return "";
+  const text = r.kind === "internal" ? (r.content ?? "") : (r.article?.title ?? "");
+  return `${r.course_code} ${text.length > 30 ? `${text.slice(0, 30)}…` : text}`;
 }
 
 export function AdminRemarksPage() {
@@ -232,6 +240,16 @@ export function AdminRemarksPage() {
   const course = params.get("course") ?? "";
   const f = { status: st, kind: kind || undefined, course_code: course || undefined, limit: LIMIT, offset };
   const queue = useQuery({ queryKey: keys.admin.remarks(f), queryFn: () => api.adminRemarks(f), placeholderData: keepPreviousData });
+  const shown = queue.data && !queue.isPlaceholderData ? queue.data : null;
+  const fresh = useListChanges(
+    "remark",
+    JSON.stringify(f),
+    shown && { ids: shown.items.map((r) => r.remark_id), hasMore: shown.has_more },
+    {
+      added: (ids) => `「${REMARK_STATUS[st]}」列表新增 ${ids.length} 份評價：${ids.map((id) => excerpt(shown?.items.find((r) => r.remark_id === id))).join("；")}`,
+      removed: (n) => `${n} 份評價已不在「${REMARK_STATUS[st]}」列表，可能已由其他業務經營者處理`,
+    },
+  );
 
   return (
     <>
@@ -259,7 +277,7 @@ export function AdminRemarksPage() {
             <>
               <ol className="queue">
                 {data.items.map((r) => (
-                  <QueueItem key={`${r.remark_id}-${r.updated_at}`} r={r} />
+                  <QueueItem key={`${r.remark_id}-${r.updated_at}`} r={r} fresh={fresh.has(r.remark_id)} />
                 ))}
               </ol>
               <Pager offset={offset} limit={LIMIT} hasMore={data.has_more} />

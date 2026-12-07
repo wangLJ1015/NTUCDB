@@ -1,5 +1,7 @@
 // 藍圖 3.0.18 UX-1～UX-4：互動與動態。共通限制的查核：按讚、展開與表單錯誤在一般模式與
 // reducedMotion: 'reduce' 下各走一次，最後的結果相同；減少動態時沒有位移、縮放與晃動。
+import type { Request } from "@playwright/test";
+
 import { asUser, blockServerEvents, expect, gotoReady, login, slowApi, test } from "./helpers";
 
 
@@ -13,6 +15,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       const like = page.getByRole("button", { name: /^(已)?讚/ });
       await expect(like).toHaveAttribute("aria-pressed", "false");
       await expect(like.locator(".rolling .visually-hidden")).toHaveText("11");
+
+      // 每按一次送出一個請求，同一篇評價依序送出；記下已完成的請求數，最後等四個都完成才比對伺服器
+      let likeRequestsDone = 0;
+      const countLike = (req: Request) => {
+        if (new URL(req.url()).pathname === "/api/remarks/9002/like") likeRequestsDone += 1;
+      };
+      page.on("requestfinished", countLike);
+      page.on("requestfailed", countLike);
 
       await like.click();
       await expect(like).toHaveAttribute("aria-pressed", "true");
@@ -28,7 +38,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await expect(like).toHaveAttribute("aria-pressed", "false");
       await expect(like.locator(".rolling .visually-hidden")).toHaveText("11");
       await expect(like.locator(".rolling__glyph--out")).toHaveCount(0);
-      // 依序送出的請求都完成後，伺服器的狀態與畫面一致（未讚、11），重新整理後也一樣
+      // 依序送出的請求都完成後，伺服器的狀態與畫面一致（未讚、11），重新整理後也一樣。
+      // 第二個請求（取消）完成時伺服器也會短暫是「未讚、11」，所以先等四個請求都完成，不只看伺服器的狀態
+      await expect.poll(() => likeRequestsDone).toBe(4);
       const server = async () => {
         const res = await page.request.get("/api/remarks/9002");
         const body = (await res.json()) as { liked_by_me: boolean; like_count: number };

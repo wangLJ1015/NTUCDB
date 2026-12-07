@@ -15,6 +15,7 @@ import { Flag } from "../../components/ledger";
 import { Pager, useOffset, useUrlParams } from "../../components/Pager";
 import { formatDateTime, formatDecimal, formatInt, formatOffering } from "../../lib/format";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
+import { useListChanges } from "../../lib/useListChanges";
 import { CourseFilter } from "./RemarksPage";
 import { useAdminAction } from "./common";
 
@@ -75,10 +76,10 @@ function CompareTable({ g }: { g: AdminGradeItem }) {
   );
 }
 
-function GradeItem({ g }: { g: AdminGradeItem }) {
-  const act = useAdminAction([keys.admin.gradesAll]);
+function GradeItem({ g, fresh }: { g: AdminGradeItem; fresh: boolean }) {
+  const act = useAdminAction([keys.admin.gradesAll], "grade");
   return (
-    <li className="queue-item">
+    <li className={fresh ? "queue-item fresh" : "queue-item"}>
       <div className="queue-item__head">
         <p>
           <Link to={`/courses/${encodeURIComponent(g.offering.course_code)}`}>
@@ -109,7 +110,7 @@ function GradeItem({ g }: { g: AdminGradeItem }) {
       <div className="row-actions">
         {g.status === "Pending" ? (
           <>
-            <ActionButton primary pendingLabel="核准中…" disabled={g.is_own} onClick={() => act(() => api.approveGrade(g.report_id), "已核准，成績已公開", { inline: true })}>
+            <ActionButton primary pendingLabel="核准中…" disabled={g.is_own} onClick={() => act(() => api.approveGrade(g.report_id), "已核准，成績已公開", { inline: true, handles: g.report_id })}>
               核准
             </ActionButton>
             <ConfirmAction
@@ -117,7 +118,7 @@ function GradeItem({ g }: { g: AdminGradeItem }) {
               title="退回這份成績？"
               reason="optional"
               disabled={g.is_own}
-              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, "Pending", reason || undefined), "已退回成績")}
+              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, "Pending", reason || undefined), "已退回成績", { handles: g.report_id })}
             />
             {g.is_own && <p className="caption">不能審核自己投稿的成績，請由其他業務經營者審核。</p>}
           </>
@@ -129,7 +130,7 @@ function GradeItem({ g }: { g: AdminGradeItem }) {
               description="下架後狀態改為退回，課程頁不再顯示這份成績。"
               reason="optional"
               danger
-              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, "Published", reason || undefined), "已下架成績")}
+              onConfirm={(reason) => act(() => api.rejectGrade(g.report_id, "Published", reason || undefined), "已下架成績", { handles: g.report_id })}
             />
           )
         )}
@@ -146,6 +147,21 @@ export function AdminGradesPage() {
   const course = params.get("course") ?? "";
   const f = { status: st, course_code: course || undefined, limit: LIMIT, offset } as const;
   const list = useQuery({ queryKey: keys.admin.grades(f), queryFn: () => api.adminGrades(f), placeholderData: keepPreviousData });
+  const shown = list.data && !list.isPlaceholderData ? list.data : null;
+  const label = st === "Pending" ? "待審" : "已公開";
+  const fresh = useListChanges(
+    "grade",
+    JSON.stringify(f),
+    shown && { ids: shown.items.map((g) => g.report_id), hasMore: shown.has_more },
+    {
+      added: (ids) =>
+        `「${label}」列表新增 ${ids.length} 份成績：${ids
+          .map((id) => shown?.items.find((g) => g.report_id === id))
+          .map((g) => (g ? `${g.offering.course_code} ${formatOffering(g.offering)}` : ""))
+          .join("；")}`,
+      removed: (n) => `${n} 份成績已不在「${label}」列表，可能已由其他業務經營者處理`,
+    },
+  );
   return (
     <>
       <h1 className="page-title">成績審核</h1>
@@ -168,7 +184,7 @@ export function AdminGradesPage() {
             <>
               <ol className="queue">
                 {data.items.map((g) => (
-                  <GradeItem key={g.report_id} g={g} />
+                  <GradeItem key={g.report_id} g={g} fresh={fresh.has(g.report_id)} />
                 ))}
               </ol>
               <Pager offset={offset} limit={LIMIT} hasMore={data.has_more} />
