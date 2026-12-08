@@ -538,7 +538,7 @@ PR #125 在 CI 上有一個測試失敗：CI 以環境變數設定 test 資料�
 
 ### 3.0.30 J28 perf.py 修正第一輪檢查的裁決（12/8）
 
-J28 依 3.0.29 P11-r3-1 修正 `scripts/perf.py`：`--env-file` 與參考設定檔都只讀檔案本身的值，perf 的資料庫和環境變數中的資料庫相同時拒絕執行。第一輪檢查（`docs/reviews/J28-perf-r1.md`，commit `19c53dc`）結果為 PASS，另有 2 項建議。wangLJ1015 裁決兩項都不修，修正在 PR #127 合併。
+J28 依 3.0.29 P11-r3-1 修正 `scripts/perf.py`：`--env-file` 與參考設定檔都只讀檔案本身的值，perf 的資料庫和環境變數中的資料庫相同時拒絕執行。第一輪檢查（`docs/reviews/J28-perf-r1.md`，commit `19c53dc`）結果為 PASS，另有 2 項建議。wangLJ1015 裁決兩項都不修。修正與報告見 PR #127。
 
 | 項目 | 結果 |
 |---|---|
