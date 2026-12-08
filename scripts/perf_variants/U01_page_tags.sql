@@ -17,9 +17,10 @@
 --      （tag = ANY(tags)），每門課收成一個陣列 tag_hits，篩選改成陣列包含 tag_hits @> tags。
 --      沒有給 tags 時這一步不讀任何資料。
 --   4. 標籤與分數門檻移到 results 之外：results 設為 MATERIALIZED，先把每門課的分數等 join 好，
---      再在外層篩選。這兩種條件都作用在彙總後的值上，planner 估不準符合的課程數；放在 results
---      裡時，它把符合標籤的課程估成 1 列而改用 nested loop，為每門課重算一次課程分數的彙總
---      （試寫時實測 3,315 次、21.7 秒）。放在外層後，join 的方式和不給條件時相同。
+--      再在外層篩選。這兩種條件都作用在彙總後的值上，統計資訊沒有它們的分布，planner 只能用
+--      預設的選擇率估計；推進 join 時可能把符合的課程估得很少而改用 nested loop，為每門課重做
+--      內層的彙總。放在外層，join 的方式就和不給條件時相同（docs/report/perf/j28/plans/ 中
+--      U01-tags 與 U01-all 的計畫）。
 -- BEGIN SQL
 
 WITH RECURSIVE
@@ -132,7 +133,7 @@ score_stats AS (
 
 -- 5. 標籤篩選：每門課在已公開評價上出現過的「指定標籤」。只讀 tags 中的標籤；
 --    tags 為空值時 IS NOT NULL 這個條件在規劃時就是假，planner 不讀任何資料
---    （只寫 tag = ANY(空值) 時，planner 仍會掃過整張 remark_tag）。
+--    （計畫中是 One-Time Filter: false）。
 tag_hits AS (
     SELECT
         o.course_code,
