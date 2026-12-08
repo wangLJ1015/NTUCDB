@@ -1146,11 +1146,13 @@ def fmt_ms(value: float | None) -> str:
     return "—" if value is None else f"{value:,.1f}"
 
 
-def render_results(results: dict[str, dict[str, Any]]) -> str:
+def render_results(
+    results: dict[str, dict[str, Any]], report_link: str = "../performance.md"
+) -> str:
     lines = [
         "# P11 量測結果（scripts/perf.py export 產生，勿手動修改）",
         "",
-        "說明與結論見 [`../performance.md`](../performance.md)。時間單位為毫秒。"
+        f"說明與結論見 [`{report_link}`]({report_link})。時間單位為毫秒。"
         "「指標」依 query_catalog.md 1.1：使用者操作的查詢（U）是暖機後連續 20 次資料庫端"
         "執行時間（EXPLAIN ANALYZE TIMING OFF 的 Execution Time）的 p95，分析查詢（X）是 7 次的"
         "中位數，「達標」以指標和目標比較。「中位數」「最小～最大」也是資料庫端時間；"
@@ -1271,8 +1273,15 @@ def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
     dirty = [n for n, d in results.items() if d.get("dirty")]
     if dirty and not args.allow_dirty:
         raise UsageError("這些結果是在有未提交更動時量的，不能匯出：" + "、".join(dirty))
-    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-    plans = EXPORT_DIR / "plans"
+    # 預設匯出到 docs/report/perf/；J28 只量部分設定時另外匯出到子目錄
+    # （例如 docs/report/perf/j28），不覆蓋 P11 的完整結果。
+    export_dir = (REPO_ROOT / args.export_dir).resolve() if args.export_dir else EXPORT_DIR
+    if not export_dir.is_relative_to(EXPORT_DIR):
+        raise UsageError(f"--export-dir 要在 {EXPORT_DIR.relative_to(REPO_ROOT)} 之下")
+    report = REPO_ROOT / "docs" / "report" / "performance.md"
+    report_link = Path(os.path.relpath(report, export_dir)).as_posix()
+    export_dir.mkdir(parents=True, exist_ok=True)
+    plans = export_dir / "plans"
     plans.mkdir(exist_ok=True)
     for name, data in results.items():
         slim = json.loads(json.dumps(data))
@@ -1283,12 +1292,12 @@ def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
             if case.get("variant"):
                 label += f"__{case['variant']}"
             (plans / f"{label}.txt").write_text(text + "\n", encoding="utf-8")
-        write_json(EXPORT_DIR / f"{name}.json", slim)
+        write_json(export_dir / f"{name}.json", slim)
     for extra in ("load.json", "counts.json"):
         if (OUT_DIR / extra).exists():
-            shutil.copyfile(OUT_DIR / extra, EXPORT_DIR / extra)
-    (EXPORT_DIR / "results.md").write_text(render_results(results), encoding="utf-8")
-    print(f"已匯出到 {EXPORT_DIR.relative_to(REPO_ROOT)}")
+            shutil.copyfile(OUT_DIR / extra, export_dir / extra)
+    (export_dir / "results.md").write_text(render_results(results, report_link), encoding="utf-8")
+    print(f"已匯出到 {export_dir.relative_to(REPO_ROOT).as_posix()}")
     return 0
 
 
@@ -1322,6 +1331,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", action="append", help="measure：只量指定的設定（可重複）")
     parser.add_argument(
         "--allow-dirty", action="store_true", help="export：允許匯出有未提交更動時的結果"
+    )
+    parser.add_argument(
+        "--export-dir",
+        help="export：匯出的目錄（相對於專案根目錄，在 docs/report/perf 之下；"
+        "預設 docs/report/perf）",
     )
     parser.add_argument(
         "--as-of",

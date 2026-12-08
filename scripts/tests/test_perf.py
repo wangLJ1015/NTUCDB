@@ -267,6 +267,10 @@ def test_render_results_lists_cases_writes_and_indexes() -> None:
     assert "| I1 | 490.0（467.3） | 495.0（472.1） | 491.0（468.3） | 495.0（472.1） |" in text
     assert "量測期間的峰值：495.0（472.1）。" in text
 
+    assert "說明與結論見 [`../performance.md`](../performance.md)" in text
+    nested = perf.render_results({"I1": data}, "../../performance.md")
+    assert "說明與結論見 [`../../performance.md`](../../performance.md)" in nested
+
     variant = {**case, "variant": "U01_alt", "same_result": False, "meets_target": False}
     text = perf.render_results({"I1": {**data, "variant_cases": [variant]}})
     assert "| U01-all | I1 | `U01_alt`（**結果不同**） | p95 14.0 | 300.0 | **否** |" in text
