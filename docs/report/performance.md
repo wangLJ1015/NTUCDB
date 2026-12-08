@@ -8,7 +8,7 @@
 
 ### 1.1 `perf` branch
 
-- wangLJ1015 從 Neon 的 `main` 另開 `perf` branch（PostgreSQL 18.7），連線放在不進版控的 `.env.perf`（`--env-file` 慣例，藍圖 3.0.3 P4-1）。量測工具只連這個設定檔的 `DATABASE_URL_DIRECT`，與 `.env`、`.env.prod` 中任何一個資料庫相同時拒絕執行。
+- wangLJ1015 從 Neon 的 `main` 另開 `perf` branch（PostgreSQL 18.7），連線放在不進版控的 `.env.perf`（`--env-file` 慣例，藍圖 3.0.3 P4-1）。量測工具只連這個設定檔的 `DATABASE_URL_DIRECT`，只讀設定檔本身的值，shell 中的 `DATABASE_URL_DIRECT` 等環境變數不會蓋過它；與 `.env`、`.env.prod` 中任何一個資料庫或環境變數中的資料庫相同時拒絕執行。
 - 主資料庫（`main`）與其他 branch 不受影響，維持 MVP 資料量；P11 沒有對它們寫入任何資料。
 - **`perf` branch 保留到 J28 結束**（藍圖 3.0.26 P11-2）：J28 在同一個 `perf` branch 上量測替代寫法，不重開。J28 量測完成、數據寫進本文件後，**由 wangLJ1015 在 Neon console 刪除**，並在 J28 的 Issue（#30）留言確認；實際刪除由 P12 的檢查確認。
 

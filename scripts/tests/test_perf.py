@@ -159,6 +159,40 @@ def test_perf_target_must_be_explicit_and_differ_from_other_databases(
         perf.perf_conninfo(str(env), references=[])
 
 
+def test_perf_target_reads_only_the_env_file_and_rejects_environment_databases(
+    tmp_path, monkeypatch
+) -> None:
+    """環境變數不可以蓋過 --env-file 的值（P11-r3 建議 1）；
+    perf 也不可以和環境變數中的資料庫相同。"""
+    from app.config import ENV_FILE_VAR, Settings
+
+    for name in [*Settings.model_fields, ENV_FILE_VAR]:
+        monkeypatch.delenv(name.upper(), raising=False)
+    perf_url = "postgresql://u@ep-perf-1.example.neon.tech/ntucdb"
+    dev_url = "postgresql://u@ep-dev-1.example.neon.tech/ntucdb"
+    test_url = "postgresql://u@ep-test-1.example.neon.tech/ntucdb"
+    env = tmp_path / "perf.env"
+    env.write_text(f"DATABASE_URL_DIRECT={perf_url}\n", encoding="utf-8")
+
+    # 只準備了 .env.perf 的環境（沒有參考設定檔），shell 中有另一個資料庫：仍只用設定檔的值。
+    monkeypatch.setenv("DATABASE_URL_DIRECT", dev_url)
+    monkeypatch.setenv("TEST_DATABASE_URL_DIRECT", test_url)
+    assert perf.perf_conninfo(str(env), references=[]) == perf_url
+
+    # 參考設定檔也只讀檔案本身的值：環境變數不會把 .env 的資料庫換成別的而漏掉比對。
+    dev = tmp_path / "dev.env"
+    dev.write_text(f"DATABASE_URL_DIRECT={perf_url}\n", encoding="utf-8")
+    with pytest.raises(perf.UsageError, match="dev.env 的 DATABASE_URL_DIRECT"):
+        perf.perf_conninfo(str(env), references=[dev])
+
+    # perf 的資料庫和環境變數中的任一個資料庫相同時拒絕執行。
+    for name in ("DATABASE_URL", "TEST_DATABASE_URL_DIRECT", "TEST_DATABASE_URL"):
+        monkeypatch.setenv(name, perf_url.replace("ep-perf-1", "ep-perf-1-pooler"))
+        with pytest.raises(perf.UsageError, match=f"環境變數 的 {name}"):
+            perf.perf_conninfo(str(env), references=[])
+        monkeypatch.delenv(name)
+
+
 def test_resume_requires_same_commit_and_clean_trees() -> None:
     saved = {"commit": "abc", "dirty": False}
     assert perf.can_resume(saved, "abc", dirty=False)

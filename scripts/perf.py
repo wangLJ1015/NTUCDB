@@ -3,8 +3,8 @@
 
 只連 `--env-file` 指定的設定檔（例如 `.env.perf`，不進版控）中的 DATABASE_URL_DIRECT，也就是
 從 main 另開的 Neon `perf` branch（direct 端點、owner 角色；藍圖 3.0.3 P4-1 的 --env-file 慣例）。
-沒有指定設定檔，或它和 .env、.env.prod 中任何一個資料庫相同時拒絕執行，避免把大量資料灌進
-其他資料庫。
+只讀設定檔本身的值，shell 中的環境變數不會蓋過它。沒有指定設定檔，或它和 .env、.env.prod、
+環境變數中任何一個資料庫相同時拒絕執行，避免把大量資料灌進其他資料庫。
 
 用法（在專案根目錄；以下每個子命令都要加 --env-file .env.perf）：
 
@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import statistics
@@ -602,10 +603,44 @@ def reference_env_files() -> list[Path]:
     return [p for p in (DEFAULT_ENV_FILE, REPO_ROOT / ".env.prod") if p.is_file()]
 
 
+DATABASE_VARS = (
+    "DATABASE_URL_DIRECT",
+    "DATABASE_URL",
+    "TEST_DATABASE_URL_DIRECT",
+    "TEST_DATABASE_URL",
+)
+
+
+def file_only_settings(path: Path) -> Any:
+    """只讀設定檔本身的值。
+
+    app.config 的 Settings 讓環境變數優先於設定檔，shell 中的 DATABASE_URL_DIRECT 等會默默蓋過
+    --env-file 的值（P11-r3 建議 1）。這裡沿用同一個 Settings 的欄位與解析，但只留設定檔一個來源。
+    """
+    from app.config import Settings
+
+    class FileOnlySettings(Settings):
+        @classmethod
+        def settings_customise_sources(
+            cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings
+        ):
+            return (init_settings, dotenv_settings)
+
+    return FileOnlySettings(_env_file=path)
+
+
+def environment_databases() -> list[tuple[str, str, str | None]]:
+    """shell 中設定的資料庫環境變數。後端與其他腳本會用它們蓋過設定檔，
+    所以 perf 也不可以和它們相同。"""
+    environ = {key.upper(): value for key, value in os.environ.items()}
+    return [("環境變數", name, environ.get(name)) for name in DATABASE_VARS]
+
+
 def perf_conninfo(env_file: str | None, references: list[Path] | None = None) -> str:
     """perf branch 的設定檔（藍圖 3.0.3 P4-1 的 --env-file 慣例，例如 .env.perf）中的
-    DATABASE_URL_DIRECT。必須明確指定，且不可以和開發、test、production 的資料庫相同。"""
-    from app.config import load_settings, resolve_env_file
+    DATABASE_URL_DIRECT。必須明確指定，只讀設定檔本身的值（不被環境變數蓋過），且不可以和
+    開發、test、production 的資料庫相同，也不可以和環境變數中的資料庫相同。"""
+    from app.config import resolve_env_file
 
     if not env_file:
         raise UsageError("請以 --env-file 指定 perf branch 的設定檔，例如 --env-file .env.perf")
@@ -613,7 +648,7 @@ def perf_conninfo(env_file: str | None, references: list[Path] | None = None) ->
         path = resolve_env_file(env_file)
     except FileNotFoundError as exc:
         raise UsageError(str(exc)) from None
-    settings = load_settings(path)
+    settings = file_only_settings(path)
     conninfo = settings.database_url_direct
     if not conninfo:
         raise UsageError(f"{path.name} 缺少 DATABASE_URL_DIRECT（perf branch 的 direct 端點）")
@@ -622,11 +657,10 @@ def perf_conninfo(env_file: str | None, references: list[Path] | None = None) ->
     for ref in reference_env_files() if references is None else references:
         if ref.resolve() == path.resolve():
             raise UsageError(f"{ref.name} 不是 perf branch 的設定檔；請另外準備（例如 .env.perf）")
-        ref_settings = load_settings(ref)
-        for name in (
-            "DATABASE_URL_DIRECT", "DATABASE_URL", "TEST_DATABASE_URL_DIRECT", "TEST_DATABASE_URL"
-        ):  # fmt: skip
+        ref_settings = file_only_settings(ref)
+        for name in DATABASE_VARS:
             others.append((ref.name, name, getattr(ref_settings, name.lower())))
+    others.extend(environment_databases())
     for file_name, var, other in others:
         if same_database(conninfo, other):
             raise UsageError(
