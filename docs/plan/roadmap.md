@@ -558,6 +558,16 @@ J28 的期限已過（12/5–12/7），SuperYoruko 與 MC-Chiang-777 的替代�
 
 `scripts/perf_variants/README.md` 中「其他替代寫法仍由組員本人撰寫」一句，由實作者一併註明這兩項例外。
 
+### 3.0.32 J28 替代寫法與量測第一輪檢查的裁決（12/8）
+
+J28 量測替代寫法並更新 `performance.md` 後，第一輪檢查（`docs/reviews/J28-variants-r1.md`，commit `11cb234`）結果為 PASS，另有 3 項建議。wangLJ1015 裁決：建議 1、2 只改文件與註解，不重跑量測；建議 3 移到 P12。這一輪只改文件，不跑第二輪檢查與關卡（比照 3.0.28 P11 不跑第三輪的做法），由 PR 的 CI 確認測試仍然通過。
+
+| 項目 | 結果 |
+|---|---|
+| J28-variants-r1-1 J28 的寫入量測沒有列入（J28-variants-r1 建議 1） | 修正，只改文件。`performance.md` 補上 J28 的第五次寫入量測（W2：baseline 30.0 ms、adopted 38.1 ms），I1 寫入成本的範圍改成和全部已提交的數據一致 |
+| J28-variants-r1-2 引用沒有放進版控的試寫數據（J28-variants-r1 建議 2） | 修正，只改文件與註解。`performance.md` 7.3 節與 `scripts/perf_variants/U01_page_tags.sql` 的註解改寫成只引用已提交的計畫或寫成設計理由；SQL 語句不改，量測結果維持有效 |
+| J28-variants-r1-3 `perf.py export` 可能混入其他設定的舊結果，`--export-dir` 沒有測試（J28-variants-r1 建議 3） | 移到 P12。P12 撰寫 README 的重現步驟時，改成只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -853,7 +863,7 @@ J28 的期限已過（12/5–12/7），SuperYoruko 與 MC-Chiang-777 的替代�
 
 ### P12 繳交準備
 
-- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）。報告與影片不在範圍內（D-09）。
+- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）。報告與影片不在範圍內（D-09）。
 - 需要注意：GitHub 單檔上限 100 MB，備份超過時要用 Git LFS，或放在 GitHub Release 並在 README 附連結。
 - 關卡：在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例；備份可完整還原，筆數一致；10 個以上功能的指令與實際程式碼一致。
 - 查核：逐條對照第 2 節中屬於系統的課程要求。
