@@ -1,6 +1,6 @@
 # 效能分析
 
-> 藍圖 P11（任務 J27）；裁決見藍圖 3.0.26、3.0.27（儲存量額度依 3.0.27 P11-3）。對最複雜的查詢比較有無索引，涵蓋每位組員的調校對象（wangLJ1015：X02；SuperYoruko：U01；MC-Chiang-777：U04、X01）。組員的替代寫法在 J28 以同一套工具、在同一個 `perf` branch 上量測（第 7 節）。
+> 藍圖 P11（任務 J27）；裁決見藍圖 3.0.26、3.0.27（儲存量額度依 3.0.27 P11-3）。對最複雜的查詢比較有無索引，涵蓋每位組員的調校對象（wangLJ1015：X02；SuperYoruko：U01；MC-Chiang-777：U04、X01）。組員的替代寫法在 J28 以同一套工具、在同一個 `perf` branch 上量測（第 7 節；數據在 [`perf/j28/`](perf/j28/)，量測 commit `03526f7`）。
 > 原始數據在 [`perf/`](perf/)：[`perf/results.md`](perf/results.md) 是 `scripts/perf.py export` 由原始結果產生的完整表格，[`perf/plans/`](perf/plans/) 是每個案例、每組索引設定（與替代寫法）的 `EXPLAIN (ANALYZE, BUFFERS)` 全文。本文件只摘錄。
 > 正式數據的量測 commit 是 `b49e0f8`（工作目錄乾淨），2026-12-07 11:59～13:22 UTC。之後對 `scripts/perf.py` 的更動只有兩行註解（額度的說法依 3.0.27 P11-3 更正），不影響量測。第一輪檢查前的量測（commit `be29a87`，07:56～08:26 UTC）保留在 [`perf/run-be29a87/`](perf/run-be29a87/)，只用來核對可重現性（2.3 節）。
 
@@ -106,7 +106,7 @@ uv run --project backend python scripts/perf.py load --env-file .env.perf --as-o
 - 量測期間的峰值比量測結束後只多約 1.2 MB，所以量測期間的專案合計也約在 830 MB 以內，沒有超過 1 GB。第一輪量測沒有記錄峰值，依當時的索引大小推算約 502 MB，同樣不影響合計是否在 1 GB 內。兩輪量測都沒有任何寫入因為額度而失敗。
 - 量完後比量測前大約 4 MB：寫入量測 `ROLLBACK` 後的 `VACUUM` 會把空間標成可重用，但不一定把檔案縮回去，所以 `remark_like` 從 284.8 增加到 288.8 MiB。
 - 量測時一次只建立一個候選索引（每個 2.7～5.4 MiB），量完就拿掉。量測結束後 `perf` branch 留有採用的索引 I1，供 J28 在相同的條件下量測。
-- **J28 注意**：再跑一次 `measure`，`perf` 的峰值約多 1～5 MB，專案合計仍有約 170 MB 的餘裕。新增替代寫法不會增加儲存量；若要加新的候選索引，先估算大小。合計超過 1 GB 時，依 P11-1 縮小資料量。
+- **J28 的量測**（7.1 節）只建立 I1，峰值 499,974,144 bytes，和 P11 的峰值相同，專案合計仍約在 830 MB 以內，沒有任何寫入因為額度而失敗。
 
 ## 2 量測程序
 
@@ -292,7 +292,7 @@ I2、I3 對 X01、X02 沒有作用：planner 沒有用它們，頁數與 `baseli
    - 掃描量會隨評價數成長。`perf` 的已公開評價約是 MVP 的 13 倍，`tag_counts` 也跟著變大，才超過 `work_mem`、變成 37 秒（MVP 上的計畫這次沒有量）。
    - 調高 `work_mem` 可能讓 `tag_counts` 留在記憶體、省掉暫存檔的讀取，但 5.4 億次比較還在；這點沒有量測。`work_mem` 是伺服器或連線層級的設定，API 走 pooled 連線時不能用 session 層級的 `SET`（`AGENTS.md` 技術約定），所以根本的解法仍是改寫查詢，讓子查詢不必重掃。
 
-兩者都要改寫查詢才能解決，屬於 J28 的範圍，由 SuperYoruko 撰寫（D-03、H-01；第 7 節）。改寫時除了計畫的結構，也要看 temp read/written 是否消失（`results.md` 有這兩欄）。
+兩者都要改寫查詢才能解決，屬於 J28 的範圍。依藍圖 3.0.31，替代寫法由實作者撰寫、SuperYoruko 審閱（H-01 的例外）；改寫後 temp read/written 全部消失，三個案例都達到目標（7.3 節）。
 
 ### 4.3 U04（MC-Chiang-777）
 
@@ -318,7 +318,11 @@ I2、I3 對 X01、X02 沒有作用：planner 沒有用它們，頁數與 `baseli
       Buffers: shared hit=33404
 ```
 
-- I2 的排序順序也用不上：U04 跨該課程的多個班次排序，而 I2 只在同一個班次內依時間排序，planner 仍要把所有評價取出後排序（top-N heapsort）。
+- **I2 沒有省掉排序，原因是 planner 低估了列數**（P11 第二輪檢查的建議 1 更正了原先「跨多個班次排序」的說法；藍圖 3.0.28 P11-r2-1）。從 [`U04-top-newest__I2.txt`](perf/plans/U04-top-newest__I2.txt) 看：
+  - 案例課程 PHIM7005 只有 1 個班次（第 43 行，實際 `rows=1`），planner 卻估計有 2 個班次、每個班次只有 17 份已公開評價（第 55、59 行），實際是 8,351 份。
+  - 以為只有幾十列，planner 就選了 Bitmap Heap Scan：先從索引收集所有符合的列位置，再依資料頁的順序讀取。I2 的 `(published_at DESC, remark_id DESC)` 順序在這一步就打亂了，只能把 8,351 列全部取出，再做 top-N heapsort（第 33～35 行）。`baseline` 是同樣的計畫，只是改用 `ix_remark_offering_id` 再過濾 status（[`U04-top-newest__baseline.txt`](perf/plans/U04-top-newest__baseline.txt) 第 55～61 行）。
+  - 而且 `internal_review` 的 join（上一點）也在 `LIMIT` 之前，8,351 列每一列都要做。
+  - 這和 4.1 節的 X02-one 一樣：統計資訊記的是平均，資料卻依冪律分布，評價最多的課程遠高於平均，偏斜的資料讓 planner 估錯列數。不採用 I2 的結論不受影響（6.2 節）。
 - I3 的 `like_count` 也用不上：U04 依讚數排序時排的是 `CASE WHEN sort = 'likes' THEN like_count END` 這個運算式，不是欄位本身。
 - 要再快，需要改寫查詢（例如先分頁、再為那 21 份評價取內文），屬於 J28，而且 U04 已經達到目標，優先順序低於 U01。
 
@@ -339,12 +343,12 @@ I2、I3 對 X01、X02 沒有作用：planner 沒有用它們，頁數與 `baseli
 
 - **前 10 頁沒有差別**：第 1 頁兩種寫法相同；第 10 頁只少讀約 900 頁，時間差異在變動範圍內。
 - **第 100 頁快了約 20～25%**（p95：baseline 25.3 → 19.6 ms、adopted 22.4 → 16.7 ms），頁數少 22%。從計畫看（[`U04-top-newest-p100__baseline__U04_keyset.txt`](perf/plans/U04-top-newest-p100__baseline__U04_keyset.txt) 第 65 行），省下來的是游標之前那 1,980 份評價的 `internal_review` 查詢（`loops` 從 8,351 降到 6,371）。
-- keyset 沒有解決 4.3 節的主要成本：游標**之後**的所有評價仍要在分頁前查 `internal_review` 並排序，所以越前面的頁省得越少，第 1 頁完全不省。U04 跨多個班次排序，沒有一個索引的順序能直接對應，planner 無法「依序讀到第 21 列就停」，這是 keyset 在這裡效果有限的原因。
+- keyset 沒有解決 4.3 節的主要成本：游標**之後**的所有評價仍要在分頁前查 `internal_review` 並排序，所以越前面的頁省得越少，第 1 頁完全不省。原因和 4.3 節相同：planner 把這門課在游標之後的評價估成 10 列（實際 6,371 列，[`U04-top-newest-p100__I2__U04_keyset.txt`](perf/plans/U04-top-newest-p100__I2__U04_keyset.txt) 第 55、59 行），選了不保留索引順序的 Bitmap Heap Scan，所以無法「依序讀到第 21 列就停」。這是偏斜資料造成的估計錯誤，不是課程有多個班次（P11-r2-1 更正）。
 - 改用 keyset 時，API-13 的分頁參數要從 `offset` 改成游標，前端也不能直接跳到第 N 頁，這是規格的變更，不是只換查詢檔。
 
 ## 5 索引的寫入成本與空間
 
-W1、W2 對應按讚交易（`transactions.md` T-01）的兩個寫入：W1 新增 20,000 筆 `REMARK_LIKE`；W2 是同一交易中的 `like_count` 更新，5,000 份評價各 + 1。每組設定重複 7 次（第一輪 5 次），單位 ms。
+W1、W2 對應按讚交易（`transactions.md` T-01）的兩個寫入：W1 新增 20,000 筆 `REMARK_LIKE`；W2 是同一交易中的 `like_count` 更新，5,000 份評價各 + 1。每組設定重複 7 次（第一輪 5 次），單位 ms。J28 在 `baseline`、`adopted` 兩組設定又量了一輪（7.1 節），列在下表之後。
 
 | 設定 | 索引大小（MiB） | 建立時間（秒） | W1 中位數（最小～最大） | W1 第一輪 | W2 中位數（最小～最大） | W2 第一輪 | W2 的 HOT 更新 |
 |---|---:|---:|---|---|---|---|---:|
@@ -355,13 +359,20 @@ W1、W2 對應按讚交易（`transactions.md` T-01）的兩個寫入：W1 新�
 | adopted（I1） | 5.4 | 0.19 | 247.2（239.1～278.0） | 251.3（241.5～532.1） | 38.0（35.5～42.7） | 40.2（36.5～45.0） | 26／5,000 |
 | no_like_remark_idx | （拿掉 22.8） | — | 230.5（226.1～240.3） | 220.7（216.3～232.8） | 26.5（26.1～27.0） | 26.4（26.0～26.7） | 26／5,000 |
 
-**變動範圍**：同一組設定 7 次之間，W1 差 4～16%、W2 差 4～61%；`I1` 與 `adopted` 是同一個索引，W2 的中位數卻是 35.5 對 38.0 ms（第一輪 35.3 對 40.2 ms）。所以下面只把**超出範圍**的差異當作結論：
+J28 的一輪（commit `03526f7`，[`perf/j28/results.md`](perf/j28/results.md) 的「寫入」）：
+
+| 設定 | W1 中位數（最小～最大） | W2 中位數（最小～最大） | W2 相對 `baseline` | W2 的 HOT 更新 |
+|---|---|---|---:|---:|
+| baseline | 269.5（260.1～278.6） | 30.0（28.6～32.4） | — | 26／5,000 |
+| adopted（I1） | 256.1（250.9～258.7） | 38.1（37.7～41.5） | +27% | 26／5,000 |
+
+**變動範圍**：同一組設定 7 次之間，W1 差 3～16%、W2 差 4～61%；`I1` 與 `adopted` 是同一個索引，W2 的中位數卻是 35.5 對 38.0 ms（第一輪 35.3 對 40.2 ms）。所以下面只把**超出範圍**的差異當作結論：
 
 - **W1 新增按讚**：
   - 主要成本是外鍵檢查。兩個外鍵（`user_id`、`remark_id`）的檢查合計約 190 ms，佔約 75%（原始結果的 `trigger_ms`）。
   - `remark` 上的候選索引不影響 W1：各組的範圍都和 `baseline` 重疊。
   - 拿掉 `remark_like (remark_id)` 的外鍵基本索引，兩輪都比 `baseline` 快約 8～9%（230.5 對 253.4、220.7 對 239.9 ms），而且同一輪中兩者的範圍不重疊。但這個索引是資料字典規定的外鍵基本索引：刪除評價時的 Cascade，以及「某份評價的按讚」都要靠它，否則每次都要掃描 300 萬列，所以保留。
-- **W2 更新 `like_count`**：`remark` 上**多一個索引**，更新就從約 27 ms 變成約 35～41 ms（中位數，每列多約 2 µs）。兩輪中 `baseline` 的最大值（30.4 ms）都低於任何一組候選索引的最小值（34.7 ms），這個差異超出變動範圍。
+- **W2 更新 `like_count`**：`remark` 上**多一個索引**，更新就從約 27～30 ms 變成約 35～41 ms（中位數，每列多約 2 µs）。P11 兩輪中 `baseline` 的最大值（30.4 ms）都低於任何一組候選索引的最小值（34.7 ms）；J28 那一輪 `baseline` 的最大值（32.4 ms）也低於 `adopted` 的最小值（37.7 ms），這個差異超出變動範圍。
   - 但 I1、I2、I3 之間的差異（35.3～40.7 ms）在範圍內，**不能據此排出哪個索引的寫入成本較高**。
   - 原因是這批更新幾乎都不是 HOT（heap-only tuple）更新：只有 26／5,000。HOT 的條件是「沒有任何被索引的欄位改變」且「新版本放得進原本的資料頁」。`like_count` 原本不在任何索引中，第一個條件成立；但 `remark` 以 `COPY` 灌入，資料頁都是滿的（fillfactor 100），新版本只能放到別頁，於是每個索引都要多寫一筆新項目。索引越多，每次按讚要寫的索引項目越多。
   - I3 把 `like_count` 放進索引，連第一個條件都不成立，HOT 更新降為 0。在這份滿頁的資料上，時間看不出差別；但在資料頁有空位（一般的線上寫入）時，I3 會讓本來可以 HOT 的按讚全部變成要更新所有索引。這一點是從 HOT 更新數（0 對 26）而不是時間得出的。
@@ -381,7 +392,7 @@ CREATE INDEX IF NOT EXISTS ix_remark_published_offering_scores ON remark (offeri
 
 - X01、X02-all 讀到的頁數少 75%、時間少約 20%，兩輪的頁數相同（4.1、2.3 節）；U01 少讀 15% 的頁數（4.2 節）。
 - 其餘案例沒有超出變動範圍的變差，除了 X02-one 因估計錯誤換了計畫，但仍只有 9 ms。
-- 代價是 5.4 MiB，以及按讚時 `like_count` 更新變慢（多一個索引約 +30%，每列約 2 µs；5 節）。
+- 代價是 5.4 MiB，以及按讚時 `like_count` 更新變慢：同一個索引五次量測（P11 的 `I1`、`adopted` 各兩輪，加上 J28 的 `adopted`）的中位數是 35.3～40.2 ms，相對同一輪的 `baseline` 約 +27～50%（每列多約 1.6～2.7 µs；5 節）。五次之間的差異在變動範圍內，所以寫成範圍（P11 第二輪檢查的建議 2，藍圖 3.0.28 P11-r2-2；J28 第一輪檢查的建議 1）。
 - 它把 partial index、covering index 與 index-only scan 結合在一起，可以在展示時用執行計畫說明（D-03）。
 
 ### 6.2 不採用的索引
@@ -400,7 +411,7 @@ CREATE INDEX IF NOT EXISTS ix_remark_published_offering_scores ON remark (offeri
 | X01 | 中位數 | < 2 s | 達成：56～73 ms |
 | X02 | 中位數 | < 2 s | 達成：5～77 ms |
 
-**U01 在 `perf` 的資料量下達不到目標**，原因在查詢的寫法與溢寫到磁碟的暫存結果，不是缺索引（4.2 節），交給 J28。
+**U01 在 `perf` 的資料量下達不到目標**，原因在查詢的寫法與溢寫到磁碟的暫存結果，不是缺索引（4.2 節），交給 J28。J28 的替代寫法 `U01_page_tags.sql` 在相同的資料與索引下達到目標（p95：一般搜尋 81～86 ms、標籤篩選 162 ms，7.2 節）；換進查詢檔之前，API 執行的仍是原查詢（7.7 節）。
 
 ### 6.4 套用到其他資料庫
 
@@ -419,16 +430,112 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 
 ## 7 J28：組員的替代寫法
 
-依藍圖 3.0.26 P11-2，J28 在同一個 `perf` branch 上量測，數據補進本文件後，再由 wangLJ1015 刪除 `perf` branch。
+依藍圖 3.0.26 P11-2，J28 在同一個 `perf` branch、同一份資料上量測替代寫法；數據寫進本節之後，由 wangLJ1015 在 Neon console 刪除 `perf` branch（1.1 節）。
 
-- **寫法放在哪裡**：替代寫法由組員本人撰寫（H-01、D-03），放在 [`scripts/perf_variants/`](../../scripts/perf_variants/README.md)，檔名 `<查詢代號>_<寫法名稱>.sql`，參數與原查詢相同；keyset 分頁這類需要上一頁資料的寫法，以 `-- cursor:` 宣告游標。唯一的例外是 3.0.27 裁決由實作者撰寫的 `U04_keyset.sql`（4.4 節）。
-- **怎麼量**：`scripts/perf.py measure --env-file .env.perf` 會在每組量讀取的索引設定下，以原查詢的案例量測每個替代寫法，並先確認結果與原查詢完全相同（含順序）；結果不同時 `results.md` 會標示，速度不列入比較。只想量部分設定時加 `--config baseline --config adopted`。U01-tags 一組設定約 14 分鐘，整套約 1 小時 25 分鐘。
-- **儲存量**：專案合計約 827 MB，1 GB 的額度還有約 170 MB 餘裕（1.4 節）。
-- **各調校對象的切入點**（從第 4 節的執行計畫整理，寫法由本人決定）：
+### 7.1 寫法、量測範圍與條件
 
-| 調校對象 | 負責 | 目前（adopted） | 計畫中的主要成本 |
-|---|---|---|---|
-| U01 | SuperYoruko | p95 0.59 s；標籤篩選 37.4 s | 標籤條件對 materialize 的 `tag_counts` 做相關子查詢，每門課、每個標籤掃一次，而且每次都從暫存檔讀回（4.2 節 2）；不論條件都先彙總全部課程再取前 21 門，中間結果溢寫到磁碟（4.2 節 1） |
-| U04 | MC-Chiang-777 | p95 21～25 ms | 分頁前為所有符合的評價查 `internal_review`（4.3 節）。**keyset 分頁已比較（4.4 節），要不要換進 U04 由 MC-Chiang-777 在 J28 決定**（3.0.27） |
-| X01 | MC-Chiang-777 | 56 ms | 已用 I1 的 index-only scan；其餘是 hash join 與 window function |
-| X02 | wangLJ1015 | 64 ms；單一教師 9 ms | 單一教師時，偏斜資料讓 planner 低估列數而換了 join 順序（4.1 節） |
+- **寫法放在哪裡**：[`scripts/perf_variants/`](../../scripts/perf_variants/README.md)，檔名 `<查詢代號>_<寫法名稱>.sql`，參數與原查詢相同。這些查詢不會被 API 執行；要不要換進 `backend/app/sql/queries/` 的查詢檔，由負責的組員決定並在自己的 `sql/` 分支提交（H-01）。
+
+  | 寫法 | 調校對象（負責） | 撰寫者 |
+  |---|---|---|
+  | [`X02_preagg.sql`](../../scripts/perf_variants/X02_preagg.sql) | X02（wangLJ1015） | wangLJ1015 本人 |
+  | [`U01_page_tags.sql`](../../scripts/perf_variants/U01_page_tags.sql) | U01（SuperYoruko） | 實作者；藍圖 3.0.31 J28-1 對 H-01 的例外，由 SuperYoruko 審閱 |
+  | [`X01_graded_first.sql`](../../scripts/perf_variants/X01_graded_first.sql) | X01（MC-Chiang-777） | 實作者；藍圖 3.0.31 J28-2 對 H-01 的例外，由 MC-Chiang-777 審閱 |
+  | [`U04_keyset.sql`](../../scripts/perf_variants/U04_keyset.sql) | U04（MC-Chiang-777） | 實作者；藍圖 3.0.27 對 H-01 的例外（4.4 節） |
+
+- **量了哪些設定**：只量 `baseline`（migration 0001～0004）與 `adopted`（加上 0005 的 I1）。替代寫法比的是「同樣的索引下，原寫法與替代寫法的差別」，`adopted` 是正式環境的索引，`baseline` 用來看替代寫法是否依賴 I1。I2、I3 已經不採用（6.2 節），沒有重量。
+
+  ```bash
+  uv run --project backend python scripts/perf.py measure --env-file .env.perf --config baseline --config adopted
+  uv run --project backend python scripts/perf.py export --export-dir docs/report/perf/j28
+  ```
+
+- **程序**：和第 2 節相同（每組設定先 `VACUUM ANALYZE`；暖機 2 次；U 開頭的案例 20 次取 p95，X 開頭的 7 次取中位數；`TIMING OFF`；另跑一次 `TIMING ON` 留下計畫全文）。原查詢與替代寫法在同一組設定、同一條連線中依序量測。每個替代寫法先和原查詢比對回傳的結果（含順序），**2 組設定 × 11 個案例，22 組的結果全部相同**。
+- **原始數據**：[`perf/j28/results.md`](perf/j28/results.md)（完整表格）與 [`perf/j28/plans/`](perf/j28/plans/)（計畫全文，檔名 `<案例>__<設定>__<寫法>.txt`）。另外匯出到子目錄，`perf/` 中 P11 的完整結果（第 3～6 節的依據）沒有被覆蓋。
+- **量測 commit** 是 `03526f7`（工作目錄乾淨），`baseline` 2026-12-08 13:26～13:44 UTC、`adopted` 14:02～14:20 UTC。`adopted` 第一次量測（13:44～14:01）時工作目錄有未提交的文件修改，結果標記為 dirty，已捨棄並以乾淨的工作目錄重量；之後的 commit 只改文件與匯出的結果。
+- **和 P11 的一致性**：原查詢與 `U04_keyset` 在兩組設定下共 32 組，`shared hit` 的中位數與用到的索引都和 P11 的正式數據（`b49e0f8`）**完全相同**，所以資料與計畫沒有改變，兩次量測可以對照；時間的差異在各次的變動範圍附近（例如 X01-both `adopted` 56.4 對 57.3 ms），表中原查詢的數字一律取這次（J28）的量測，和替代寫法同一輪。
+- **儲存量**：這次量測的峰值是 499,974,144 bytes（`adopted` 的寫入交易中），和 P11 的峰值相同，專案合計仍約在 830 MB 以內（1.4 節）。
+- **寫入**：這次也量了按讚的寫入成本（W1、W2），數字和 P11 的兩輪一起列在第 5 節，I1 的寫入成本範圍（6.1 節）已納入這一輪。
+
+### 7.2 結果總表
+
+時間是資料庫端的執行時間（ms），U 開頭是 20 次的 p95，X 開頭是 7 次的中位數；頁數是 `shared hit` 的中位數。
+
+| 案例 | 設定 | 原查詢 | 替代寫法 | 變化 | 頁數：原 → 替代 | temp read：原 → 替代 | 目標 |
+|---|---|---:|---:|---:|---:|---:|---|
+| U01-all | baseline | 589.3 | 97.7 | −83% | 20,416 → 13,491 | 3,411 → 0 | p95 < 300 |
+| U01-all | adopted | 665.8 | **85.6** | −87% | 17,403 → 10,513 | 3,411 → 0 | p95 < 300 |
+| U01-q | baseline | 614.4 | 107.9 | −82% | 20,332 → 14,628 | 3,411 → 0 | p95 < 300 |
+| U01-q | adopted | 652.3 | **80.7** | −88% | 17,319 → 11,816 | 3,411 → 0 | p95 < 300 |
+| U01-tags | baseline | 38,236.1 | 217.5 | −99.4% | 19,924 → 19,714 | 3,402,560 → 0 | p95 < 300 |
+| U01-tags | adopted | 38,826.3 | **162.3** | −99.6% | 16,911 → 13,219 | 3,402,560 → 0 | p95 < 300 |
+| X01-both | baseline | 77.3 | 36.9 | −52% | 4,036 → 4,239 | 0 → 0 | 中位數 < 2 s |
+| X01-both | adopted | 57.3 | **30.8** | −46% | 1,023 → 1,226 | 0 → 0 | 中位數 < 2 s |
+| X02-all | baseline | 76.5 | 55.7 | −27% | 4,051 → 4,051 | 0 → 0 | 中位數 < 2 s |
+| X02-all | adopted | 61.0 | **44.8** | −27% | 1,038 → 1,038 | 0 → 0 | 中位數 < 2 s |
+| X02-one | baseline | 5.3 | 4.5 | −15% | 2,642 → 2,630 | 0 → 0 | 中位數 < 2 s |
+| X02-one | adopted | 10.4 | **1.1** | −89% | 25,140 → 79 | 0 → 0 | 中位數 < 2 s |
+
+- **U01 的替代寫法三個案例都達到目標**（p95 < 300 ms），原寫法三個都沒有達到；`baseline` 也達到，所以不依賴 I1。
+- X01、X02 原本就達到目標，替代寫法再快 27～52%；X02-one 在 `adopted` 下避開了 4.1 節的估計錯誤。
+- 表中每一列，原查詢與替代寫法 20 次（或 7 次）的最小～最大值都不重疊（`perf/j28/results.md`），以上差異都超出變動範圍。X02-one 在 `baseline` 的差異（5.3 對 4.5 ms）也不重疊，但只差 0.8 ms，實際上沒有意義。
+
+### 7.3 U01（SuperYoruko；替代寫法由實作者撰寫）
+
+[`U01_page_tags.sql`](../../scripts/perf_variants/U01_page_tags.sql) 依 4.2 節的計畫改了四處，搜尋、併入鏈、其他篩選與排序都和原寫法相同。
+
+1. **`top_tags` 只為這一頁的課程計算。** 原寫法先為全部 8,306 門課數完標籤（25 萬列標籤的 join、排序與彙總，再加 window function），才排序取前 21 門，中間結果還溢寫到磁碟（4.2 節 1）。替代寫法把 `top_tags` 寫成輸出欄位中的子查詢。查詢有 `LIMIT` 時，PostgreSQL 會把這種成本高、又不是排序鍵的輸出欄位延到排序與 `LIMIT` 之後才算，所以只為這一頁的 21 門課各算一次（[`U01-all__adopted__U01_page_tags.txt`](perf/j28/plans/U01-all__adopted__U01_page_tags.txt) 第 106～107 行）：
+
+   ```text
+   SubPlan 3
+     ->  Aggregate  (actual time=0.023..0.023 rows=1.00 loops=21)
+   ```
+
+   每門課只讀它自己的班次、評價與標籤（`ix_course_offering_course_code`、I1、`pk_remark_tag`），21 次合計不到 1 ms。
+2. **分數先依班次小計再加總到課程。** 原寫法的 `published` CTE 被引用兩次而 materialize 到磁碟，還為了 `internal_count` 對 16 萬列的 `internal_review` 做 hash join。替代寫法直接在 `remark` 上依 `offering_id` 小計（13.8 萬列 → 12,682 個班次，第 71～78 行），再加總到 8,185 門課（第 57 行）；平均 = 總和 ÷ 評價數，和 `AVG` 相同。`REMARK` 是互斥且完全的特化（資料字典 REMARK 的 trigger，G-01），每份評價恰好屬於一個子類別，所以 `internal_count` = 評價數 − 站外評價數，只需要 join 448 列的 `external_review`（第 85 行）。這一段在計畫中約 70 ms 完成（第 57 行），而且不再溢寫到磁碟。
+3. **標籤篩選只讀指定的標籤。** 原寫法對 materialize 的 `tag_counts` 做相關子查詢，每門課、每個標籤重掃一次，從暫存檔讀回約 26 GiB（4.2 節 2）。替代寫法只讀 `tag = ANY(tags)` 的列，每門課收成一個陣列 `tag_hits`，篩選改成陣列包含 `tag_hits @> tags`（[`U01-tags__adopted__U01_page_tags.txt`](perf/j28/plans/U01-tags__adopted__U01_page_tags.txt) 第 112～114、128 行）：26 萬列標籤只留下 44,771 列，對每門課只比一次。另外多寫了 `tags IS NOT NULL` 這個條件：沒有給標籤時，它在規劃時就是假，planner 直接判斷這一步沒有資料，完全不讀 `remark_tag`（U01-all 的第 96 行 `One-Time Filter: false`）。
+4. **標籤與分數門檻放在 `results` 之外。** 這是設計上的考量：`tag_hits @> tags` 與 `avg_score >= min_avg` 都作用在彙總之後的值上，統計資訊沒有這些值的分布，planner 只能用預設的選擇率估計符合的課程數。條件若推進 `results` 的 join 中，planner 可能把符合的課程估得很少而改用 nested loop，為每一門課重做一次內層的彙總；這和 4.1、4.3 節一樣，是偏斜或無法估計的列數讓 planner 選錯計畫。所以 `results` 寫成 `MATERIALIZED`，讓 join 不受這兩個條件影響，條件在外層篩選。一般的建議是只引用一次的 CTE 讓 PostgreSQL 內嵌（inline），以便把條件下推；這裡刻意不下推，代價是把 8,306 門課的中間結果存在記憶體中（第 130 行，約 1.8 MB）。從已提交的計畫可以看到效果：U01-tags 的 `results` 和不給條件的 U01-all 一樣是 hash join（兩個計畫的第 17～26 行），先組好 8,306 門課，再在 CTE Scan 上篩掉 7,283 門（U01-tags 第 127～129 行）。
+
+結果：temp read/written 全部歸零，U01-all、U01-q 約 80～110 ms，U01-tags 約 160～220 ms。剩下的時間主要是分數彙總（約 70 ms，隨評價數成長）；給了標籤時，再加上讀取指定標籤與彙總（U01-tags 第 92 行，約 95 ms 完成）。
+
+**驗證**：除了量測工具的 22 組比對，替代寫法另外以 U01 的合約測試（`backend/tests/queries/test_u01.py` 的 sql 模式，在 test branch 上把查詢檔的本體換成替代寫法）全部通過，並在 `perf` 上以 25 組參數（各種排序與升降冪、空的或含空值的標籤陣列、分數門檻、關鍵字、系所、學年度、offset）和原查詢比對，結果與順序全部相同。
+
+### 7.4 X01（MC-Chiang-777；替代寫法由實作者撰寫）
+
+[`X01_graded_first.sql`](../../scripts/perf_variants/X01_graded_first.sql) 改變的是**先算什麼**。X01 只回傳「評價數達門檻**而且**有 Published 成績」的課程（要求 1），但原寫法先為所有課程彙總評價，再和成績 join：
+
+- 原寫法（[`X01-both__adopted.txt`](perf/j28/plans/X01-both__adopted.txt) 第 44、53 行）：13.8 萬份評價全部進入 join 與 HashAggregate，得到 7,031 門課，其中只有約 1,000 門有成績，其餘在之後的 join 被丟掉。
+- 替代寫法（[`X01-both__adopted__X01_graded_first.txt`](perf/j28/plans/X01-both__adopted__X01_graded_first.txt)）先算成績：每個班次最新一份 Published 成績彙總到 1,244 門課（第 8 行），再只取這些課程的 5,207 個班次（第 103 行）去 join 評價。評價仍是整個 I1 讀一遍（第 96 行，頁數相同），但 hash join 之後只剩 21,921 列（第 93 行），彙總的列數少了 84%。先依班次小計（3,222 個班次，第 89 行）再加總到課程，平均 = 總和 ÷ 評價數。
+- 參與百分位排名的課程集合不變，所以排名、`gap` 與排序都和原寫法相同。
+- 頁數多了約 200 頁（1,023 → 1,226），是 `course_offering` 多讀一次；時間主要省在彙總，所以頁數略多、時間仍少了 46%。
+
+**驗證**：X01 的合約測試（sql 模式）全部通過；在 `perf` 上以 9 組參數（三種方向、`min_remarks` 0～50、三個系所）和原查詢比對，結果全部相同。
+
+### 7.5 X02（wangLJ1015）
+
+[`X02_preagg.sql`](../../scripts/perf_variants/X02_preagg.sql) 先依班次彙總評價，再 join 授課教師與教師（aggregate before join）。
+
+- **X02-all**：原寫法把 13.8 萬份評價逐列 join 到 `offering_instructor`、`instructor` 之後才分組（[`X02-all__adopted.txt`](perf/j28/plans/X02-all__adopted.txt) 第 14 行，hash join 輸出 138,035 列）。替代寫法先在 I1 上依班次 `GroupAggregate`（I1 依 `offering_id` 排序，可以邊讀邊彙總，不用排序或雜湊，[`X02-all__adopted__X02_preagg.txt`](perf/j28/plans/X02-all__adopted__X02_preagg.txt) 第 35～38 行），進入 join 的列數降為 12,682 個班次（第 14 行）。讀的頁數相同，時間少 27%。
+- **X02-one**：4.1 節中，I1 讓 planner 低估指定教師的評價數，改成「每份評價查一次 `course_offering`」（8,353 次），讀了 25,140 頁。替代寫法先用 `ARRAY(...)` 算出這位教師的班次清單，再以 `offering_id = ANY(清單)` 當作 I1 的索引條件（[`X02-one__adopted__X02_preagg.txt`](perf/j28/plans/X02-one__adopted__X02_preagg.txt) 第 35～39 行），一次讀出 8,353 份評價並先彙總到班次，之後的 join 只處理幾個班次：頁數 25,140 → 79，時間 10.4 → 1.1 ms。
+
+### 7.6 U04 的 keyset 分頁（重量）
+
+`U04_keyset.sql` 已在 4.4 節比較過，這次在同一輪重量（p95，ms）：
+
+| 案例 | baseline 原查詢 | baseline keyset | adopted 原查詢 | adopted keyset |
+|---|---:|---:|---:|---:|
+| U04-top-newest（第 1 頁） | 23.3 | 24.5 | 21.9 | 19.4 |
+| U04-top-likes-p10 | 26.9 | 22.9 | 26.4 | 19.3 |
+| U04-top-score-p10 | 27.0 | 25.9 | 26.5 | 21.0 |
+| U04-top-newest-p100 | 26.4 | 20.0 | 22.1 | 16.5 |
+| U04-typical-newest（第 1 頁） | 2.1 | 2.1 | 2.2 | 1.2 |
+
+- 頁數與 4.4 節完全相同（例如 p100 在 `baseline` 是 36,748 → 28,631）。第 100 頁的差異和 4.4 節一致（快約 25%）。
+- 前 10 頁：只有 `adopted` 的 U04-top-score-p10 與 U04-typical-newest 兩種寫法的範圍不重疊，`baseline` 下都重疊。U04-typical-newest 是第 1 頁，兩種寫法讀的頁數相同（745 頁），P11 也沒有這個差異（2.3 對 2.4 ms）；所以和 4.4 節一樣，前 10 頁視為沒有差別，不據此下結論。
+- 慢的原因依 P11-r2-1 更正（4.3、4.4 節）：偏斜資料讓 planner 把評價估成幾十列，選了不保留索引順序的 Bitmap Heap Scan，而且 `internal_review` 的 join 在 `LIMIT` 之前。要不要換成 keyset，由 MC-Chiang-777 決定（3.0.27）；換的話 API-13 的分頁參數也要改。
+
+### 7.7 換進查詢檔之前
+
+- 替代寫法只在 `scripts/perf_variants/`，API 仍執行 `backend/app/sql/queries/` 的原查詢，所以第 6.3 節的結論（U01 在 `perf` 上沒有達到目標）對目前的系統仍成立，直到組員把替代寫法換進查詢檔。
+- 換進查詢檔時，要在自己的 `sql/` 分支提交，並跑該查詢的合約測試（H-01）。U01 的替代寫法依賴「REMARK 互斥且完全特化」這條 trigger 來算 `internal_count`，換進去的人要能說明這個依據。
+- J28 的完成條件是每人能說明自己調校對象的替代寫法快或慢的原因（`tasks.md` J28）；7.3～7.6 節是依執行計畫整理的說明，供審閱時對照。
