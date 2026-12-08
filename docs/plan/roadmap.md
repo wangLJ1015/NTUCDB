@@ -568,6 +568,18 @@ J28 量測替代寫法並更新 `performance.md` 後，第一輪檢查（`docs/r
 | J28-variants-r1-2 引用沒有放進版控的試寫數據（J28-variants-r1 建議 2） | 修正，只改文件與註解。`performance.md` 7.3 節與 `scripts/perf_variants/U01_page_tags.sql` 的註解改寫成只引用已提交的計畫或寫成設計理由；SQL 語句不改，量測結果維持有效 |
 | J28-variants-r1-3 `perf.py export` 可能混入其他設定的舊結果，`--export-dir` 沒有測試（J28-variants-r1 建議 3） | 移到 P12。P12 撰寫 README 的重現步驟時，改成只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試 |
 
+### 3.0.33 `perf` branch 保留到課程評分結束（12/9）
+
+3.0.26 P11-2 原本規定 J28 量完、數據寫進 `performance.md` 之後刪除 `perf` branch。J28 的數據已在 PR #132 合併，但助教之後可能要求重現效能實驗。產生腳本雖然固定了種子與 `as_of`，`performance.md` 1.2 節也寫明重現時要從同一個時間點（12/7）的 `main` 開 branch，而 `main` 的資料之後會變動（例如 12/16 現場展示的寫入），所以直接保留 `perf` 是最確定能重現原數據的做法。wangLJ1015 裁決如下，更正 3.0.26 P11-2 的刪除時間：
+
+| 項目 | 結果 |
+|---|---|
+| 保留期限 | `perf` branch 保留到課程評分結束，之後由 wangLJ1015 在 Neon console 刪除 |
+| 儲存量的優先順序 | 免費方案整個專案共用 1 GB（3.0.27 P11-3），保留 `perf` 時合計約 830 MB。在評分結束前，儲存量逼近 1 GB 時優先刪除 `perf`，確保 production（`main`）的寫入不受影響，尤其是 12/16 的現場展示。刪除後改以產生腳本重現（`performance.md` 1.2 節），並在 J28 的 Issue 留言 |
+| J28 的完成條件 | 「`perf` branch 已刪除」改為「`perf` branch 的保留期限與刪除責任已寫明」（本節與 `tasks.md` 的 J28） |
+| `performance.md` | 1.1、1.4 節等「保留到 J28 結束」「刪除後合計回到約 310 MB」的說法，由 P12 依本節更新 |
+| P12 的檢查 | 3.0.26 P11-2 的「實際刪除由 P12 的檢查確認」改為：P12 確認 `performance.md` 已寫明本節的保留期限與刪除責任，以及所有 branch 的儲存量合計仍在 1 GB 內 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -855,7 +867,7 @@ J28 量測替代寫法並更新 `performance.md` 後，第一輪檢查（`docs/r
 
 ### P11 效能分析
 
-- 實驗環境（D-07）：從主 branch 另開 `perf` branch，用產生腳本以 `COPY` 灌入約 300 萬筆 `REMARK_LIKE` 及相應的評價與使用者；`perf` branch 保留到 J28 量測完成，數據記錄完成後刪除，主資料庫維持 MVP 資料量（12/7 依 3.0.26 P11-2）。超過免費額度時縮小資料量，不升級（3.0.26 P11-1）。產生腳本要固定亂數種子，確保可重現。
+- 實驗環境（D-07）：從主 branch 另開 `perf` branch，用產生腳本以 `COPY` 灌入約 300 萬筆 `REMARK_LIKE` 及相應的評價與使用者；`perf` branch 保留到 J28 量測完成，數據記錄完成後刪除，主資料庫維持 MVP 資料量（12/7 依 3.0.26 P11-2；12/9 依 3.0.33 改為保留到課程評分結束）。超過免費額度時縮小資料量，不升級（3.0.26 P11-1）。產生腳本要固定亂數種子，確保可重現。
 - 工作：對最複雜的查詢比較不同寫法與有無索引，至少包含每位組員的調校對象（X02、U01、U04 或 X01）；量測工具輸出 `EXPLAIN (ANALYZE, BUFFERS)`，每組暖機後至少跑 5 次取中位數；實作者提出索引 DDL；組員提供查詢的替代寫法（依 D-03）。
 - 需要注意：索引的寫入成本與空間也要記錄，索引不是越多越好。
 - 關卡：`docs/report/performance.md` 含前後對照的執行計畫與數據；每個新增索引都有量測依據；記錄的資料量與 `perf` branch 實際筆數一致；`performance.md` 寫明 `perf` branch 保留到 J28 結束，以及屆時由誰刪除（3.0.26 P11-2）；所有 branch 的儲存量合計在免費額度（每個專案 1 GB）內（3.0.27 P11-3）。
@@ -863,7 +875,7 @@ J28 量測替代寫法並更新 `performance.md` 後，第一輪檢查（`docs/r
 
 ### P12 繳交準備
 
-- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）。報告與影片不在範圍內（D-09）。
+- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）；`performance.md` 中 `perf` branch 的保留期限、刪除責任與儲存量改成和 3.0.33 一致。報告與影片不在範圍內（D-09）。
 - 需要注意：GitHub 單檔上限 100 MB，備份超過時要用 Git LFS，或放在 GitHub Release 並在 README 附連結。
 - 關卡：在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例；備份可完整還原，筆數一致；10 個以上功能的指令與實際程式碼一致。
 - 查核：逐條對照第 2 節中屬於系統的課程要求。
