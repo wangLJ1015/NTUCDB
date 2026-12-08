@@ -1,0 +1,97 @@
+Sort  (cost=8281.44..8288.18 rows=2698 width=220) (actual time=57.300..57.313 rows=18.00 loops=1)
+  Sort Key: c.instructor_rank, k.academic_year, k.term
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=1038
+  CTE kept
+    ->  Subquery Scan on ts  (cost=7320.70..7502.80 rows=2698 width=60) (actual time=41.029..44.630 rows=4886.00 loops=1)
+          Buffers: shared hit=1015
+          ->  HashAggregate  (cost=7320.70..7475.82 rows=2698 width=28) (actual time=41.026..43.441 rows=4886.00 loops=1)
+                Group Key: oi.instructor_id, o.academic_year, o.term
+                Filter: (sum(os.remark_count) >= '3'::numeric)
+                Batches: 1  Memory Usage: 1809kB
+                Rows Removed by Filter: 1592
+                Buffers: shared hit=1015
+                ->  Hash Join  (cost=6655.03..7219.54 rows=8093 width=28) (actual time=31.835..38.190 rows=12682.00 loops=1)
+                      Hash Cond: (oi.instructor_id = i_1.instructor_id)
+                      Buffers: shared hit=1015
+                      ->  Hash Join  (cost=6554.53..7097.76 rows=8093 width=28) (actual time=31.290..35.725 rows=12682.00 loops=1)
+                            Hash Cond: (o.offering_id = os.offering_id)
+                            Buffers: shared hit=992
+                            ->  Seq Scan on course_offering o  (cost=0.00..391.58 rows=18858 width=12) (actual time=0.004..1.105 rows=18858.00 loops=1)
+                                  Buffers: shared hit=203
+                            ->  Hash  (cost=6453.37..6453.37 rows=8093 width=40) (actual time=31.279..31.282 rows=12682.00 loops=1)
+                                  Buckets: 16384 (originally 8192)  Batches: 1 (originally 1)  Memory Usage: 1020kB
+                                  Buffers: shared hit=789
+                                  ->  Hash Join  (cost=6113.28..6453.37 rows=8093 width=40) (actual time=26.151..29.797 rows=12682.00 loops=1)
+                                        Hash Cond: (oi.offering_id = os.offering_id)
+                                        Buffers: shared hit=789
+                                        ->  Seq Scan on offering_instructor oi  (cost=0.00..290.58 rows=18858 width=16) (actual time=0.003..1.014 rows=18858.00 loops=1)
+                                              Buffers: shared hit=102
+                                        ->  Hash  (cost=6012.11..6012.11 rows=8093 width=24) (actual time=26.137..26.139 rows=12682.00 loops=1)
+                                              Buckets: 16384 (originally 8192)  Batches: 1 (originally 1)  Memory Usage: 822kB
+                                              Buffers: shared hit=687
+                                              ->  Subquery Scan on os  (cost=0.42..6012.11 rows=8093 width=24) (actual time=0.035..24.756 rows=12682.00 loops=1)
+                                                    Buffers: shared hit=687
+                                                    ->  GroupAggregate  (cost=0.42..5931.18 rows=8093 width=24) (actual time=0.034..23.656 rows=12682.00 loops=1)
+                                                          Group Key: r.offering_id
+                                                          Buffers: shared hit=687
+                                                          ->  Index Only Scan using ix_remark_published_offering_scores on remark r  (cost=0.42..4814.98 rows=138037 width=10) (actual time=0.030..11.506 rows=138035.00 loops=1)
+                                                                Heap Fetches: 0
+                                                                Index Searches: 1
+                                                                Buffers: shared hit=687
+                      ->  Hash  (cost=61.75..61.75 rows=3100 width=8) (actual time=0.540..0.541 rows=3100.00 loops=1)
+                            Buckets: 4096  Batches: 1  Memory Usage: 154kB
+                            Buffers: shared hit=23
+                            ->  Seq Scan on instructor i_1  (cost=0.00..61.75 rows=3100 width=8) (actual time=0.005..0.281 rows=3100.00 loops=1)
+                                  Filter: ((status)::text = 'Active'::text)
+                                  Buffers: shared hit=23
+  ->  Hash Join  (cost=358.59..624.88 rows=2698 width=220) (actual time=50.641..57.294 rows=18.00 loops=1)
+        Hash Cond: (k.instructor_id = c.instructor_id)
+        Buffers: shared hit=1038
+        ->  WindowAgg  (cost=207.84..383.08 rows=2698 width=188) (actual time=1.315..8.306 rows=4886.00 loops=1)
+              Window: w2 AS (PARTITION BY k.instructor_id ORDER BY k.academic_year, k.term ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+              Storage: Memory  Maximum Storage: 17kB
+              ->  WindowAgg  (cost=207.78..322.38 rows=2698 width=124) (actual time=1.308..5.865 rows=4886.00 loops=1)
+                    Window: w1 AS (PARTITION BY k.instructor_id ORDER BY k.academic_year, k.term ROWS BETWEEN '2'::bigint PRECEDING AND CURRENT ROW)
+                    Storage: Memory  Maximum Storage: 17kB
+                    ->  WindowAgg  (cost=207.74..268.42 rows=2698 width=92) (actual time=1.297..3.066 rows=4886.00 loops=1)
+                          Window: w AS (PARTITION BY k.instructor_id ORDER BY k.academic_year, k.term)
+                          Storage: Memory  Maximum Storage: 17kB
+                          ->  Sort  (cost=207.71..214.46 rows=2698 width=60) (actual time=1.292..1.514 rows=4886.00 loops=1)
+                                Sort Key: k.instructor_id, k.academic_year, k.term
+                                Sort Method: quicksort  Memory: 460kB
+                                ->  CTE Scan on kept k  (cost=0.00..53.96 rows=2698 width=60) (actual time=0.001..0.435 rows=4886.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 370kB
+        ->  Hash  (cost=148.24..148.24 rows=200 width=33) (actual time=48.630..48.633 rows=10.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=1038
+              ->  Hash Join  (cost=86.09..148.24 rows=200 width=33) (actual time=48.278..48.629 rows=10.00 loops=1)
+                    Hash Cond: (i.instructor_id = c.instructor_id)
+                    Buffers: shared hit=1038
+                    ->  Seq Scan on instructor i  (cost=0.00..54.00 rows=3100 width=17) (actual time=0.007..0.189 rows=3100.00 loops=1)
+                          Buffers: shared hit=23
+                    ->  Hash  (cost=83.59..83.59 rows=200 width=16) (actual time=48.222..48.224 rows=10.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                          Buffers: shared hit=1015
+                          ->  Subquery Scan on c  (cost=77.61..83.59 rows=200 width=16) (actual time=48.213..48.219 rows=10.00 loops=1)
+                                Buffers: shared hit=1015
+                                ->  WindowAgg  (cost=77.61..81.59 rows=200 width=48) (actual time=48.212..48.216 rows=10.00 loops=1)
+                                      Window: w1 AS (ORDER BY (sum(k_1.remark_count)), k_1.instructor_id ROWS UNBOUNDED PRECEDING)
+                                      Run Condition: (row_number() OVER w1 <= '10'::smallint)
+                                      Storage: Memory  Maximum Storage: 17kB
+                                      Buffers: shared hit=1015
+                                      ->  Sort  (cost=77.59..78.09 rows=200 width=40) (actual time=48.206..48.208 rows=11.00 loops=1)
+                                            Sort Key: (sum(k_1.remark_count)) DESC, k_1.instructor_id
+                                            Sort Method: quicksort  Memory: 181kB
+                                            Buffers: shared hit=1015
+                                            ->  HashAggregate  (cost=67.45..69.95 rows=200 width=40) (actual time=46.811..47.149 rows=2689.00 loops=1)
+                                                  Group Key: k_1.instructor_id
+                                                  Batches: 1  Memory Usage: 481kB
+                                                  Buffers: shared hit=1015
+                                                  ->  CTE Scan on kept k_1  (cost=0.00..53.96 rows=2698 width=16) (actual time=41.032..45.811 rows=4886.00 loops=1)
+                                                        Storage: Memory  Maximum Storage: 370kB
+                                                        Buffers: shared hit=1015
+Planning:
+  Buffers: shared hit=32
+Planning Time: 1.044 ms
+Execution Time: 57.465 ms
