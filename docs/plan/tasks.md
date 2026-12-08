@@ -163,10 +163,10 @@
 ### J28 查詢調校（W、Y、M）
 - 每人針對自己的調校對象（W：X02；Y：U01；M：U04 或 X01），根據 J27 的執行計畫寫出至少一種替代寫法，交給 agent 量測比較。
 - 替代寫法同樣由本人提交，可以請 AI 產出，但要能說明快或慢的原因（H-01）。
-- 在 J27 保留下來的同一個 `perf` branch 上量測。全部量完、數據寫進 `performance.md` 之後，由 W 在 Neon console 刪除 `perf` branch，並在 Issue 留言確認（roadmap 3.0.26 P11-2）。
+- 在 J27 保留下來的同一個 `perf` branch 上量測。量完後 `perf` branch 保留到課程評分結束，之後由 W 在 Neon console 刪除；評分結束前儲存量逼近 1 GB 時優先刪除（roadmap 3.0.33，更正 3.0.26 P11-2）。
 - agent 更新 `performance.md` 時，一併修正 P11 第二輪檢查的建議 1、2（roadmap 3.0.28）。
 - agent 在量測替代寫法之前，先修正 `scripts/perf.py` 讀 `--env-file` 時會被環境變數蓋過的問題（P11 第三輪檢查的建議 1，roadmap 3.0.29）。
-- **完成條件**：每人至少一種替代寫法完成量測，並能說明快或慢的原因；`perf` branch 已刪除。
+- **完成條件**：每人至少一種替代寫法完成量測，並能說明快或慢的原因；`perf` branch 的保留期限與刪除責任已寫明（roadmap 3.0.33）。
 
 ### J29 P12 繳交準備（A）
 - 依 `roadmap.md` 的 P12 執行，包含在 MVP 資料量上量測各查詢的效能目標（roadmap 3.0.28）。報告與影片不在範圍內。
