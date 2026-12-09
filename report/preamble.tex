@@ -1,23 +1,37 @@
 
 % 繁體中文字型
-\setCJKmainfont{Microsoft JhengHei}
-\setCJKsansfont{Microsoft JhengHei}
-\setCJKmonofont{Microsoft JhengHei}
+
+% 接近助教範例的中文字型
+\setCJKmainfont[
+    AutoFakeBold=2,
+    AutoFakeSlant=0.2
+]{MingLiU}
+\setCJKsansfont{MingLiU}
+\setCJKmonofont{MingLiU}
+
 
 % 版面
-\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{fullpage}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
 \usepackage{hyperref}
+\usepackage{amsmath}
+
+
 
 % 圖表路徑
-\graphicspath{{figures/}}
+% 暫時使用專案既有的資料庫設計圖，如果之後要畫新圖在調整
+\graphicspath{{../docs/figures/}{figures/}}
 
-% 段落設定
-\setlength{\parindent}{2em}
-\setlength{\parskip}{0.35em}
+
+% 依照助教範例
+\renewcommand{\baselinestretch}{1.15}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{22pt}
+\setlength{\emergencystretch}{5em}
+
 
 % 超連結
 \hypersetup{

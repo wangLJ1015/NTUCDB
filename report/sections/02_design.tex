@@ -1,0 +1,548 @@
+
+\section{系統設計}
+
+本章介紹 NTUCDB 的資料庫結構與主要設計決策。
+系統使用 PostgreSQL 儲存課程、評價、成績分布及管理紀錄等
+關聯式資料，並使用 MongoDB 記錄使用者行為，以支援後續分析。
+
+\subsection{ER Diagram}
+
+NTUCDB 的關聯式資料庫共包含 19 張資料表。
+為了清楚呈現不同功能之間的資料關係，
+我們將 ER Diagram 分為四個部分：
+課程與開課班次、課程評價、使用者互動，以及成績分布。
+
+\subsubsection{課程與開課班次}
+
+圖~\ref{fig:erd-course} 展示課程資料的主要實體與關係。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[
+        width=0.95\textwidth,
+        height=0.42\textheight,
+        keepaspectratio
+    ]{fig1_erd_course_offering.png}
+    \caption{課程與開課班次 ER Diagram}
+    \label{fig:erd-course}
+\end{figure}
+
+本系統區分 COURSE、COURSE\_TERM 與 COURSE\_OFFERING，
+分別表示課程主檔、特定學期的課程資訊，以及實際開設的班次。
+
+一門課程可跨多個學期開設，
+每個課程學期又可對應多個開課班次。
+其中 COURSE\_TERM 以課號、學年及學期作為複合主鍵，
+用來保存不同學期可能有所差異的課程名稱。
+
+COURSE\_OFFERING 則記錄流水號、班別、上課時間、
+地點及開課狀態。
+一個班次可由多位教師授課，
+一位教師也可以教授多個班次，
+因此使用 OFFERING\_INSTRUCTOR 表示兩者的多對多關係。
+
+\subsubsection{課程評價}
+
+圖~\ref{fig:erd-remark} 展示課程評價及其來源的資料模型。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[
+        width=0.95\textwidth,
+        height=0.40\textheight,
+        keepaspectratio
+    ]{fig2_erd_remark.png}
+    \caption{課程評價 ER Diagram}
+    \label{fig:erd-remark}
+\end{figure}
+
+系統使用 REMARK 作為評價的共同主體，
+儲存開課班次、四項評分、評價狀態、
+按讚數與時間資訊。
+
+每篇評價都必須對應一個特定的 COURSE\_OFFERING，
+使不同學期、不同班次的修課心得可以明確區分。
+
+REMARK 採用互斥且完全的特化設計，
+分為 INTERNAL\_REVIEW 與 EXTERNAL\_REVIEW。
+
+站內評價保存投稿者、文字內容及匿名設定；
+站外評價則透過 EXTERNAL\_ARTICLE
+連結原始文章的網址與中繼資料。
+
+系統不將站外文章全文保存於關聯式資料庫，
+而是保留原始連結及可供查詢的結構化資訊。
+
+此外，一篇評價可具有多個標籤，
+因此使用 REMARK\_TAG 表示多值標籤關係。
+
+\subsubsection{使用者與互動功能}
+
+圖~\ref{fig:erd-user} 展示使用者、管理者及互動紀錄。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[
+        width=0.95\textwidth,
+        height=0.42\textheight,
+        keepaspectratio
+    ]{fig3_erd_user_interaction.png}
+    \caption{使用者與互動功能 ER Diagram}
+    \label{fig:erd-user}
+\end{figure}
+
+系統以 USER 表示一般使用者，
+並透過 ADMIN 表示具有額外管理權限的使用者。
+
+使用者可對評價進行按讚、收藏與留言，
+其中按讚與收藏分別透過
+REMARK\_LIKE 與 BOOKMARK 表示多對多關係。
+
+為了保留管理行為的可追溯性，
+系統使用 MODERATION\_LOG 記錄評價審核操作，
+並使用 COMMENT\_MODERATION\_LOG
+記錄留言的隱藏與恢復操作。
+
+管理紀錄保留操作的管理者、動作、
+原因與時間，避免管理操作後失去歷史資訊。
+
+\subsubsection{成績分布資料}
+
+圖~\ref{fig:erd-grade} 展示成績分布的投稿及審核關係。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[
+        width=0.90\textwidth,
+        height=0.30\textheight,
+        keepaspectratio
+    ]{fig4_erd_grade_report.png}
+    \caption{成績分布資料 ER Diagram}
+    \label{fig:erd-grade}
+\end{figure}
+
+GRADE\_REPORT 儲存特定開課班次的成績分布，
+包含班級人數及十個成績等第的比例。
+
+每份成績資料對應一個 COURSE\_OFFERING，
+並記錄投稿使用者、審核管理者與審核狀態。
+
+系統允許多位使用者投稿成績資料，
+再由管理者進行審核，
+避免直接以未驗證的投稿作為公開統計依據。
+
+\subsection{Relational Database Schema Diagram}
+
+前述四張 ER Diagram 對應到
+圖~\ref{fig:relational-schema} 的 Relational Schema Diagram。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[
+        width=0.98\textwidth,
+        height=0.72\textheight,
+        keepaspectratio
+    ]{fig5_relational_schema.png}
+    \caption{NTUCDB Relational Database Schema Diagram}
+    \label{fig:relational-schema}
+\end{figure}
+
+本系統共有 19 張關聯式資料表，
+使用 Primary Key、Foreign Key、
+Unique 與 Check Constraint 維持資料一致性。
+
+例如，COURSE\_OFFERING 透過
+(course\_code, academic\_year, term)
+的複合外部鍵參照 COURSE\_TERM，
+以確保班次對應的課程學期確實存在。
+
+對於需要保留歷史紀錄的資料，
+例如課程、評價、留言及管理操作，
+系統主要使用狀態欄位表示刪除或下架，
+而不是直接移除資料。
+
+只有部分依附於主資料的關係，
+例如按讚、收藏及評價標籤，
+允許以實際刪除或 ON DELETE CASCADE
+維護其生命週期。
+
+跨表的完整性需求則由資料庫 Trigger 輔助驗證，
+例如站內與站外評價的互斥且完全特化，
+以及同篇站外文章對同一班次的有效評價唯一性。
+
+
+\subsection{Data Dictionary}
+
+本系統的 PostgreSQL 資料庫包含 19 張資料表。
+表~\ref{tab:data-dictionary} 彙整各表的主鍵與主要用途。
+完整欄位型態、外部鍵及約束定義，
+另記錄於專案的 \texttt{docs/spec/data\_dictionary.md}。
+
+\begin{longtable}{
+    >{\raggedright\arraybackslash}p{0.30\textwidth}
+    >{\raggedright\arraybackslash}p{0.24\textwidth}
+    >{\raggedright\arraybackslash}p{0.37\textwidth}
+}
+\caption{NTUCDB Data Dictionary 摘要}
+\label{tab:data-dictionary}\\
+\toprule
+\textbf{資料表} & \textbf{主鍵（PK）} & \textbf{主要用途} \\
+\midrule
+\endfirsthead
+
+\toprule
+\textbf{資料表} & \textbf{主鍵（PK）} & \textbf{主要用途} \\
+\midrule
+\endhead
+
+\bottomrule
+\endfoot
+
+\texttt{app\_user}
+& \texttt{user\_id}
+& 使用者帳號、密碼雜湊及帳號狀態 \\
+
+\texttt{admin}
+& \texttt{admin\_id}
+& 管理者身分與使用者關聯 \\
+
+\texttt{department}
+& \texttt{dept\_code}
+& 系所名稱、學院及狀態 \\
+
+\texttt{instructor}
+& \texttt{instructor\_id}
+& 教師及所屬系所資料 \\
+
+\texttt{course}
+& \texttt{course\_code}
+& 課程主檔、學分及 AI 摘要 \\
+
+\texttt{course\_term}
+& 課號、學年、學期
+& 特定學期的課程名稱 \\
+
+\texttt{course\_offering}
+& \texttt{offering\_id}
+& 開課班次、時間及地點 \\
+
+\texttt{offering\_instructor}
+& 班次 ID、教師 ID
+& 班次與教師的多對多關係 \\
+
+\texttt{remark}
+& \texttt{remark\_id}
+& 課程評價、評分及狀態 \\
+
+\texttt{remark\_tag}
+& 評價 ID、標籤
+& 評價的多值標籤 \\
+
+\texttt{internal\_review}
+& \texttt{remark\_id}
+& 站內評價內容與投稿者 \\
+
+\texttt{external\_article}
+& \texttt{article\_id}
+& 站外文章連結與中繼資料 \\
+
+\texttt{external\_review}
+& \texttt{remark\_id}
+& 站外評價與文章的關聯 \\
+
+\texttt{comment}
+& \texttt{comment\_id}
+& 評價留言及狀態 \\
+
+\texttt{bookmark}
+& 使用者 ID、評價 ID
+& 使用者收藏關係 \\
+
+\texttt{remark\_like}
+& 使用者 ID、評價 ID
+& 使用者按讚關係 \\
+
+\texttt{moderation\_log}
+& \texttt{log\_id}
+& 評價審核歷史 \\
+
+\texttt{comment\_moderation\_log}
+& \texttt{log\_id}
+& 留言管理歷史 \\
+
+\texttt{grade\_report}
+& \texttt{report\_id}
+& 成績分布投稿與審核 \\
+
+\end{longtable}
+
+資料完整性主要透過 Primary Key、
+Foreign Key、UNIQUE、CHECK 及 Trigger 維護。
+
+例如，\texttt{course\_offering} 使用
+(\texttt{course\_code}, \texttt{academic\_year},
+\texttt{term}) 作為複合外部鍵，
+確保班次對應的課程學期存在。
+
+此外，系統使用 Trigger 檢查跨表業務規則，
+包括站內與站外評價的互斥且完全特化、
+站外文章與班次的有效評價唯一性，
+以及課程整併關係不得形成循環。
+
+為保留歷史資料，多數主檔與交易資料
+採用狀態欄位進行軟刪除；
+只有收藏、按讚、標籤及授課教師等
+描述目前關係的資料允許刪除。
+
+
+\subsection{Normalization}
+
+本系統依據候選鍵、函數相依（Functional Dependency）
+與多值相依（Multivalued Dependency）進行正規化分析。
+
+根據資料字典與設計文件，19 張資料表
+皆符合 BCNF 與 4NF。
+以下說明主要的正規化決策與效能取捨。
+
+\subsubsection{COURSE\_TERM 的分解}
+
+原始設計將當期課名儲存在
+\texttt{COURSE\_OFFERING} 中，
+但資料剖析確認以下函數相依成立：
+
+\[
+\{
+\text{course\_code},
+\text{academic\_year},
+\text{term}
+\}
+\rightarrow
+\{
+\text{course\_name}
+\}
+\]
+
+另一方面，
+(\texttt{course\_code}, \texttt{academic\_year},
+\texttt{term}, \texttt{class\_code})
+是開課班次的候選鍵之一。
+
+因此，當期課名只依賴該候選鍵的真子集，
+形成 Partial Dependency，
+使原始班次表不符合 2NF。
+
+為解決此問題，我們新增 \texttt{COURSE\_TERM}，
+以課號、學年及學期作為複合主鍵，
+並將當期課名移至此表。
+
+班次表則透過複合外部鍵參照課程學期。
+這項分解消除了同課同學期多個班次
+重複儲存課名的問題，
+但查詢當期課名時需要額外的 JOIN。
+
+\subsubsection{管理紀錄的分解}
+
+早期設計曾考慮在 \texttt{MODERATION\_LOG}
+同時儲存留言 ID 與評價 ID。
+
+由於一則留言只屬於一篇評價，
+存在以下函數相依：
+
+\[
+\text{comment\_id}
+\rightarrow
+\text{remark\_id}
+\]
+
+然而，在混合管理紀錄表中，
+\texttt{comment\_id} 並非超鍵，
+因此會造成不符合 3NF 的相依關係。
+
+最終設計將評價審核紀錄保留於
+\texttt{MODERATION\_LOG}，
+並另建 \texttt{COMMENT\_MODERATION\_LOG}
+儲存留言管理紀錄。
+
+留言所屬的評價可透過 \texttt{COMMENT} 查得，
+不需要在管理紀錄中重複保存。
+
+\subsubsection{BCNF 與 4NF}
+
+分解後，每張資料表的非平凡函數相依
+皆由超鍵決定，因此符合 BCNF。
+
+對於多值資料，系統另外建立
+\texttt{REMARK\_TAG} 與
+\texttt{OFFERING\_INSTRUCTOR}，
+分別表示評價標籤與班次授課教師。
+
+這避免將互相獨立的多值屬性
+直接儲存在同一張資料表中。
+依照業務規則分析，
+最終 19 張資料表亦符合 4NF。
+
+\subsubsection{刻意保留的衍生資料}
+
+雖然系統已達到 BCNF 與 4NF，
+為了查詢效率及外部服務成本，
+仍保留部分跨表衍生資料。
+
+例如，\texttt{REMARK.like\_count}
+可由 \texttt{REMARK\_LIKE} 計算，
+但若每次排序評價時都重新統計，
+會增加查詢成本。
+
+因此我們保留計數欄位，
+並在同一資料庫交易中
+同步更新按讚關係與計數，
+以維持一致性。
+
+此外，\texttt{COURSE.course\_name}
+保留最新學期的課名，
+避免一般課程查詢必須額外連接歷史課名表。
+
+\texttt{COURSE.ai\_summary}
+則儲存由其他資料生成的 AI 摘要，
+避免每次查詢都重新呼叫外部模型。
+
+上述欄位屬於跨表衍生資料的冗餘，
+並非單表內違反 BCNF 的函數相依。
+系統透過交易同步、時間版本及背景更新
+管理其一致性與更新成本。
+
+
+\subsection{Frontend Design and Client/Server Integration}
+
+NTUCDB 採用前後端分離架構。
+前端使用 React、TypeScript 與 Vite，
+後端使用 Python FastAPI，
+透過 REST API 交換 JSON 資料。
+
+\subsubsection{前端頁面與權限設計}
+
+前端使用 React Router 管理頁面，
+並依使用者身分區分訪客、註冊使用者與 Admin。
+
+訪客可使用課程搜尋、課程詳情及公開評價頁面；
+登入使用者可發表評價、留言、收藏及投稿成績；
+Admin 則可進入後臺進行審核、主檔維護、
+課程整併與資料分析。
+
+前端以路由守衛限制頁面存取，
+但實際的操作權限仍由後端 API 驗證，
+避免僅依賴介面隱藏按鈕作為安全機制。
+
+\subsubsection{API 與資料庫整合}
+
+前端透過 REST API 呼叫後端服務。
+後端使用 psycopg 3 直接執行 PostgreSQL SQL，
+而非透過 ORM 存取關聯式資料。
+
+讀取 API 使用統一的查詢規格與參數，
+寫入操作則由資料庫交易控制，
+確保評價、成績及管理操作的一致性。
+
+使用者登入後，後端將 JWT 儲存於
+HttpOnly Cookie，並在後續請求中驗證身分。
+API 另使用標準化錯誤回應，
+區分權限不足、資料驗證失敗與併行衝突。
+
+\subsubsection{前端資料同步}
+
+前端使用 TanStack Query 管理 API 資料快取，
+並透過 Server-Sent Events（SSE）
+接收後端的資料變更通知。
+
+例如，使用者按讚或 Admin 審核評價後，
+後端於 PostgreSQL 交易提交成功後發送事件。
+其他前端收到通知時，
+使對應查詢快取失效並重新取得資料。
+
+此機制能讓不同瀏覽器的畫面保持同步，
+且避免將尚未提交的交易結果顯示給使用者。
+
+
+\subsection{NoSQL Database Design}
+
+除了 PostgreSQL，本系統使用 MongoDB Atlas
+儲存使用者搜尋、課程瀏覽與互動歷史。
+
+這些資料具有大量新增、結構彈性高，
+且不需要跨表交易的特性，
+因此與關聯式交易資料分開儲存，
+避免頻繁的行為紀錄增加 PostgreSQL 負載。
+
+\subsubsection{MongoDB Collections}
+
+系統建立三個主要 Collection，
+其功能如表~\ref{tab:mongodb} 所示。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{MongoDB Collections}
+\label{tab:mongodb}
+\begin{tabular}{
+    >{\raggedright\arraybackslash}p{0.34\textwidth}
+    >{\raggedright\arraybackslash}p{0.52\textwidth}
+}
+\toprule
+\textbf{Collection} & \textbf{儲存內容} \\
+\midrule
+\texttt{search\_events}
+& 搜尋關鍵字、篩選條件、結果數量及執行時間 \\
+
+\texttt{course\_view\_events}
+& 課程代號、瀏覽時間、來源及訪客識別碼 \\
+
+\texttt{interaction\_events}
+& 按讚、取消按讚、收藏及取消收藏事件 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+上述事件均保留時間戳記與匿名訪客識別碼。
+搜尋條件以巢狀文件儲存，
+使日後新增篩選參數時不必修改關聯式 Schema。
+
+\subsubsection{資料一致性與寫入策略}
+
+MongoDB 主要記錄歷史行為，
+不作為評價按讚、收藏等目前狀態的權威來源。
+
+例如，使用者按讚時，
+系統先在 PostgreSQL 交易中更新
+\texttt{REMARK\_LIKE} 及相關計數。
+只有交易成功提交後，
+才記錄對應的 MongoDB 事件。
+
+行為事件以背景工作非同步寫入。
+若 MongoDB 連線失敗或逾時，
+系統只記錄錯誤，不回滾 PostgreSQL 交易。
+
+因此，本系統選擇以核心交易一致性為優先，
+允許分析用的事件紀錄偶爾遺失。
+
+\subsubsection{分析查詢與索引}
+
+MongoDB 使用 Aggregation Pipeline
+執行行為資料分析。
+
+N01 查詢根據 \texttt{search\_events}
+統計零結果搜尋詞及不同訪客數，
+協助管理者發現搜尋功能的不足。
+
+N02 則利用 \texttt{course\_view\_events}
+計算課程瀏覽量，再結合 PostgreSQL
+中的評價數量，
+找出高瀏覽但評價較少的課程。
+
+為支援時間範圍篩選與分組，
+系統在事件時間、正規化搜尋詞、
+課程代號等欄位建立索引。
+
+行為資料以匿名識別碼記錄，
+不直接儲存使用者帳號、電子郵件或 IP。
+但互動事件仍可能與關聯式資料進行間接比對，
+因此分析功能不進行跨資料庫的使用者身分反推。
+
