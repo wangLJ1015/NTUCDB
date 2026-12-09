@@ -590,6 +590,19 @@ D-05 在 11/11 照建議定案（README 另提供 Docker Compose，在本機還�
 | 順序 | 放在 P12 的最後：先完成 README 的其他部分、備份、MVP 量測與 `perf.py` 的修正，再做 Docker Compose |
 | P12 的關卡 | 「在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例」以 Docker Compose 的路徑驗證 |
 
+### 3.0.35 P12 的備份與量測由 wangLJ1015 執行，繳交的備份遮蔽帳號資料（12/9）
+
+P12 要從 production 匯出 MVP 備份並量測效能目標，需要 `.env`、`.env.prod` 的連線資訊。繳交的備份會放進 repo，J31 時 repo 改為公開，而 `app_user` 含 admin 的真實 bcrypt 雜湊與信箱。這份備份同時是課程要求的繳交物，也是 Docker Compose 在本機還原的資料來源（3.0.34）。wangLJ1015 裁決如下：
+
+| 項目 | 結果 |
+|---|---|
+| 執行方式 | 實作者不讀取 `.env`、`.env.prod`；備份與 MVP 量測的指令由實作者寫好，wangLJ1015 執行後把產出的檔案放到指定位置，和 3.0.6 P4-14 由 wangLJ1015 備份 production 的做法一致。量測只做唯讀查詢，不寫入 production（3.0.28） |
+| 密碼雜湊 | 繳交的備份中，`app_user.password_hash` 不是 `'!'` 的一律改為 `'!'`（和種子、合成資料相同，任何密碼都無法登入） |
+| 信箱 | 合成資料以外的帳號（包括 admin1、admin2）的 `email` 改為 `<username>@ntucdb.invalid` |
+| 範圍 | 只改這兩個欄位，筆數不變；「備份可完整還原，筆數一致」照常檢查 |
+| 登入方式 | README 說明還原後用 `scripts/set_password.py` 為 admin1 設定密碼，才能使用後臺功能；J30 依此測試 |
+| 未遮蔽的備份 | 另外保留一份未遮蔽的備份在 wangLJ1015 本機的 `data/backups/`（不進版控），作為 production 的災難復原用，不放進 repo |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -885,7 +898,7 @@ D-05 在 11/11 照建議定案（README 另提供 Docker Compose，在本機還�
 
 ### P12 繳交準備
 
-- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）；`performance.md` 中 `perf` branch 的保留期限、刪除責任與儲存量改成和 3.0.33 一致；最後做 D-05 的 Docker Compose，在本機從備份還原（3.0.34）。報告與影片不在範圍內（D-09）。
+- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）；`performance.md` 中 `perf` branch 的保留期限、刪除責任與儲存量改成和 3.0.33 一致；備份與量測由 wangLJ1015 執行，繳交的備份遮蔽密碼雜湊與信箱（3.0.35）；最後做 D-05 的 Docker Compose，在本機從備份還原（3.0.34）。報告與影片不在範圍內（D-09）。
 - 需要注意：GitHub 單檔上限 100 MB，備份超過時要用 Git LFS，或放在 GitHub Release 並在 README 附連結。
 - 關卡：在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例；備份可完整還原，筆數一致；10 個以上功能的指令與實際程式碼一致。
 - 查核：逐條對照第 2 節中屬於系統的課程要求。
