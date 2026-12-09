@@ -78,3 +78,30 @@ def test_default_backup_path_is_not_versioned() -> None:
     output = backup.default_output()
     assert output.parent == pgtools.REPO_ROOT / "data" / "backups"
     assert output.suffix == ".sql"
+
+
+def test_gzip_backups_are_read_from_standard_input(tmp_path: Path) -> None:
+    plain = restore.restore_command("psql", tmp_path / "out.sql")
+    packed = restore.restore_command("psql", tmp_path / "ntucdb_pg.sql.gz")
+    assert f"--file={tmp_path / 'out.sql'}" in plain
+    assert "--file=-" in packed
+    assert restore.is_gzip(tmp_path / "x.SQL.GZ") and not restore.is_gzip(tmp_path / "x.sql")
+
+
+def test_run_psql_streams_the_decompressed_file(tmp_path: Path) -> None:
+    """解壓縮後的內容經標準輸入交給 psql；用 Python 代替 psql 檢查收到的內容。"""
+    import gzip
+    import sys
+
+    backup_file = tmp_path / "b.sql.gz"
+    with gzip.open(backup_file, "wb") as f:
+        f.write("SELECT '還原';\n".encode())
+    out = tmp_path / "received.sql"
+    command = [
+        sys.executable,
+        "-c",
+        f"import sys, pathlib; pathlib.Path({str(out)!r}).write_bytes(sys.stdin.buffer.read())",
+    ]
+    code, _ = restore.run_psql(command, dict(__import__("os").environ), backup_file)
+    assert code == 0
+    assert out.read_text(encoding="utf-8") == "SELECT '還原';\n"

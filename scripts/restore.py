@@ -5,6 +5,9 @@
 
     uv run --project backend python scripts/restore.py data/backups/ntucdb_….sql
     uv run --project backend python scripts/restore.py data/backups/ntucdb_….sql --target test
+    uv run --project backend python scripts/restore.py backups/ntucdb_pg.sql.gz   # 繳交用的備份
+
+檔名以 .gz 結尾時先以 gzip 解壓縮再交給 psql（不寫出解壓縮後的檔案）。
 
 還原的對象必須是空的：public schema 中已經有資料表時直接拒絕，不會刪除或覆寫任何東西。
 整個檔案在單一交易中執行，任何一個語句失敗就全部回滾。還原成功後對整個資料庫執行
@@ -21,6 +24,8 @@
 from __future__ import annotations
 
 import argparse
+import gzip
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -44,15 +49,48 @@ def existing_table_count(conninfo: str) -> int:
         return row[0]
 
 
+def is_gzip(backup_file: Path) -> bool:
+    return backup_file.suffix.lower() == ".gz"
+
+
 def restore_command(psql: str, backup_file: Path) -> list[str]:
+    """.gz 的備份由標準輸入讀入（--file=-），其餘直接讀檔。"""
+    source = "-" if is_gzip(backup_file) else str(backup_file)
     return [
         psql,
         "--no-psqlrc",
         "--quiet",
         "--set=ON_ERROR_STOP=1",
         "--single-transaction",
-        f"--file={backup_file}",
+        f"--file={source}",
     ]
+
+
+def run_psql(command: list[str], env: dict[str, str], backup_file: Path) -> tuple[int, str]:
+    if not is_gzip(backup_file):
+        result = subprocess.run(
+            command,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        return result.returncode, result.stderr
+    with subprocess.Popen(
+        command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ) as proc:
+        assert proc.stdin is not None
+        try:
+            with gzip.open(backup_file, "rb") as source:
+                shutil.copyfileobj(source, proc.stdin)
+        except BrokenPipeError:
+            pass  # psql 已因錯誤結束；錯誤訊息在 stderr
+        finally:
+            proc.stdin.close()
+        _, stderr = proc.communicate()
+    return proc.returncode, stderr.decode("utf-8", errors="replace")
 
 
 def analyze(conninfo: str) -> None:
@@ -71,26 +109,22 @@ def restore(target: str, backup_file: Path, env_file: str | None = None) -> None
             f"目標資料庫的 public schema 已經有 {tables} 張資料表。"
             "還原只能在空的資料庫上進行，請換一個空的資料庫或 Neon branch。"
         )
-    result = subprocess.run(
-        restore_command(psql, backup_file),
-        env=pgtools.libpq_env(conninfo),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
+    returncode, stderr = run_psql(
+        restore_command(psql, backup_file), pgtools.libpq_env(conninfo), backup_file
     )
-    if result.returncode != 0:
-        raise pgtools.ToolError(
-            f"psql 失敗（結束碼 {result.returncode}），已全部回滾：\n{result.stderr}"
-        )
+    if returncode != 0:
+        raise pgtools.ToolError(f"psql 失敗（結束碼 {returncode}），已全部回滾：\n{stderr}")
+    if existing_table_count(conninfo) == 0:
+        raise pgtools.ToolError("psql 沒有回報錯誤，但還原後仍沒有任何資料表；請確認備份檔的內容")
     analyze(conninfo)
 
 
 def main(argv: list[str] | None = None) -> int:
     pgtools.configure_output()
     parser = argparse.ArgumentParser(description="把備份的 SQL 檔還原到空的資料庫")
-    parser.add_argument("backup_file", type=Path, help="scripts/backup.py 產生的 SQL 檔")
+    parser.add_argument(
+        "backup_file", type=Path, help="scripts/backup.py 產生的 SQL 檔（可以是 .sql.gz）"
+    )
     parser.add_argument("--target", choices=sorted(pgtools.TARGETS), default="dev")
     parser.add_argument("--env-file", help="設定檔路徑（預設為專案根目錄的 .env）")
     args = parser.parse_args(argv)

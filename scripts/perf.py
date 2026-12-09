@@ -20,8 +20,9 @@
         依序套用每一組索引設定（CONFIGS；--config NAME 只量指定的設定），每組都先
         VACUUM ANALYZE，再量讀取（CASES）與寫入（WRITES）；每組一個結果檔
         .perf/results/<設定>.json。
-    uv run --project backend python scripts/perf.py export
-        把 .perf/ 的結果複製到 docs/report/perf/，並產生 docs/report/perf/results.md 的表格。
+    uv run --project backend python scripts/perf.py export [--config NAME ...] [--export-dir DIR]
+        把 .perf/ 的結果複製到 docs/report/perf/（或它之下的 --export-dir），並產生 results.md
+        的表格。--config 只匯出指定的設定；要匯出的結果必須是同一個 commit 量的，否則拒絕。
     uv run --project backend python scripts/perf.py reset --env-file .env.perf
         拿掉所有候選索引、補回被暫時拿掉的外鍵基本索引（回到 migration 的狀態）。
 
@@ -1262,22 +1263,55 @@ def fmt_bytes(value: int | None) -> str:
     return f"{value / 1e6:,.1f}（{value / 2**20:,.1f}）"
 
 
-def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
-    results = {}
-    for config in CONFIGS:
-        path = RESULTS_DIR / f"{config.name}.json"
+def select_results(
+    results_dir: Path, names: list[str] | None, allow_dirty: bool = False
+) -> dict[str, dict[str, Any]]:
+    """export 要匯出的結果（藍圖 3.0.32 J28-variants-r1-3）。
+
+    `names` 有給時只取這些設定，缺少任何一個就拒絕；沒給時取 results_dir 中所有設定。
+    只量部分設定時，results_dir 可能還留著先前其他 commit 的結果，所以不同 commit 的結果
+    一律拒絕一起匯出，避免混進舊數據、標題卻寫成這次的 commit。
+    """
+    wanted = [config_by_name(n).name for n in names] if names else [c.name for c in CONFIGS]
+    results: dict[str, dict[str, Any]] = {}
+    missing = []
+    for name in dict.fromkeys(wanted):
+        path = results_dir / f"{name}.json"
         if path.exists():
-            results[config.name] = json.loads(path.read_text(encoding="utf-8"))
+            results[name] = json.loads(path.read_text(encoding="utf-8"))
+        elif names:
+            missing.append(name)
+    if missing:
+        raise UsageError(f"{results_dir.name}/ 沒有這些設定的量測結果：" + "、".join(missing))
     if not results:
-        raise UsageError("還沒有量測結果（.perf/results/）")
+        raise UsageError(f"還沒有量測結果（{results_dir.name}/）")
     dirty = [n for n, d in results.items() if d.get("dirty")]
-    if dirty and not args.allow_dirty:
+    if dirty and not allow_dirty:
         raise UsageError("這些結果是在有未提交更動時量的，不能匯出：" + "、".join(dirty))
-    # 預設匯出到 docs/report/perf/；J28 只量部分設定時另外匯出到子目錄
-    # （例如 docs/report/perf/j28），不覆蓋 P11 的完整結果。
-    export_dir = (REPO_ROOT / args.export_dir).resolve() if args.export_dir else EXPORT_DIR
-    if not export_dir.is_relative_to(EXPORT_DIR):
-        raise UsageError(f"--export-dir 要在 {EXPORT_DIR.relative_to(REPO_ROOT)} 之下")
+    commits = {d.get("commit") for d in results.values()}
+    if len(commits) != 1 or None in commits:
+        listed = "、".join(f"{n}（{d.get('commit')}）" for n, d in results.items())
+        raise UsageError(
+            f"這些結果不是同一個 commit 量的，不能一起匯出：{listed}。"
+            "請以 --config 只匯出同一次量測的設定。"
+        )
+    return results
+
+
+def resolve_export_dir(export_dir: str | None) -> Path:
+    """預設匯出到 docs/report/perf/；只量部分設定時另外匯出到它之下的子目錄
+    （例如 docs/report/perf/j28），不覆蓋 P11 的完整結果。"""
+    if not export_dir:
+        return EXPORT_DIR
+    path = (REPO_ROOT / export_dir).resolve()
+    if not path.is_relative_to(EXPORT_DIR):
+        raise UsageError(f"--export-dir 要在 {EXPORT_DIR.relative_to(REPO_ROOT).as_posix()} 之下")
+    return path
+
+
+def cmd_export(conninfo: str | None, args: argparse.Namespace) -> int:
+    results = select_results(RESULTS_DIR, args.config, args.allow_dirty)
+    export_dir = resolve_export_dir(args.export_dir)
     report = REPO_ROOT / "docs" / "report" / "performance.md"
     report_link = Path(os.path.relpath(report, export_dir)).as_posix()
     export_dir.mkdir(parents=True, exist_ok=True)
@@ -1328,7 +1362,11 @@ def main(argv: list[str] | None = None) -> int:
         "--env-file", help="perf branch 的設定檔（例如 .env.perf；export 以外必填）"
     )
     parser.add_argument("--resume", action="store_true", help="measure：沿用同一 commit 的結果")
-    parser.add_argument("--config", action="append", help="measure：只量指定的設定（可重複）")
+    parser.add_argument(
+        "--config",
+        action="append",
+        help="measure：只量指定的設定；export：只匯出指定的設定（都可重複）",
+    )
     parser.add_argument(
         "--allow-dirty", action="store_true", help="export：允許匯出有未提交更動時的結果"
     )

@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# 容器內執行的 shell 腳本一律用 LF（Windows 的 CRLF 會讓 sh 無法執行）
+*.sh text eol=lf
+# 資料庫備份
+*.gz binary

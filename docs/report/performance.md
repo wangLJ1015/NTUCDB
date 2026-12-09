@@ -10,7 +10,8 @@
 
 - wangLJ1015 從 Neon 的 `main` 另開 `perf` branch（PostgreSQL 18.7），連線放在不進版控的 `.env.perf`（`--env-file` 慣例，藍圖 3.0.3 P4-1）。量測工具只連這個設定檔的 `DATABASE_URL_DIRECT`，只讀設定檔本身的值，shell 中的 `DATABASE_URL_DIRECT` 等環境變數不會蓋過它；與 `.env`、`.env.prod` 中任何一個資料庫或環境變數中的資料庫相同時拒絕執行。
 - 主資料庫（`main`）與其他 branch 不受影響，維持 MVP 資料量；P11 沒有對它們寫入任何資料。
-- **`perf` branch 保留到 J28 結束**（藍圖 3.0.26 P11-2）：J28 在同一個 `perf` branch 上量測替代寫法，不重開。J28 量測完成、數據寫進本文件後，**由 wangLJ1015 在 Neon console 刪除**，並在 J28 的 Issue（#30）留言確認；實際刪除由 P12 的檢查確認。
+- **`perf` branch 保留到課程評分結束**（藍圖 3.0.33，更正 3.0.26 P11-2 原先「J28 量完就刪除」的做法）：J28 已在同一個 `perf` branch 上量測替代寫法；助教之後可能要求重現效能實驗，而 `main` 的資料之後還會變動（例如 12/16 現場展示的寫入），直接保留 `perf` 是最確定能重現原數據的做法。**課程評分結束後由 wangLJ1015 在 Neon console 刪除。**
+- **儲存量的優先順序**：免費方案整個專案共用 1 GB（1.4 節）。評分結束前，儲存量逼近 1 GB 時**優先刪除 `perf`**，確保 production（`main`）的寫入不受影響，尤其是 12/16 的現場展示；刪除後改以產生腳本重現（1.2 節；本機以 Docker 重現的步驟見 `README.md`「重現效能實驗的大量資料」），並在 J28 的 Issue（#30）留言。
 
 ### 1.2 大量資料的產生與重現條件
 
@@ -83,14 +84,14 @@ uv run --project backend python scripts/perf.py load --env-file .env.perf --as-o
 | branch | console 的 Storage | 說明 |
 |---|---:|---|
 | `main`（production） | 64.27 MB | |
-| `perf` | 518.68 MB | P11 的大量資料，保留到 J28 結束（1.1 節） |
+| `perf` | 518.68 MB | P11 的大量資料，保留到課程評分結束（1.1 節） |
 | `test` | 52 MB | 約略值 |
 | 開發 branch（3 個） | 約 64 MB × 3 ≈ 192 MB | 約略值：wangLJ1015 提供的是「各約 64 MB」，沒有各自的精確數字 |
 | **合計** | **約 827 MB** | 在專案共用的 1 GB 內 |
 
 - 合計中 `test` 與開發 branch 是約略值，所以合計也是約略值；即使開發 branch 各多 10%，合計仍在 1 GB 內。
 - console 的數字比資料庫內的 `pg_database_size`（下表，量測結束後 498.7 MB）大約 20 MB，因為 console 另外計入 WAL 等歷史資料。判定額度以 console 為準。
-- 刪除 `perf` 之後（J28 結束，1.1 節），合計會回到約 310 MB。
+- 保留 `perf` 時合計約 830 MB，仍在 1 GB 內（藍圖 3.0.33）。評分結束後刪除 `perf`，合計會回到約 310 MB；評分結束前若逼近 1 GB，依 1.1 節先刪除 `perf`。
 
 **量測期間 `perf` 的大小**。下表是資料庫內的 `pg_database_size`；量測期間每組設定記錄三個時間點（建立索引後、寫入量測的交易中 `ROLLBACK` 前、量完），完整數字見 `perf/results.md` 的「儲存量」（該表四捨五入到 0.1 MB）。
 
@@ -117,7 +118,7 @@ uv run --project backend python scripts/perf.py check   --env-file .env.perf   #
 uv run --project backend python scripts/perf.py load    --env-file .env.perf   # 灌入大量資料（1.2 節；重現時加 --as-of）
 uv run --project backend python scripts/perf.py counts  --env-file .env.perf   # 各表筆數與儲存量
 uv run --project backend python scripts/perf.py measure --env-file .env.perf   # 量測每組索引設定（中斷時加 --resume）
-uv run --project backend python scripts/perf.py export                         # 結果輸出到 docs/report/perf/
+uv run --project backend python scripts/perf.py export                         # 結果輸出到 docs/report/perf/（--config 只匯出指定的設定）
 ```
 
 每一組索引設定（第 3 節）都依下列步驟量測：
@@ -430,7 +431,7 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 
 ## 7 J28：組員的替代寫法
 
-依藍圖 3.0.26 P11-2，J28 在同一個 `perf` branch、同一份資料上量測替代寫法；數據寫進本節之後，由 wangLJ1015 在 Neon console 刪除 `perf` branch（1.1 節）。
+依藍圖 3.0.26 P11-2，J28 在同一個 `perf` branch、同一份資料上量測替代寫法。`perf` branch 依 3.0.33 保留到課程評分結束，之後由 wangLJ1015 在 Neon console 刪除（1.1 節）。
 
 ### 7.1 寫法、量測範圍與條件
 
@@ -449,6 +450,8 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
   uv run --project backend python scripts/perf.py measure --env-file .env.perf --config baseline --config adopted
   uv run --project backend python scripts/perf.py export --export-dir docs/report/perf/j28
   ```
+
+  P12 起 `export` 要加 `--config baseline --config adopted`，只匯出這兩組；`.perf/results/` 中若還留著其他 commit 的結果（例如 P11 的 I1～I3），不會混進來，不同 commit 的結果也不能一起匯出（藍圖 3.0.32 J28-variants-r1-3）。J28 匯出時 `.perf/results/` 只有這兩組，所以 `perf/j28/` 沒有混入其他結果。
 
 - **程序**：和第 2 節相同（每組設定先 `VACUUM ANALYZE`；暖機 2 次；U 開頭的案例 20 次取 p95，X 開頭的 7 次取中位數；`TIMING OFF`；另跑一次 `TIMING ON` 留下計畫全文）。原查詢與替代寫法在同一組設定、同一條連線中依序量測。每個替代寫法先和原查詢比對回傳的結果（含順序），**2 組設定 × 11 個案例，22 組的結果全部相同**。
 - **原始數據**：[`perf/j28/results.md`](perf/j28/results.md)（完整表格）與 [`perf/j28/plans/`](perf/j28/plans/)（計畫全文，檔名 `<案例>__<設定>__<寫法>.txt`）。另外匯出到子目錄，`perf/` 中 P11 的完整結果（第 3～6 節的依據）沒有被覆蓋。
