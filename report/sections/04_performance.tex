@@ -1,0 +1,219 @@
+
+\section{效能優化與併行控制}
+
+\subsection{Index Design and Performance}
+
+本系統使用獨立的 Neon PostgreSQL 18.7
+\texttt{perf} branch 進行效能測試，
+避免大量測試資料影響正式資料庫。
+
+測試資料包含 162,448 筆評價、
+265,452 筆評價標籤，以及
+3,000,000 筆按讚紀錄。
+
+量測使用 \texttt{EXPLAIN (ANALYZE, BUFFERS)}，
+比較原始索引設定與三組候選索引。
+使用者查詢執行 20 次並取 p95，
+分析查詢執行 7 次取中位數，
+量測前皆先暖機並執行 \texttt{VACUUM ANALYZE}。
+
+\subsubsection{Index Selection}
+
+最終採用 I1 Partial Covering Index：
+
+\begin{verbatim}
+CREATE INDEX
+ix_remark_published_offering_scores
+ON remark (offering_id)
+INCLUDE (
+  remark_id, quality_score,
+  coolness_score, sweetness_score,
+  substance_score
+)
+WHERE status = 'Published';
+\end{verbatim}
+
+此索引僅包含公開評價，
+並收錄查詢平均分數需要的欄位，
+使 PostgreSQL 可以使用 Index Only Scan，
+減少讀取資料表本體的成本。
+
+表~\ref{tab:index-perf} 為主要查詢的量測結果。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{索引優化前後之執行時間}
+\label{tab:index-perf}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{查詢} & \textbf{Baseline}
+& \textbf{I1} & \textbf{改善} \\
+\midrule
+X01 & 71.3 ms & 56.2 ms & 21.2\% \\
+X02-all & 77.3 ms & 61.5 ms & 20.4\% \\
+U01-all & 585.1 ms & 580.0 ms & 0.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+X01 與 X02-all 使用 I1 後，
+讀取頁數減少約 75\%，
+執行時間降低約 20\%。
+
+相較之下，U01 雖減少約 15\% 的讀取頁數，
+但執行時間沒有明顯改善。
+這表示增加索引未必能解決查詢效能瓶頸。
+
+I1 額外占用約 5.4 MiB。
+測試亦發現，新增索引會使按讚時
+更新 \texttt{like\_count} 的寫入成本增加。
+因此未採用缺乏明顯讀取效益的 I2 與 I3。
+
+\subsubsection{Query Optimization}
+
+透過執行計畫分析，
+我們發現原始 U01 會先統計所有課程的
+評分與熱門標籤，最後才進行分頁。
+
+當使用標籤篩選時，
+相關子查詢重複掃描 Materialized CTE，
+造成大量暫存檔讀取。
+
+J28 因此設計替代查詢，
+將評分先依班次聚合，
+並僅為當前頁面的課程取得熱門標籤；
+標籤條件則改為陣列包含運算，
+避免反覆掃描相同結果。
+
+表~\ref{tab:query-opt}
+比較原查詢與替代寫法在 I1 下的結果。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{U01 查詢改寫結果（p95）}
+\label{tab:query-opt}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{案例} & \textbf{原查詢}
+& \textbf{替代寫法} & \textbf{改善} \\
+\midrule
+U01-all & 665.8 ms & 85.6 ms & 87\% \\
+U01-q & 652.3 ms & 80.7 ms & 88\% \\
+U01-tags & 38,826.3 ms & 162.3 ms & 99.6\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+替代寫法在三種情境下皆達到
+p95 小於 300 ms 的效能目標，
+而且不再產生暫存檔讀寫。
+
+此結果說明：
+當瓶頸來自重複聚合與不合理的查詢順序時，
+改寫 SQL 比新增索引更有效。
+替代寫法的等價性也透過合約測試
+及不同查詢參數比對進行驗證。
+
+\subsection{Transaction and Concurrency Control}
+
+系統使用 PostgreSQL Transaction
+維護寫入資料的原子性與一致性。
+
+一般寫入交易採用 \texttt{READ COMMITTED}，
+搭配 Row-level Lock、條件式 UPDATE
+及 Unique Constraint 處理併行衝突。
+
+依序執行多個查詢的唯讀 API，
+則使用 \texttt{REPEATABLE READ READ ONLY}，
+確保回應資料來自同一個 Snapshot，
+避免 Unrepeatable Read 與 Phantom。
+
+\subsubsection{代表性併行情境}
+
+表~\ref{tab:concurrency}
+整理主要併行控制機制。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{代表性交易與併行控制}
+\label{tab:concurrency}
+\begin{tabular}{
+  p{0.10\textwidth}
+  p{0.26\textwidth}
+  p{0.51\textwidth}
+}
+\toprule
+\textbf{ID} & \textbf{情境} & \textbf{控制方式} \\
+\midrule
+T-01 & 同時按讚
+& 複合主鍵防止重複；
+  原子更新計數，避免 Lost Update \\
+
+T-02 & 兩位 Admin 同時審核
+& \texttt{FOR UPDATE} 鎖定評價；
+  條件式更新狀態 \\
+
+T-03 & 同班次同時投稿成績
+& 鎖定班次，再檢查是否已有公開成績 \\
+
+T-04 & 作者修改與審核衝突
+& 比對 \texttt{updated\_at}，
+  使用樂觀鎖拒絕過時修改 \\
+
+T-05 & 課程整併
+& Advisory Lock 與固定列鎖順序，
+  避免漏記新評價及整併成環 \\
+
+T-06 & 審核與紀錄
+& 狀態更新與管理紀錄在同一交易，
+  任一步失敗全部回滾 \\
+
+T-07 & AI 摘要競爭更新
+& 比對摘要版本，
+  拒絕過時的背景工作結果 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{按讚的一致性}
+
+以 T-01 為例，
+\texttt{REMARK\_LIKE} 使用
+(\texttt{user\_id}, \texttt{remark\_id})
+作為複合主鍵。
+
+新增按讚時採用
+\texttt{ON CONFLICT DO NOTHING}，
+只有實際新增成功才將
+\texttt{REMARK.like\_count} 加一。
+
+計數使用單一 UPDATE，
+由 PostgreSQL 的列鎖保證更新依序進行，
+避免多人同時按讚造成 Lost Update。
+
+\subsubsection{審核交易與錯誤處理}
+
+在 T-02 中，兩位 Admin
+可能同時審核同一份 Pending 評價。
+
+系統先使用 \texttt{FOR UPDATE} 鎖定，
+並以條件式 UPDATE 再次確認狀態。
+先完成的交易成功，
+後到的交易回傳
+\texttt{409 state\_conflict}，
+不會產生重複審核紀錄。
+
+系統亦規定固定的跨表鎖定順序，
+遇到 Deadlock 或 Serialization Failure
+時最多重試三次。
+
+SSE 廣播與 MongoDB 行為事件
+只在 PostgreSQL 交易成功提交後執行，
+避免對外發布未提交的結果。
+
+依照專案測試紀錄，
+T-01 至 T-07 均設有多執行緒測試，
+並經重複執行驗證其併行行為。

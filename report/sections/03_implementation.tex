@@ -1,0 +1,321 @@
+
+\section{系統實作}
+
+\subsection{Data Sources and Population}
+
+NTUCDB 使用真實課程與公開評價資料，
+搭配可重現的合成資料完成資料庫建置。
+
+\subsubsection{資料來源與 ETL}
+
+課程、教師、系所及班次資料取自臺大課程網，
+包含 115-1、114-2 兩個完整學期，
+以及評價或成績資料引用的歷史班次。
+
+站外文章來自 PTT NTUcourse 版，
+僅保存原始網址、標題與發文時間等中繼資料。
+系統透過 Gemini 從適合的文章抽取四項評分與標籤，
+不將文章全文永久保存於資料庫。
+
+成績分布取自 Dcard 文章提供的 Google 表單統計，
+匯入前需確認課名、教師及學期
+能唯一對應到開課班次。
+
+使用者、站內評價、留言、收藏、按讚
+及管理紀錄則由固定亂數種子產生，
+用於驗證系統功能及模擬使用情境。
+
+資料匯入使用 Python ETL，
+依序執行課程建置、文章處理、
+合成資料生成、成績匯入及一致性檢查。
+
+\subsubsection{關聯式資料量}
+
+2026 年 11 月的資料建置結果
+如表~\ref{tab:pg-counts} 所示。
+完整 19 張資料表的筆數可參考
+\texttt{docs/report/data\_provenance.md}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{PostgreSQL 主要資料表筆數}
+\label{tab:pg-counts}
+\begin{tabular}{lr}
+\toprule
+\textbf{資料表} & \textbf{筆數} \\
+\midrule
+\texttt{course} & 8,306 \\
+\texttt{course\_term} & 11,388 \\
+\texttt{course\_offering} & 18,858 \\
+\texttt{remark} & 12,448 \\
+\texttt{external\_article} & 713 \\
+\texttt{grade\_report} & 2,795 \\
+\texttt{comment} & 20,000 \\
+\texttt{remark\_like} & 80,000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+其中 12,448 份評價包括 12,000 份合成站內評價，
+以及 448 份由 PTT 文章抽取的站外評價。
+
+PostgreSQL 整體儲存量約為 43.9 MB。
+資料量超過一萬筆的資料表包含
+開課班次、評價、留言及按讚等，
+滿足大量資料的測試需求。
+
+\subsubsection{MongoDB 資料量}
+
+MongoDB 的行為資料以固定種子生成，
+並於 2026 年 12 月 3 日寫入 Atlas。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{MongoDB 行為資料建置結果}
+\label{tab:mongo-counts}
+\begin{tabular}{lr}
+\toprule
+\textbf{Collection} & \textbf{筆數} \\
+\midrule
+\texttt{search\_events} & 200,000 \\
+\texttt{course\_view\_events} & 300,000 \\
+\texttt{interaction\_events} & 122,808 \\
+\midrule
+合計 & 622,808 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+MongoDB 的壓縮後資料量約為 60.9 MB，
+索引約為 57.5 MB。
+三個 Collection 的 Schema 驗證
+皆沒有發現不符合規格的文件。
+
+\subsection{Important SQL and NoSQL Queries}
+
+系統共實作 26 項查詢，
+完整 SQL、MongoDB Pipeline 與測試程式
+位於 \texttt{backend/app/sql/queries/}
+及 \texttt{backend/tests/queries/}。
+
+以下選出 12 項代表性功能，
+涵蓋前臺查詢、後臺管理、資料分析及 NoSQL。
+
+\subsubsection{前臺及管理功能}
+
+表~\ref{tab:user-queries} 列出五項
+直接支援使用者或管理者操作的 SQL 查詢。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{代表性使用者及管理功能}
+\label{tab:user-queries}
+\begin{tabular}{
+    p{0.10\textwidth}
+    p{0.24\textwidth}
+    p{0.53\textwidth}
+}
+\toprule
+\textbf{ID} & \textbf{功能} & \textbf{實作重點} \\
+\midrule
+U01 & 課程搜尋
+& 多條件篩選、歷史課名、
+  評價聚合、標籤及排序 \\
+
+U02 & 課程詳情
+& Recursive CTE 追蹤課程整併鏈，
+  回傳課程資訊與評分 \\
+
+U04 & 評價列表
+& 結合站內外評價，
+  處理匿名、標籤與分頁排序 \\
+
+U06 & 成績分布
+& 依開課班次查詢已公開成績資料，
+  保留多份投稿 \\
+
+B02 & 站外文章管理
+& 使用 JSONB 聚合已建立的評價，
+  找出尚待處理的文章 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+U01 是主要課程搜尋功能。
+它利用 Recursive CTE 處理課程整併，
+並結合課程、班次、評價及標籤資料，
+支援搜尋條件、分數門檻與排序。
+
+查詢以具名參數傳入篩選條件，
+避免直接拼接使用者輸入。
+對同時涉及多個一對多關係的統計，
+採取先分組再連接的方式，
+避免 JOIN 造成評價數量重複計算。
+
+U02 同樣使用遞迴查詢，
+處理多層課程整併的資料關係。
+當舊課程被併入新課程時，
+使用者仍可取得最終課程的資訊。
+
+B02 主要提供 Admin 處理站外文章。
+查詢利用 \texttt{JSONB\_AGG}
+組合文章已對應的開課班次，
+並根據有效評價數量判斷文章是否待處理。
+
+\subsubsection{分析查詢}
+
+表~\ref{tab:analysis-queries}
+整理七項分析功能，
+其中 N01 與 N02 使用 MongoDB。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{代表性資料分析查詢}
+\label{tab:analysis-queries}
+\begin{tabular}{
+    p{0.10\textwidth}
+    p{0.31\textwidth}
+    p{0.46\textwidth}
+}
+\toprule
+\textbf{ID} & \textbf{分析功能} & \textbf{主要計算} \\
+\midrule
+X01 & 甜度與高分比例落差
+& 比較平均甜度與成績高分比例 \\
+
+X02 & 教師跨學期品質趨勢
+& 依教師與學期聚合品質評分 \\
+
+X03 & 系所評價覆蓋率
+& 計算有評價的課程比例及互動量 \\
+
+X04 & 審核效率分析
+& 統計審核時間及待審積壓 \\
+
+X05 & 標籤共現分析
+& 計算標籤配對次數與 Lift \\
+
+N01 & 零結果搜尋詞
+& MongoDB 統計零結果次數、
+  比例及不同訪客數 \\
+
+N02 & 高瀏覽低評價課程
+& MongoDB 統計瀏覽，
+  PostgreSQL 統計評價 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+X01 將已公開評價的平均甜度
+與成績資料中 A+、A、A- 的比例比較，
+協助辨識主觀評價與實際成績分布的差異。
+
+X03 先計算各課程的公開評價及互動數量，
+再依系所聚合，避免留言與收藏
+同時連接後造成計數放大。
+
+X05 則透過標籤共現次數與 Lift，
+分析標籤之間是否有較強的關聯性。
+
+\subsubsection{代表性 SQL 實作}
+
+以 X01 為例，
+下列為原始 SQL 中計算甜度的部分：
+
+\begin{verbatim}
+SELECT
+    o.course_code,
+    COUNT(*) AS remark_count,
+    ROUND(AVG(r.sweetness_score), 2)
+        AS avg_sweetness
+FROM course_offering AS o
+JOIN remark AS r
+    ON r.offering_id = o.offering_id
+WHERE r.status = 'Published'
+GROUP BY o.course_code
+\end{verbatim}
+
+實際查詢還包含課程狀態、
+最少評價數門檻、最新成績投稿、
+高分比例計算及落差排序等邏輯。
+
+這裡只展示核心聚合片段，
+完整查詢見 \texttt{X01.sql}。
+
+\subsubsection{MongoDB Aggregation}
+
+N02 以 MongoDB 的
+\texttt{course\_view\_events} 為來源，
+依課號統計瀏覽量與不同訪客。
+
+核心 Aggregation Pipeline
+可簡化表示如下：
+
+\begin{verbatim}
+[
+  {
+    "$group": {
+      "_id": "$course_code",
+      "view_count": {"$sum": 1},
+      "visitors": {
+        "$addToSet": "$visitor_id"
+      }
+    }
+  },
+  {
+    "$project": {
+      "course_code": "$_id",
+      "view_count": 1,
+      "distinct_visitors": {
+        "$size": "$visitors"
+      }
+    }
+  }
+]
+\end{verbatim}
+
+完整查詢另包含時間範圍篩選、
+訪客數排序及 Top-N 限制。
+
+API 將 MongoDB 結果轉換成參數陣列，
+交給 \texttt{N02.sql}，
+以 PostgreSQL 計算已公開評價數，
+並處理課程整併後的課號對應。
+
+最後依不同訪客數與評價數進行排序，
+找出較值得鼓勵投稿的課程。
+
+\subsection{Execution and Data Validation}
+
+本專案將查詢程式與測試資料分離，
+每個查詢均有對應的合約測試，
+驗證輸入參數、回傳欄位、
+排序、計算結果與邊界情況。
+
+例如 U01 驗證多條件搜尋、
+空值排序及課程整併；
+B02 驗證待處理文章的判斷；
+N02 驗證舊課號的瀏覽能歸入最終課程。
+
+資料匯入後執行一致性檢查，
+包含按讚計數、評價與互動時間順序、
+成績審核規則、班次授課教師，
+以及歷史班次的引用關係。
+
+根據資料建置紀錄，
+2026 年 12 月 1 日的 19 項
+PostgreSQL 資料一致性檢查
+皆為 0 筆違反規則。
+
+重複執行 ETL 時，
+既有課程、文章與成績資料會被辨識並略過，
+避免重複匯入相同資料。
+
+上述結果驗證了資料建置流程的可重現性；
+各項查詢的實際執行時間
+則於後續效能分析章節說明。
+
