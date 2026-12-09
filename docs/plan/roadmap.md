@@ -580,6 +580,16 @@ J28 量測替代寫法並更新 `performance.md` 後，第一輪檢查（`docs/r
 | `performance.md` | 1.1、1.4 節等「保留到 J28 結束」「刪除後合計回到約 310 MB」的說法，由 P12 依本節更新 |
 | P12 的檢查 | 3.0.26 P11-2 的「實際刪除由 P12 的檢查確認」改為：P12 確認 `performance.md` 已寫明本節的保留期限與刪除責任，以及所有 branch 的儲存量合計仍在 1 GB 內 |
 
+### 3.0.34 P12 補做 D-05 的 Docker Compose（12/9）
+
+D-05 在 11/11 照建議定案（README 另提供 Docker Compose，在本機還原備份），但到 P11 都沒有實作。README 目前只寫連 Neon 與 MongoDB Atlas 的安裝方式，助教沒有本組的連線資訊，照 README 裝不起來。wangLJ1015 裁決如下：
+
+| 項目 | 結果 |
+|---|---|
+| 範圍 | P12 實作 D-05：新增 Docker Compose（PostgreSQL 與 MongoDB），在本機從 repo 內的 MVP 備份還原；README 把這條路徑寫成助教的安裝方式，Neon 與 Atlas 的路徑保留給組員 |
+| 順序 | 放在 P12 的最後：先完成 README 的其他部分、備份、MVP 量測與 `perf.py` 的修正，再做 Docker Compose |
+| P12 的關卡 | 「在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例」以 Docker Compose 的路徑驗證 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
@@ -875,7 +885,7 @@ J28 量測替代寫法並更新 `performance.md` 後，第一輪檢查（`docs/r
 
 ### P12 繳交準備
 
-- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）；`performance.md` 中 `perf` branch 的保留期限、刪除責任與儲存量改成和 3.0.33 一致。報告與影片不在範圍內（D-09）。
+- 工作：README（簡介、安裝、示例，含如何用產生腳本重現效能實驗的大量資料）；MVP 資料量的 `pg_dump` 與 `mongodump` 備份；系統面的繳交清單；依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標，結果寫進 `docs/report/performance.md`（3.0.28 P11-r2-3）；`scripts/perf.py export` 只匯出指定的設定（或拒絕 commit 不同的結果），並補上測試（3.0.32 J28-variants-r1-3）；`performance.md` 中 `perf` branch 的保留期限、刪除責任與儲存量改成和 3.0.33 一致；最後做 D-05 的 Docker Compose，在本機從備份還原（3.0.34）。報告與影片不在範圍內（D-09）。
 - 需要注意：GitHub 單檔上限 100 MB，備份超過時要用 Git LFS，或放在 GitHub Release 並在 README 附連結。
 - 關卡：在全新 clone 與乾淨環境中，完全照 README 從零裝起並成功跑示例；備份可完整還原，筆數一致；10 個以上功能的指令與實際程式碼一致。
 - 查核：逐條對照第 2 節中屬於系統的課程要求。
