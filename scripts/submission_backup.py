@@ -12,10 +12,14 @@
 create 的步驟：
 
 1. `pg_dump`（scripts/backup.py，純文字、不含擁有者與權限）到暫存檔，再逐行寫成 gzip。
-   寫入時清除 `app_user.password_hash`：不是 `!` 的值一律換成 `!`（和種子、合成資料相同，
-   bcrypt 的雜湊以 `$2` 開頭，所以任何密碼都比對不上）。repo 會公開，備份中不留任何人的
-   密碼雜湊；只改這一欄，筆數不變。還原後以 scripts/set_password.py 設定 Admin 的密碼。
-   各表的筆數直接由備份檔中 COPY 區塊的列數算出。
+   寫入時遮蔽 `app_user` 的兩個欄位（藍圖 3.0.35；repo 會公開）：
+   * `password_hash` 不是 `!` 的一律換成 `!`（和種子、合成資料相同，bcrypt 的雜湊以 `$2`
+     開頭，所以任何密碼都比對不上）。還原後以 scripts/set_password.py 設定 Admin 的密碼。
+   * `email` 不是 `<username>@ntucdb.invalid` 的一律換成這個值。合成資料本來就是這個格式，
+     所以實際改到的是合成資料以外的帳號（包括 admin1、admin2）。
+   只改這兩欄，筆數不變。各表的筆數直接由備份檔中 COPY 區塊的列數算出。
+   `--original-dir` 另外保留一份未遮蔽的備份（純文字 SQL 與同一份 MongoDB 封存檔），作為
+   production 的災難復原用；這個目錄必須不進版控（例如 wangLJ1015 本機的 data/backups/）。
 2. `mongodump --archive --gzip`（scripts/mongo_backup.py）。本機沒有 MongoDB Database Tools 時，
    改用 compose.yaml 同一個 mongo 映像檔中的 mongodump（Docker）；連線字串一樣寫在只有自己
    讀得到的暫存設定檔，不出現在命令列。dump 前後各數一次各集合的筆數，兩次相同才寫入
@@ -56,6 +60,7 @@ MANIFEST = "manifest.json"
 # compose.yaml 的 mongo 服務用同一個映像檔（測試核對兩者一致）
 MONGO_IMAGE = "mongo:8.0.20"
 REDACTED = "!"
+EMAIL_DOMAIN = "@ntucdb.invalid"
 
 COPY_RE = re.compile(r"^COPY public\.(\w+) \((.*)\) FROM stdin;$")
 
@@ -71,11 +76,13 @@ class BackupError(Exception):
 
 def redact_dump(lines: Iterable[str]) -> Iterator[str | dict[str, Any]]:
     """逐行處理 pg_dump 的純文字輸出。產生處理後的每一行，最後產生一個統計 dict：
-    {"tables": {表: 列數}, "redacted_passwords": n}。"""
+    {"tables": {表: 列數}, "redacted_passwords": n, "redacted_emails": n}。"""
     counts: dict[str, int] = {}
     redacted = 0
+    redacted_emails = 0
     table: str | None = None
     hash_index: int | None = None
+    user_index = email_index = 0
     for line in lines:
         content = line.rstrip("\r\n")
         if table is None:
@@ -84,6 +91,9 @@ def redact_dump(lines: Iterable[str]) -> Iterator[str | dict[str, Any]]:
                 table = match.group(1)
                 columns = [c.strip().strip('"') for c in match.group(2).split(",")]
                 hash_index = columns.index("password_hash") if table == "app_user" else None
+                if table == "app_user":
+                    user_index = columns.index("username")
+                    email_index = columns.index("email")
                 counts[table] = 0
             yield line
             continue
@@ -99,11 +109,15 @@ def redact_dump(lines: Iterable[str]) -> Iterator[str | dict[str, Any]]:
             if fields[hash_index] not in (REDACTED, "\\N"):
                 fields[hash_index] = REDACTED
                 redacted += 1
+            email = f"{fields[user_index]}{EMAIL_DOMAIN}"
+            if fields[email_index] != email:
+                fields[email_index] = email
+                redacted_emails += 1
             line = "\t".join(fields) + ending
         yield line
     if table is not None:
         raise BackupError(f"備份檔在 {table} 的 COPY 區塊中途結束")
-    yield {"tables": counts, "redacted_passwords": redacted}
+    yield {"tables": counts, "redacted_passwords": redacted, "redacted_emails": redacted_emails}
 
 
 def write_redacted_gzip(source: Path, output: Path) -> dict[str, Any]:
@@ -180,9 +194,9 @@ def mongo_dump(output: Path, env_file: str | None) -> str:
 
 
 def mongo_counts(env_file: str | None) -> dict[str, int]:
-    from app.behavior import COLLECTIONS
-
     from pymongo.errors import PyMongoError
+
+    from app.behavior import COLLECTIONS
 
     target = mongotools.load_target("dev", env_file)
     client = mongotools.connect(target.mongo_uri)
@@ -212,9 +226,28 @@ def file_info(path: Path) -> dict[str, Any]:
     return {"file": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
 
 
+def is_versioned_location(path: Path) -> bool:
+    """path 在這個 repo 裡、而且沒有被 .gitignore 忽略時為 True（不在 repo 裡為 False）。"""
+    probe = path / "ntucdb_probe.sql"
+    try:
+        relative = probe.resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        return False
+    result = subprocess.run(
+        ["git", "check-ignore", "-q", relative.as_posix()],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode != 0
+
+
 def cmd_create(args: argparse.Namespace) -> int:
     if not args.env_file:
         raise BackupError("請以 --env-file 指定來源的設定檔，例如 --env-file .env.prod")
+    original_dir = Path(args.original_dir).resolve() if args.original_dir else None
+    if original_dir is not None and is_versioned_location(original_dir):
+        raise BackupError(f"{original_dir} 會進版控；未遮蔽的備份只能放在不進版控的目錄")
     BACKUP_DIR.mkdir(exist_ok=True)
     pg_out, mongo_out = BACKUP_DIR / PG_FILE, BACKUP_DIR / MONGO_FILE
     existing = [p.name for p in (pg_out, mongo_out) if p.exists()]
@@ -228,6 +261,8 @@ def cmd_create(args: argparse.Namespace) -> int:
         versions = dump_versions(plain)
         tmp_pg = tmp_dir / PG_FILE
         stats = write_redacted_gzip(plain, tmp_pg)
+        if "app_user" not in stats["tables"]:
+            raise BackupError("備份中沒有 app_user 的資料，無法確認已遮蔽帳號資料")
         before = mongo_counts(args.env_file)
         tmp_mongo = tmp_dir / MONGO_FILE
         how = mongo_dump(tmp_mongo, args.env_file)
@@ -236,6 +271,16 @@ def cmd_create(args: argparse.Namespace) -> int:
             raise BackupError(
                 f"mongodump 期間集合的筆數有變動（{before} → {after}）；請停止後端的寫入後重跑"
             )
+        originals = []
+        if original_dir is not None:
+            stamp = started.strftime("%Y%m%dT%H%M%SZ")
+            original_dir.mkdir(parents=True, exist_ok=True)
+            for src, name in (
+                (plain, f"ntucdb_pg_unredacted_{stamp}.sql"),
+                (tmp_mongo, f"ntucdb_mongo_{stamp}.archive.gz"),
+            ):
+                shutil.copyfile(src, original_dir / name)
+                originals.append(str(original_dir / name))
         shutil.move(tmp_pg, pg_out)
         shutil.move(tmp_mongo, mongo_out)
     manifest = {
@@ -247,13 +292,21 @@ def cmd_create(args: argparse.Namespace) -> int:
             "pg_dump_version": versions.get("pg_dump"),
             "tables": stats["tables"],
             "redacted_passwords": stats["redacted_passwords"],
+            "redacted_emails": stats["redacted_emails"],
         },
-        "mongodb": {**file_info(mongo_out), "tool": how, "collections": after},
+        "mongodb": {
+            **file_info(mongo_out),
+            "tool": how,
+            "database": mongotools.load_target("dev", args.env_file).db_name,
+            "collections": after,
+        },
     }
     (BACKUP_DIR / MANIFEST).write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    for path in originals:
+        print(f"未遮蔽的備份（不進版控，災難復原用）：{path}")
     return 0
 
 
@@ -321,6 +374,10 @@ def main(argv: list[str] | None = None) -> int:
         "--env-file", help="create：來源（例如 .env.prod）；verify：還原的對象（預設 .env）"
     )
     parser.add_argument("--replace", action="store_true", help="create：取代 backups/ 中既有的備份")
+    parser.add_argument(
+        "--original-dir",
+        help="create：另外保留未遮蔽的備份的目錄（必須不進版控，例如 data/backups）",
+    )
     args = parser.parse_args(argv)
     try:
         return cmd_create(args) if args.command == "create" else cmd_verify(args)

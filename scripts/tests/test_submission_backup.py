@@ -17,7 +17,7 @@ DUMP = (
     "COPY public.app_user (user_id, username, email, password_hash, account_status, created_at)"
     " FROM stdin;\n"
     "1\tsystem\tsystem@ntucdb.invalid\t!\tActive\t2026-11-01\n"
-    "2\tadmin1\tadmin1@ntucdb.invalid\t$2b$12$abcdefghijklmnopqrstuv\tActive\t2026-11-01\n"
+    "2\tadmin1\twang@example.com\t$2b$12$abcdefghijklmnopqrstuv\tActive\t2026-11-01\n"
     "3\tsyn_u00001\tsyn_u00001@ntucdb.invalid\t!\tActive\t2026-11-02\n"
     "\\.\n"
     "\n"
@@ -37,23 +37,41 @@ def run(text: str) -> tuple[str, dict]:
     return "".join(items), stats
 
 
-def test_redacts_only_real_password_hashes_and_counts_rows() -> None:
+def test_redacts_password_hashes_and_real_emails_and_counts_rows() -> None:
+    """藍圖 3.0.35：只改 password_hash 與 email 兩欄，筆數不變。"""
     out, stats = run(DUMP)
-    assert stats == {"tables": {"app_user": 3, "remark": 2, "bookmark": 0}, "redacted_passwords": 1}
-    assert "$2b$" not in out
+    assert stats == {
+        "tables": {"app_user": 3, "remark": 2, "bookmark": 0},
+        "redacted_passwords": 1,
+        "redacted_emails": 1,
+    }
+    assert "$2b$" not in out and "example.com" not in out
     assert "2\tadmin1\tadmin1@ntucdb.invalid\t!\tActive\t2026-11-01\n" in out
     # 其他行一字不改
-    assert out.replace("$2b$12$abcdefghijklmnopqrstuv", "!") == DUMP.replace(
-        "$2b$12$abcdefghijklmnopqrstuv", "!"
+    expected = DUMP.replace("$2b$12$abcdefghijklmnopqrstuv", "!").replace(
+        "wang@example.com", "admin1@ntucdb.invalid"
     )
+    assert out == expected
     assert len(out.splitlines()) == len(DUMP.splitlines())
+
+
+def test_column_order_comes_from_the_copy_header() -> None:
+    dump = (
+        "COPY public.app_user (email, password_hash, username) FROM stdin;\n"
+        "a@b.c\t$2b$x\tsomeone\n"
+        "\\.\n"
+    )
+    out, stats = run(dump)
+    assert "someone@ntucdb.invalid\t!\tsomeone\n" in out
+    assert (stats["redacted_passwords"], stats["redacted_emails"]) == (1, 1)
 
 
 def test_handles_windows_line_endings() -> None:
     out, stats = run(DUMP.replace("\n", "\r\n"))
     assert stats["tables"] == {"app_user": 3, "remark": 2, "bookmark": 0}
-    assert stats["redacted_passwords"] == 1
-    assert "\t!\tActive\t2026-11-01\r\n" in out and "$2b$" not in out
+    assert stats["redacted_passwords"] == 1 and stats["redacted_emails"] == 1
+    assert "2\tadmin1\tadmin1@ntucdb.invalid\t!\tActive\t2026-11-01\r\n" in out
+    assert "$2b$" not in out
 
 
 def test_rejects_a_truncated_dump() -> None:
@@ -66,9 +84,9 @@ def test_write_redacted_gzip_and_dump_versions(tmp_path: Path) -> None:
     source.write_text(DUMP, encoding="utf-8")
     out = tmp_path / "out.sql.gz"
     stats = sb.write_redacted_gzip(source, out)
-    assert stats["redacted_passwords"] == 1
+    assert stats["redacted_passwords"] == 1 and stats["redacted_emails"] == 1
     text = gzip.decompress(out.read_bytes()).decode("utf-8")
-    assert "$2b$" not in text and text.count("\n") == DUMP.count("\n")
+    assert "$2b$" not in text and "example.com" not in text and text.count("\n") == DUMP.count("\n")
     # mtime=0：同樣的內容產生同樣的檔案
     again = tmp_path / "again.sql.gz"
     sb.write_redacted_gzip(source, again)
@@ -112,3 +130,11 @@ def test_docker_api_role_grants_match_api_role_script() -> None:
     for template in api_role.GRANTS:
         statement = template.format(schema="public", role="ntucdb_api") + ";"
         assert statement in script, statement
+
+
+def test_original_backups_must_not_be_versioned(tmp_path: Path) -> None:
+    """未遮蔽的備份只能放在不進版控的地方（3.0.35）。"""
+    assert sb.is_versioned_location(REPO_ROOT / "backups")
+    assert sb.is_versioned_location(REPO_ROOT / "docs")
+    assert not sb.is_versioned_location(REPO_ROOT / "data" / "backups")
+    assert not sb.is_versioned_location(tmp_path)

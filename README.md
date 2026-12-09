@@ -124,7 +124,7 @@ npm ci --prefix frontend
 
 ### 6. 設定 Admin 的密碼
 
-備份中所有帳號的密碼欄都是無法比對的值，所以要先為業務經營者帳號 `admin1`、`admin2` 設定密碼（輸入兩次，不會顯示在畫面上；至少 8 個字元）。一般使用者直接在網站上註冊。
+備份中所有帳號的密碼欄都是無法比對的值（藍圖 3.0.35），所以要先為業務經營者帳號 `admin1` 設定密碼才能使用後臺；`admin2` 也一併設定（輸入兩次，不會顯示在畫面上；至少 8 個字元）。一般使用者直接在網站上註冊。
 
 ```bash
 uv run --project backend python scripts/set_password.py admin1
@@ -134,7 +134,7 @@ uv run --project backend python scripts/set_password.py admin1
 uv run --project backend python scripts/set_password.py admin2
 ```
 
-兩位 Admin 都要設定：Admin 不能審核自己寫的評價與成績，併行控制的展示也要兩位 Admin。
+`admin2` 用在 Admin 不能審核自己寫的評價與成績時，以及併行控制的展示（兩位 Admin 同時審核）。
 
 ### 7. 啟動系統
 
@@ -207,7 +207,7 @@ curl "http://localhost:8000/api/departments"
 | [`backups/ntucdb_mongo.archive.gz`](backups/) | MongoDB：`ntucdb` 資料庫的三個集合，含文件、索引與 validator（`mongodump --archive --gzip`） |
 
 - 備份的時間點、各表與各集合的筆數、SHA-256，以及產生備份的指令見 [`backups/README.md`](backups/README.md)。
-- 使用者與互動是合成資料；備份中所有帳號的密碼欄都改成無法比對的值，不含任何人的密碼雜湊。
+- 使用者與互動是合成資料。repo 會公開，所以備份遮蔽了帳號資料（藍圖 3.0.35）：所有帳號的密碼欄都改成無法比對的 `!`，合成資料以外的帳號（包括 `admin1`、`admin2`）的信箱改成 `<帳號>@ntucdb.invalid`；只改這兩欄，筆數不變。所以還原後要先依第 6 步設定 Admin 的密碼才能使用後臺。
 - Docker Compose 第一次啟動時自動還原（上面第 3 步）。要還原到其他空的資料庫時，`.env` 指向目標後執行：
 
   ```bash
@@ -215,7 +215,7 @@ curl "http://localhost:8000/api/departments"
   ```
 
   ```bash
-  uv run --project backend python scripts/mongo_restore.py backups/ntucdb_mongo.archive.gz
+  uv run --project backend python scripts/mongo_restore.py backups/ntucdb_mongo.archive.gz --source-db <backups/manifest.json 的 mongodb.database>
   ```
 
   兩支腳本都只寫入空的資料庫，目標已有資料時直接拒絕。需要 PostgreSQL 用戶端工具（`psql`，主版本 18 以上）與 MongoDB Database Tools（`mongorestore` 100.3 以上）；不在 `PATH` 時，把環境變數 `PG_BIN`、`MONGO_TOOLS_BIN` 設為它們所在的目錄。
@@ -314,7 +314,7 @@ uv run --project backend python scripts/backup.py
 uv run --project backend python scripts/mongo_backup.py
 ```
 
-關聯式資料庫備份為純文字 SQL 檔，MongoDB 備份為 gzip 壓縮的封存檔。繳交用的 `backups/` 另外以 `scripts/submission_backup.py` 產生（[`backups/README.md`](backups/README.md)）。
+關聯式資料庫備份為純文字 SQL 檔，MongoDB 備份為 gzip 壓縮的封存檔。繳交用的 `backups/` 另外以 `scripts/submission_backup.py` 產生，遮蔽帳號資料後才放進 repo；未遮蔽的備份只留在 wangLJ1015 本機的 `data/backups/`，作為 production 的災難復原用（藍圖 3.0.35，[`backups/README.md`](backups/README.md)）。
 
 ## 套件版本
 
@@ -418,7 +418,7 @@ uv run --project backend python scripts/etl.py all
 **從備份還原**（同樣只能寫入空的資料庫）：
 
 ```bash
-uv run --project backend python scripts/mongo_restore.py backups/ntucdb_mongo.archive.gz
+uv run --project backend python scripts/mongo_restore.py backups/ntucdb_mongo.archive.gz --source-db <backups/manifest.json 的 mongodb.database>
 ```
 
 沒有 `.env` 時可以直接執行 `mongorestore --uri=<連線字串> --archive=<封存檔> --gzip --nsInclude="ntucdb.*"`。
