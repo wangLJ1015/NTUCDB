@@ -41,12 +41,23 @@
   },
   {
     "$group": {
-      "_id": "$course_code",
-      "view_count": {
-        "$sum": 1
+      "_id": {
+        "course_code": "$course_code",
+        "visitor_id": "$visitor_id"
       },
-      "visitors": {
-        "$addToSet": "$visitor_id"
+      "views": {
+        "$sum": 1
+      }
+    }
+  },
+  {
+    "$group": {
+      "_id": "$_id.course_code",
+      "view_count": {
+        "$sum": "$views"
+      },
+      "distinct_visitors": {
+        "$sum": 1
       }
     }
   },
@@ -55,9 +66,7 @@
       "_id": 0,
       "course_code": "$_id",
       "view_count": 1,
-      "distinct_visitors": {
-        "$size": "$visitors"
-      }
+      "distinct_visitors": 1
     }
   },
   {
