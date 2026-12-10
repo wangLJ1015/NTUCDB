@@ -44,44 +44,51 @@ WITH eligible_courses AS (
             OR dept_code = %(dept_code)s::text
         )
 ),
-course_offerings AS (
-    SELECT o.course_code, o.offering_id
-    FROM course_offering AS o
-    JOIN eligible_courses AS c
-        ON c.course_code = o.course_code
-),
-remark_stats AS (
-    SELECT
-        o.course_code,
-        count(*) AS remark_count,
-        round(avg(r.sweetness_score), 2) AS avg_sweetness
-    FROM course_offerings AS o
-    JOIN remark AS r
-        ON r.offering_id = o.offering_id
-    WHERE r.status = 'Published'
-    GROUP BY o.course_code
-    HAVING count(*) >= %(min_remarks)s::int
-),
 latest_grades AS (
-    SELECT DISTINCT ON (o.offering_id)
-        o.course_code,
-        o.offering_id,
+    -- 每個班次最新一份 Published 成績（BR-39）。只看成績所屬的班次，不必先列出所有班次。
+    SELECT DISTINCT ON (gr.offering_id)
+        gr.offering_id,
         COALESCE(gr.pct_a_plus, 0)
             + COALESCE(gr.pct_a, 0)
             + COALESCE(gr.pct_a_minus, 0) AS offering_high_grade_pct
-    FROM course_offerings AS o
-    JOIN grade_report AS gr
-        ON gr.offering_id = o.offering_id
+    FROM grade_report AS gr
     WHERE gr.status = 'Published'
-    ORDER BY o.offering_id, gr.submitted_at DESC, gr.report_id DESC
+    ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
 ),
 grade_stats AS (
     SELECT
-        course_code,
+        o.course_code,
         count(*) AS graded_offering_count,
-        round(avg(offering_high_grade_pct), 2) AS high_grade_pct
-    FROM latest_grades
+        round(avg(lg.offering_high_grade_pct), 2) AS high_grade_pct
+    FROM latest_grades AS lg
+    JOIN course_offering AS o
+        ON o.offering_id = lg.offering_id
+    JOIN eligible_courses AS c
+        ON c.course_code = o.course_code
+    GROUP BY o.course_code
+),
+offering_remarks AS (
+    -- 只取有成績的課程的班次（含沒有成績的班次：評價數與甜度看整門課），每個班次一列小計。
+    SELECT
+        o.course_code,
+        count(*) AS remark_count,
+        sum(r.sweetness_score) AS sweetness_sum
+    FROM grade_stats AS g
+    JOIN course_offering AS o
+        ON o.course_code = g.course_code
+    JOIN remark AS r
+        ON r.offering_id = o.offering_id
+    WHERE r.status = 'Published'
+    GROUP BY o.course_code, o.offering_id
+),
+remark_stats AS (
+    SELECT
+        course_code,
+        sum(remark_count)::bigint AS remark_count,
+        round(sum(sweetness_sum)::numeric / sum(remark_count), 2) AS avg_sweetness
+    FROM offering_remarks
     GROUP BY course_code
+    HAVING sum(remark_count) >= %(min_remarks)s::int
 ),
 ranked_courses AS (
     SELECT

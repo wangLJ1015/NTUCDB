@@ -614,6 +614,18 @@ P12 在 production 上做唯讀的 MVP 量測時，N02 的 MongoDB 部分失敗�
 | 驗證 | N02 的合約測試通過；合併後 P12 rebase 到 `main`，由 wangLJ1015 重跑 `perf_mvp.py measure`，確認在 production 資料量上不再超過記憶體上限 |
 | SuperYoruko | 在 PR 上審閱，並在 12/16 現場展示時能說明原寫法超過記憶體、改寫後不會的原因。PR 的合併不等審閱；有意見時之後在她的 `sql/` 分支修改（H-01 照舊） |
 
+### 3.0.37 J28 的替代寫法換進查詢檔：H-01、H-11 的例外（12/10）
+
+P12 在 production 上的 MVP 量測（`performance.md` 第 8 節）中，唯一未達目標的是 U01 的標籤篩選（p95 705.9 ms，目標 200 ms），原因是 J28 的替代寫法還沒換進查詢檔（`performance.md` 7.7 節）。J28 的三個替代寫法在 `perf` branch 上逐案例比對，回傳結果與原查詢完全相同（含順序），而且全部比原查詢快（`docs/report/perf/j28/results.md`）。距繳交只剩幾天，wangLJ1015 裁決：比較好且穩定的替代寫法先換上線。
+
+| 項目 | 結果 |
+|---|---|
+| 換進查詢檔 | `U01_page_tags`（SuperYoruko 的 U01：p95 −83%～−99.6%，並解決 MVP 量測唯一未達標的案例）、`X01_graded_first`（MC-Chiang-777 的 X01：中位數 −46%～−52%）、`X02_preagg`（wangLJ1015 的 X02：中位數 −27%）。只把 `scripts/perf_variants/` 中各檔 `-- BEGIN SQL`／`-- END SQL` 之間的內容換進 `backend/app/sql/queries/` 對應查詢檔的同一段，參數與回傳欄位不變；查詢檔標記以外的內容不動 |
+| 不換 | `U04_keyset`：需要上一頁最後一列當游標，要改 API 與前端的分頁參數（`api_spec.md`），不是直接替換；U04 已達目標，差距只有幾 ms |
+| 執行者 | 由另一個實作者 session 在獨立的分支與 PR（`fix/J28-adopt-variants`，`Refs #30`）處理，不併入 P12 的 PR（H-10）。三個查詢檔的合約測試都要通過；`scripts/perf_variants/README.md` 註明這三個寫法已換進查詢檔 |
+| P12 | 合併後 P12 併入 `main`，由 wangLJ1015 重跑 `perf_mvp.py measure`，`performance.md` 第 6.3、7.7、8 節依新的結果更新，之後再跑 P12 的關卡 |
+| 組員 | SuperYoruko、MC-Chiang-777 在 PR 上審閱，並在 12/16 現場展示時能說明自己查詢的新寫法為什麼比較快（J28 的完成條件）；合併不等審閱，有意見時之後在自己的 `sql/` 分支修改（H-01 照舊） |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
