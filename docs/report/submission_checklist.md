@@ -15,7 +15,7 @@
 | 關聯式資料庫至少 10 張表 | 19 張表 | `backend/migrations/0001_schema.sql`、`0004_course_term.sql`、`docs/figures/fig5_relational_schema.png` |
 | 至少一張表上萬筆資料，盡量使用真實資料 | 課程網 115-1、114-2 全部班次（`course_offering` 約 1.9 萬筆）、PTT 站外評價、Dcard 成績表單為真實資料；使用者與互動為合成資料（`remark_like` 8 萬筆）。各表筆數見 `backups/manifest.json` | `docs/report/data_provenance.md`、`backups/README.md` |
 | 效能分析放入大量資料 | `perf` branch 約 300 萬筆 `REMARK_LIKE`，以固定種子的產生腳本重現；MVP 資料量另外量測各查詢的目標 | `docs/report/performance.md`、`backend/etl/perfdata.py`、`scripts/perf.py`、`scripts/perf_mvp.py`、`README.md`「重現效能實驗的大量資料」 |
-| 建立索引 | 主鍵、Unique、外鍵基本索引；效能分析採用的 partial + covering 索引 I1 | `backend/migrations/0001_schema.sql`、`0005_perf_indexes.sql`、`performance.md` 第 4～6 節 |
+| 建立索引 | 主鍵、Unique、外鍵基本索引；效能分析採用的 partial + covering 索引 I1。production 直到 12/10 才套用 0005（I1），MVP 量測是在沒有 I1 時進行、已全部達標，所以不重量；繳交的備份在套用後重新匯出（藍圖 3.0.38） | `backend/migrations/0001_schema.sql`、`0005_perf_indexes.sql`、`performance.md` 第 4～6 節 |
 | 交易管理與併行控制 | 每個寫入是一個交易（`READ COMMITTED`），以列鎖、條件式 `UPDATE`、樂觀鎖與交易層級的 advisory lock 處理 T-01～T-07；衝突回 HTTP 409 | `backend/app/writes/`、`docs/spec/transactions.md`、`backend/tests/api/`（每個併行情境以多執行緒重複 20 輪） |
 | 刪除以 status 欄位處理，不無差別 Cascade | 主檔、評價、留言、帳號都用狀態欄位；Cascade 只用在資料字典核准、離開所屬資料就沒有意義的列（`ADMIN`、`REMARK_TAG`、收藏、按讚、評價子類別、`OFFERING_INSTRUCTOR`） | `docs/spec/data_dictionary.md`、`docs/spec/design_rationale.md`、`docs/spec/state_machines.md` |
 | 只涵蓋一般使用者與業務經營者 | 訪客、註冊使用者、Admin（由後臺把註冊使用者設為 Admin） | `docs/spec/business_rules.md` |

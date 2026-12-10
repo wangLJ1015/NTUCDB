@@ -426,6 +426,8 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 
 這個 migration 可以重複執行。`perf` branch 已經有這個索引。
 
+**production 的實際狀態**：P11、J28 合併後，production 一直沒有套用 0005，P12 第一輪檢查才發現（`docs/reviews/P12-r1.md` 建議 1）。所以第 8 節兩次 MVP 量測時，production 都**沒有 I1**。12/10 量測後由 wangLJ1015 以上面的指令套用（藍圖 3.0.38），繳交的備份 `backups/` 也在套用後重新匯出，所以現在 production、備份與 migration 0001～0005 一致。
+
 ### 6.5 另外觀察到、沒有實作的事
 
 - `remark` 的資料頁是滿的，所以按讚的 `like_count` 更新幾乎都不是 HOT 更新（5 節）。把 `remark` 的 fillfactor 調低（例如 90）可以讓更新留在原頁，但這是 schema 的儲存參數，要經 wangLJ1015 同意（H-07），也還沒有量測，這裡只記錄觀察。
@@ -446,7 +448,7 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
   | [`X01_graded_first.sql`](../../scripts/perf_variants/X01_graded_first.sql) | X01（MC-Chiang-777） | 實作者；藍圖 3.0.31 J28-2 對 H-01 的例外，由 MC-Chiang-777 審閱 |
   | [`U04_keyset.sql`](../../scripts/perf_variants/U04_keyset.sql) | U04（MC-Chiang-777） | 實作者；藍圖 3.0.27 對 H-01 的例外（4.4 節） |
 
-- **量了哪些設定**：只量 `baseline`（migration 0001～0004）與 `adopted`（加上 0005 的 I1）。替代寫法比的是「同樣的索引下，原寫法與替代寫法的差別」，`adopted` 是正式環境的索引，`baseline` 用來看替代寫法是否依賴 I1。I2、I3 已經不採用（6.2 節），沒有重量。
+- **量了哪些設定**：只量 `baseline`（migration 0001～0004）與 `adopted`（加上 0005 的 I1）。替代寫法比的是「同樣的索引下，原寫法與替代寫法的差別」，`adopted` 是 migration 0005 規定的索引（production 直到 12/10 才補上，6.4 節），`baseline` 用來看替代寫法是否依賴 I1。I2、I3 已經不採用（6.2 節），沒有重量。
 
   ```bash
   uv run --project backend python scripts/perf.py measure --env-file .env.perf --config baseline --config adopted
@@ -561,6 +563,7 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
   | 第一次 | `0f9b928` | 05:24～05:28 | U01、X01、X02 是原寫法；N02 已依 3.0.36 修正 | [`perf/mvp-0f9b928/`](perf/mvp-0f9b928/) |
   | 第二次 | `0f72d2e` | 06:54～06:58 | U01、X01、X02 換成 J28 的替代寫法（3.0.37，PR #142），其他查詢檔不變 | [`perf/mvp/`](perf/mvp/) |
 
+- **索引：兩次量測時 production 都還沒有 I1。** production 一直沒有套用 migration 0005（6.4 節），計畫中用到的是外鍵基本索引 `ix_remark_offering_id`，不是 I1（例如 [`perf/mvp/plans/U01-all.txt`](perf/mvp/plans/U01-all.txt) 第 139 行）。12/10 量測後才由 wangLJ1015 補上（藍圖 3.0.38）。21 個訂有 MVP 目標的查詢在沒有 I1 時已全部達標，所以補上 I1 之後不重量；本節的數字是「只有 migration 0001～0004 的索引」時的結果。
 - **資料量**：兩次都是 `pg_database_size` 40,255,488 bytes，各表筆數和 `backups/manifest.json` 相同（`remark` 12,448、`remark_like` 80,000 等），MongoDB 三個集合合計 622,838 筆，案例參數也相同。這和 12/7 從 `main` 開出 `perf` 時的大小與筆數（1.2 節、`perf/load.json` 的 `before`）完全相同。
 - **程序**和第 2 節相同：每個案例先暖機 2 次，再以 `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)` 量資料庫端的執行時間。查詢檔的目標寫 p95 的（使用者操作與後臺列表）連續執行 20 次取 p95，寫中位數的（分析）執行 7 次取中位數；另外跑一次 `TIMING ON` 留下計畫全文，並不加 `EXPLAIN` 直接執行 10 次量用戶端時間。S01 的目標沒有寫統計量，以較嚴格的 p95 判定。
 - **MongoDB**（N01、N02）只量用戶端時間：和 API 一樣經由 `MongoQueryRunner` 執行查詢檔，暖機 2 次後執行 7 次取中位數，包含到 Atlas 的網路往返，所以比資料庫端的時間保守。N02 的 SQL 部分以 MongoDB 部分的結果當參數，和 API-60 相同。
