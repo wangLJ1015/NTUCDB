@@ -1,6 +1,6 @@
 # 效能分析
 
-> 藍圖 P11（任務 J27）；裁決見藍圖 3.0.26、3.0.27（儲存量額度依 3.0.27 P11-3）。對最複雜的查詢比較有無索引，涵蓋每位組員的調校對象（wangLJ1015：X02；SuperYoruko：U01；MC-Chiang-777：U04、X01）。組員的替代寫法在 J28 以同一套工具、在同一個 `perf` branch 上量測（第 7 節；數據在 [`perf/j28/`](perf/j28/)，量測 commit `03526f7`）。
+> 藍圖 P11（任務 J27）；裁決見藍圖 3.0.26、3.0.27（儲存量額度依 3.0.27 P11-3）。對最複雜的查詢比較有無索引，涵蓋每位組員的調校對象（wangLJ1015：X02；SuperYoruko：U01；MC-Chiang-777：U04、X01）。組員的替代寫法在 J28 以同一套工具、在同一個 `perf` branch 上量測（第 7 節；數據在 [`perf/j28/`](perf/j28/)，量測 commit `03526f7`）。P12 另外在 MVP 資料量上量測全部 26 個查詢的效能目標（第 8 節；數據在 [`perf/mvp/`](perf/mvp/)，量測 commit `0f72d2e`，替代寫法換進查詢檔之前的量測在 [`perf/mvp-0f9b928/`](perf/mvp-0f9b928/)）。
 > 原始數據在 [`perf/`](perf/)：[`perf/results.md`](perf/results.md) 是 `scripts/perf.py export` 由原始結果產生的完整表格，[`perf/plans/`](perf/plans/) 是每個案例、每組索引設定（與替代寫法）的 `EXPLAIN (ANALYZE, BUFFERS)` 全文。本文件只摘錄。
 > 正式數據的量測 commit 是 `b49e0f8`（工作目錄乾淨），2026-12-07 11:59～13:22 UTC。之後對 `scripts/perf.py` 的更動只有兩行註解（額度的說法依 3.0.27 P11-3 更正），不影響量測。第一輪檢查前的量測（commit `be29a87`，07:56～08:26 UTC）保留在 [`perf/run-be29a87/`](perf/run-be29a87/)，只用來核對可重現性（2.3 節）。
 
@@ -10,7 +10,8 @@
 
 - wangLJ1015 從 Neon 的 `main` 另開 `perf` branch（PostgreSQL 18.7），連線放在不進版控的 `.env.perf`（`--env-file` 慣例，藍圖 3.0.3 P4-1）。量測工具只連這個設定檔的 `DATABASE_URL_DIRECT`，只讀設定檔本身的值，shell 中的 `DATABASE_URL_DIRECT` 等環境變數不會蓋過它；與 `.env`、`.env.prod` 中任何一個資料庫或環境變數中的資料庫相同時拒絕執行。
 - 主資料庫（`main`）與其他 branch 不受影響，維持 MVP 資料量；P11 沒有對它們寫入任何資料。
-- **`perf` branch 保留到 J28 結束**（藍圖 3.0.26 P11-2）：J28 在同一個 `perf` branch 上量測替代寫法，不重開。J28 量測完成、數據寫進本文件後，**由 wangLJ1015 在 Neon console 刪除**，並在 J28 的 Issue（#30）留言確認；實際刪除由 P12 的檢查確認。
+- **`perf` branch 保留到課程評分結束**（藍圖 3.0.33，更正 3.0.26 P11-2 原先「J28 量完就刪除」的做法）：J28 已在同一個 `perf` branch 上量測替代寫法；助教之後可能要求重現效能實驗，而 `main` 的資料之後還會變動（例如 12/16 現場展示的寫入），直接保留 `perf` 是最確定能重現原數據的做法。**課程評分結束後由 wangLJ1015 在 Neon console 刪除。**
+- **儲存量的優先順序**：免費方案整個專案共用 1 GB（1.4 節）。評分結束前，儲存量逼近 1 GB 時**優先刪除 `perf`**，確保 production（`main`）的寫入不受影響，尤其是 12/16 的現場展示；刪除後改以產生腳本重現（1.2 節；本機以 Docker 重現的步驟見 `README.md`「重現效能實驗的大量資料」），並在 J28 的 Issue（#30）留言。
 
 ### 1.2 大量資料的產生與重現條件
 
@@ -34,7 +35,7 @@
 uv run --project backend python scripts/perf.py load --env-file .env.perf --as-of "2026-12-07 07:08:15.680950+00:00"
 ```
 
-這些條件是依程式邏輯整理的；重新產生一份 300 萬筆的資料來比對，需要另一個 branch 與一倍的儲存量，這次沒有做。
+這些條件是依程式邏輯整理的；重新產生一份 300 萬筆的資料來比對，需要另一個 branch 與一倍的儲存量，這次沒有做。P12 的繳交備份（`backups/`，12/10 套用 0005 後匯出）各表筆數和上表的 `before` 相同，12/10 套用 I1 之前量測時 production 的 `pg_database_size` 也相同（8.1 節），可以作為重現的起點；README 寫了在本機 Docker 重現的步驟。
 
 寫入花了 208 秒，加上 `VACUUM ANALYZE` 共 211 秒。新增的筆數（`load.json`）：
 
@@ -83,14 +84,16 @@ uv run --project backend python scripts/perf.py load --env-file .env.perf --as-o
 | branch | console 的 Storage | 說明 |
 |---|---:|---|
 | `main`（production） | 64.27 MB | |
-| `perf` | 518.68 MB | P11 的大量資料，保留到 J28 結束（1.1 節） |
+| `perf` | 518.68 MB | P11 的大量資料，保留到課程評分結束（1.1 節） |
 | `test` | 52 MB | 約略值 |
 | 開發 branch（3 個） | 約 64 MB × 3 ≈ 192 MB | 約略值：wangLJ1015 提供的是「各約 64 MB」，沒有各自的精確數字 |
 | **合計** | **約 827 MB** | 在專案共用的 1 GB 內 |
 
 - 合計中 `test` 與開發 branch 是約略值，所以合計也是約略值；即使開發 branch 各多 10%，合計仍在 1 GB 內。
 - console 的數字比資料庫內的 `pg_database_size`（下表，量測結束後 498.7 MB）大約 20 MB，因為 console 另外計入 WAL 等歷史資料。判定額度以 console 為準。
-- 刪除 `perf` 之後（J28 結束，1.1 節），合計會回到約 310 MB。
+- 保留 `perf` 時合計約 830 MB，仍在 1 GB 內（藍圖 3.0.33）。評分結束後刪除 `perf`，合計會回到約 310 MB；評分結束前若逼近 1 GB，依 1.1 節先刪除 `perf`。
+
+**P12 的再確認（2026-12-10）**：wangLJ1015 在 Neon console 讀取所有 branch 的儲存量**合計為 709 MB**，由協調者轉交。這次只讀了合計值，各 branch 的明細沒有重新讀取，所以上表仍是 12/7 的明細，無法從 709 MB 分出 `perf` 等各 branch 的大小。合計仍在專案共用的 1 GB 內（藍圖 3.0.33）。709 MB 比 12/7 的約略合計（約 827 MB）少，但因為沒有明細，這次不推論是哪個 branch 變小。
 
 **量測期間 `perf` 的大小**。下表是資料庫內的 `pg_database_size`；量測期間每組設定記錄三個時間點（建立索引後、寫入量測的交易中 `ROLLBACK` 前、量完），完整數字見 `perf/results.md` 的「儲存量」（該表四捨五入到 0.1 MB）。
 
@@ -117,7 +120,7 @@ uv run --project backend python scripts/perf.py check   --env-file .env.perf   #
 uv run --project backend python scripts/perf.py load    --env-file .env.perf   # 灌入大量資料（1.2 節；重現時加 --as-of）
 uv run --project backend python scripts/perf.py counts  --env-file .env.perf   # 各表筆數與儲存量
 uv run --project backend python scripts/perf.py measure --env-file .env.perf   # 量測每組索引設定（中斷時加 --resume）
-uv run --project backend python scripts/perf.py export                         # 結果輸出到 docs/report/perf/
+uv run --project backend python scripts/perf.py export                         # 結果輸出到 docs/report/perf/（--config 只匯出指定的設定）
 ```
 
 每一組索引設定（第 3 節）都依下列步驟量測：
@@ -404,14 +407,14 @@ CREATE INDEX IF NOT EXISTS ix_remark_published_offering_scores ON remark (offeri
 
 依 `query_catalog.md` 1.1 的指標：
 
-| 查詢 | 指標 | 目標 | 結果（所有索引設定） |
-|---|---|---|---|
-| U01 | p95 | < 300 ms | **未達成**：一般搜尋 0.58～0.66 s，標籤篩選 37～38 s |
-| U04 | p95（前 10 頁） | < 300 ms | 達成：26 ms 以下 |
-| X01 | 中位數 | < 2 s | 達成：56～73 ms |
-| X02 | 中位數 | < 2 s | 達成：5～77 ms |
+| 查詢 | 指標 | 目標 | P11 的原查詢（所有索引設定） | 目前的查詢檔（12/10 起，`adopted`） |
+|---|---|---|---|---|
+| U01 | p95 | < 300 ms | **未達成**：一般搜尋 0.58～0.66 s，標籤篩選 37～38 s | 達成：一般搜尋 80.7～85.6 ms，標籤篩選 162.3 ms |
+| U04 | p95（前 10 頁） | < 300 ms | 達成：26 ms 以下 | 同左（查詢檔沒有換） |
+| X01 | 中位數 | < 2 s | 達成：56～73 ms | 達成：30.8 ms |
+| X02 | 中位數 | < 2 s | 達成：5～77 ms | 達成：1.1～44.8 ms |
 
-**U01 在 `perf` 的資料量下達不到目標**，原因在查詢的寫法與溢寫到磁碟的暫存結果，不是缺索引（4.2 節），交給 J28。J28 的替代寫法 `U01_page_tags.sql` 在相同的資料與索引下達到目標（p95：一般搜尋 81～86 ms、標籤篩選 162 ms，7.2 節）；換進查詢檔之前，API 執行的仍是原查詢（7.7 節）。
+**U01 的原查詢在 `perf` 的資料量下達不到目標**，原因在查詢的寫法與溢寫到磁碟的暫存結果，不是缺索引（4.2 節），交給 J28。J28 的替代寫法 `U01_page_tags.sql` 在相同的資料與索引下達到目標（7.2 節）。依藍圖 3.0.37，U01、X01、X02 的替代寫法已在 12/10 換進查詢檔（PR #142），換進去的內容和 J28 量測的替代寫法逐字相同，所以右欄（7.2 節 `adopted` 的數字）就是目前 API 執行的查詢在 `perf` 上的表現；四個調校對象都達到目標。U04 的 keyset 寫法沒有換（7.7 節）。
 
 ### 6.4 套用到其他資料庫
 
@@ -423,6 +426,8 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 
 這個 migration 可以重複執行。`perf` branch 已經有這個索引。
 
+**production 的實際狀態**：P11、J28 合併後，production 一直沒有套用 0005，P12 第一輪檢查才發現（`docs/reviews/P12-r1.md` 建議 1）。所以第 8 節兩次 MVP 量測時，production 都**沒有 I1**。12/10 量測後由 wangLJ1015 以上面的指令套用（藍圖 3.0.38），繳交的備份 `backups/` 也在套用後重新匯出，所以現在 production、備份與 migration 0001～0005 一致。
+
 ### 6.5 另外觀察到、沒有實作的事
 
 - `remark` 的資料頁是滿的，所以按讚的 `like_count` 更新幾乎都不是 HOT 更新（5 節）。把 `remark` 的 fillfactor 調低（例如 90）可以讓更新留在原頁，但這是 schema 的儲存參數，要經 wangLJ1015 同意（H-07），也還沒有量測，這裡只記錄觀察。
@@ -430,7 +435,7 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 
 ## 7 J28：組員的替代寫法
 
-依藍圖 3.0.26 P11-2，J28 在同一個 `perf` branch、同一份資料上量測替代寫法；數據寫進本節之後，由 wangLJ1015 在 Neon console 刪除 `perf` branch（1.1 節）。
+依藍圖 3.0.26 P11-2，J28 在同一個 `perf` branch、同一份資料上量測替代寫法。`perf` branch 依 3.0.33 保留到課程評分結束，之後由 wangLJ1015 在 Neon console 刪除（1.1 節）。
 
 ### 7.1 寫法、量測範圍與條件
 
@@ -443,12 +448,14 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
   | [`X01_graded_first.sql`](../../scripts/perf_variants/X01_graded_first.sql) | X01（MC-Chiang-777） | 實作者；藍圖 3.0.31 J28-2 對 H-01 的例外，由 MC-Chiang-777 審閱 |
   | [`U04_keyset.sql`](../../scripts/perf_variants/U04_keyset.sql) | U04（MC-Chiang-777） | 實作者；藍圖 3.0.27 對 H-01 的例外（4.4 節） |
 
-- **量了哪些設定**：只量 `baseline`（migration 0001～0004）與 `adopted`（加上 0005 的 I1）。替代寫法比的是「同樣的索引下，原寫法與替代寫法的差別」，`adopted` 是正式環境的索引，`baseline` 用來看替代寫法是否依賴 I1。I2、I3 已經不採用（6.2 節），沒有重量。
+- **量了哪些設定**：只量 `baseline`（migration 0001～0004）與 `adopted`（加上 0005 的 I1）。替代寫法比的是「同樣的索引下，原寫法與替代寫法的差別」，`adopted` 是 migration 0005 規定的索引（production 直到 12/10 才補上，6.4 節），`baseline` 用來看替代寫法是否依賴 I1。I2、I3 已經不採用（6.2 節），沒有重量。
 
   ```bash
   uv run --project backend python scripts/perf.py measure --env-file .env.perf --config baseline --config adopted
   uv run --project backend python scripts/perf.py export --export-dir docs/report/perf/j28
   ```
+
+  P12 起 `export` 要加 `--config baseline --config adopted`，只匯出這兩組；`.perf/results/` 中若還留著其他 commit 的結果（例如 P11 的 I1～I3），不會混進來，不同 commit 的結果也不能一起匯出（藍圖 3.0.32 J28-variants-r1-3）。J28 匯出時 `.perf/results/` 只有這兩組，所以 `perf/j28/` 沒有混入其他結果。
 
 - **程序**：和第 2 節相同（每組設定先 `VACUUM ANALYZE`；暖機 2 次；U 開頭的案例 20 次取 p95，X 開頭的 7 次取中位數；`TIMING OFF`；另跑一次 `TIMING ON` 留下計畫全文）。原查詢與替代寫法在同一組設定、同一條連線中依序量測。每個替代寫法先和原查詢比對回傳的結果（含順序），**2 組設定 × 11 個案例，22 組的結果全部相同**。
 - **原始數據**：[`perf/j28/results.md`](perf/j28/results.md)（完整表格）與 [`perf/j28/plans/`](perf/j28/plans/)（計畫全文，檔名 `<案例>__<設定>__<寫法>.txt`）。另外匯出到子目錄，`perf/` 中 P11 的完整結果（第 3～6 節的依據）沒有被覆蓋。
@@ -534,8 +541,80 @@ uv run --project backend python scripts/migrate.py --env-file .env.prod
 - 前 10 頁：只有 `adopted` 的 U04-top-score-p10 與 U04-typical-newest 兩種寫法的範圍不重疊，`baseline` 下都重疊。U04-typical-newest 是第 1 頁，兩種寫法讀的頁數相同（745 頁），P11 也沒有這個差異（2.3 對 2.4 ms）；所以和 4.4 節一樣，前 10 頁視為沒有差別，不據此下結論。
 - 慢的原因依 P11-r2-1 更正（4.3、4.4 節）：偏斜資料讓 planner 把評價估成幾十列，選了不保留索引順序的 Bitmap Heap Scan，而且 `internal_review` 的 join 在 `LIMIT` 之前。要不要換成 keyset，由 MC-Chiang-777 決定（3.0.27）；換的話 API-13 的分頁參數也要改。
 
-### 7.7 換進查詢檔之前
+### 7.7 換進查詢檔（藍圖 3.0.37）
 
-- 替代寫法只在 `scripts/perf_variants/`，API 仍執行 `backend/app/sql/queries/` 的原查詢，所以第 6.3 節的結論（U01 在 `perf` 上沒有達到目標）對目前的系統仍成立，直到組員把替代寫法換進查詢檔。
-- 換進查詢檔時，要在自己的 `sql/` 分支提交，並跑該查詢的合約測試（H-01）。U01 的替代寫法依賴「REMARK 互斥且完全特化」這條 trigger 來算 `internal_count`，換進去的人要能說明這個依據。
-- J28 的完成條件是每人能說明自己調校對象的替代寫法快或慢的原因（`tasks.md` J28）；7.3～7.6 節是依執行計畫整理的說明，供審閱時對照。
+- **已換進**：`U01_page_tags`、`X01_graded_first`、`X02_preagg` 在 12/10 換進 `backend/app/sql/queries/` 的 U01、X01、X02（PR #142，由另一個實作者依 3.0.37 對 H-01、H-11 的例外處理）。只換查詢檔中 `-- BEGIN SQL` 與 `-- END SQL` 之間的內容，參數與回傳欄位不變，三個查詢檔的合約測試都通過。換進去的內容和 `scripts/perf_variants/` 中量測的寫法逐字相同，所以 7.2～7.5 節的數字與說明就是目前 API 執行的查詢。
+- **沒有換**：`U04_keyset`。keyset 分頁要以上一頁最後一列當游標，要改 API-13 與前端的分頁參數，不是直接替換；U04 已達到目標，前 10 頁的差距在變動範圍內（7.6 節）。
+- **MVP 資料量的結果**：換進之後在 production 上重量，U01、X01、X02 都比原查詢快，U01 的標籤篩選也達到 MVP 的目標（8.2 節）。
+- U01 的新寫法依賴「REMARK 互斥且完全特化」這條 trigger 來算 `internal_count`（7.3 節）。SuperYoruko、MC-Chiang-777 在 PR 上審閱，並在 12/16 現場展示時說明自己查詢的新寫法為什麼比較快（J28 的完成條件，`tasks.md` J28）；之後要修改時仍在自己的 `sql/` 分支提交（H-01）。
+
+## 8 MVP 資料量的效能目標（P12）
+
+> 藍圖 3.0.28 P11-r2-3：依 `query_catalog.md` 1.1，在 MVP 資料量上量測各查詢的效能目標。第 3～7 節只量 `perf` branch 上的調校對象，本節補上全部 26 個查詢。量了兩次：第一次在 J28 的替代寫法換進查詢檔之前，第二次在換進之後（藍圖 3.0.37）。目前的結果是第二次：完整表格在 [`perf/mvp/results.md`](perf/mvp/results.md)，計畫全文在 [`perf/mvp/plans/`](perf/mvp/plans/)；第一次保留在 [`perf/mvp-0f9b928/`](perf/mvp-0f9b928/) 作為對照。
+
+### 8.1 環境與程序
+
+- **資料庫**：production（Neon `main`，PostgreSQL 18.7）與 production 的 MongoDB Atlas。依 3.0.35，由 wangLJ1015 以 `.env.prod` 執行 [`scripts/perf_mvp.py`](../../scripts/perf_mvp.py) `measure`，實作者沒有讀取連線資訊。
+- **不寫入 production**（3.0.28）：PostgreSQL 連線一開始就 `SET default_transaction_read_only = on`，確認生效後才量測，每個案例量完再確認一次；只執行查詢檔本身與它的 `EXPLAIN ANALYZE`，以及挑選案例參數的幾個 `SELECT`；不建索引，也不做 `VACUUM`／`ANALYZE`。MongoDB 只執行 N01、N02 的 aggregation pipeline。
+- **兩次量測**（工作目錄都乾淨）：
+
+  | | commit | 時間（2026-12-10，UTC） | 查詢檔 | 結果 |
+  |---|---|---|---|---|
+  | 第一次 | `0f9b928` | 05:24～05:28 | U01、X01、X02 是原寫法；N02 已依 3.0.36 修正 | [`perf/mvp-0f9b928/`](perf/mvp-0f9b928/) |
+  | 第二次 | `0f72d2e` | 06:54～06:58 | U01、X01、X02 換成 J28 的替代寫法（3.0.37，PR #142），其他查詢檔不變 | [`perf/mvp/`](perf/mvp/) |
+
+- **索引：兩次量測時 production 都還沒有 I1。** production 一直沒有套用 migration 0005（6.4 節），計畫中用到的是外鍵基本索引 `ix_remark_offering_id`，不是 I1（例如 [`perf/mvp/plans/U01-all.txt`](perf/mvp/plans/U01-all.txt) 第 139 行）。12/10 量測後才由 wangLJ1015 補上（藍圖 3.0.38）。21 個訂有 MVP 目標的查詢在沒有 I1 時已全部達標，所以補上 I1 之後不重量；本節的數字是「只有 migration 0001～0004 的索引」時的結果。
+- **資料量**：兩次都是 `pg_database_size` 40,255,488 bytes，各表筆數和 `backups/manifest.json` 相同（`remark` 12,448、`remark_like` 80,000 等），MongoDB 三個集合合計 622,838 筆，案例參數也相同。這和 12/7 從 `main` 開出 `perf` 時的大小與筆數（1.2 節、`perf/load.json` 的 `before`）完全相同。
+- **程序**和第 2 節相同：每個案例先暖機 2 次，再以 `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)` 量資料庫端的執行時間。查詢檔的目標寫 p95 的（使用者操作與後臺列表）連續執行 20 次取 p95，寫中位數的（分析）執行 7 次取中位數；另外跑一次 `TIMING ON` 留下計畫全文，並不加 `EXPLAIN` 直接執行 10 次量用戶端時間。S01 的目標沒有寫統計量，以較嚴格的 p95 判定。
+- **MongoDB**（N01、N02）只量用戶端時間：和 API 一樣經由 `MongoQueryRunner` 執行查詢檔，暖機 2 次後執行 7 次取中位數，包含到 Atlas 的網路往返，所以比資料庫端的時間保守。N02 的 SQL 部分以 MongoDB 部分的結果當參數，和 API-60 相同。
+- **案例參數**和 API、後臺分析頁的預設值相同（第 1 頁、`limit` 為 20＋1、分析頁的日期區間等）；依資料而定的值取評價最多的課程（`EnvE7001`）、評價數排名第 100 的課程、收藏最多的使用者、留言最多的評價、admin1。
+
+### 8.2 結果
+
+時間單位為 ms；「指標」是判定目標用的統計量，「目前」是第二次量測。只訂 `perf` 目標的查詢（U04、X01、X02、X03、X05）在 MVP 上沒有目標，表中列出 MVP 的數字供參考，它們在 `perf` 上的結果見第 4、6、7 節。
+
+| 查詢 | 案例 | 指標 | 換進前（第一次） | 目前 | MVP 目標 | 目前達到 |
+|---|---|---|---:|---:|---:|---|
+| A01 | 以帳號查詢 | p95 | 0.5 | 0.4 | 20 | 是 |
+| A02 | Admin 的身分 | p95 | 0.1 | 0.1 | 10 | 是 |
+| M01 | 系所列表 | p95 | 3.2 | 2.9 | 50 | 是 |
+| M02 | 教師搜尋「王」 | p95 | 2.5 | 2.2 | 50 | 是 |
+| M03 | 115-1、關鍵字「微積分」 | p95 | 4.0 | 5.3 | 50 | 是 |
+| **U01** | 不給條件（API 預設） | p95 | 78.0 | **39.4** | 200 | 是 |
+| **U01** | 關鍵字「微積分」 | p95 | 65.3 | **33.3** | 200 | 是 |
+| **U01** | 標籤「涼課」「甜課」且平均 ≥ 3.5 | p95 | **705.9**（未達到） | **45.0** | 200 | 是 |
+| U02 | 評價最多的課程 | p95 | 3.1 | 3.1 | 50 | 是 |
+| U03 | 評價最多的課程 | p95 | 24.0 | 23.2 | 100 | 是 |
+| U04 | 評價最多的課程，依時間第 1 頁 | p95 | 6.7 | 5.8 | （只訂 perf） | — |
+| U04 | 評價最多的課程，依讚數第 1 頁 | p95 | 7.5 | 6.8 | （只訂 perf） | — |
+| U04 | 評價數排名第 100 的課程 | p95 | 2.4 | 2.8 | （只訂 perf） | — |
+| U05 | 留言最多的評價 | p95 | 5.2 | 4.9 | 50 | 是 |
+| U06 | 評價最多的課程 | p95 | 0.1 | 0.1 | 100 | 是（8.3 節） |
+| U07 | 收藏最多的使用者 | p95 | 5.5 | 5.1 | 100 | 是 |
+| U08 | 收藏最多的使用者 | p95 | 3.2 | 2.2 | 100 | 是 |
+| B01 | 待審評價佇列 | p95 | 17.1 | 14.4 | 200 | 是 |
+| B02 | 站外文章管理 | p95 | 3.0 | 2.8 | 200 | 是 |
+| B03 | 待審成績 | p95 | 8.2 | 3.2 | 200 | 是 |
+| B04 | 管理紀錄（不加條件） | p95 | 50.7 | 47.2 | 200 | 是 |
+| B05 | 整併預覽 | p95 | 16.0 | 18.0 | 200 | 是 |
+| S01 | 一批 20 門課 | p95 | 67.8 | 70.5 | 2,000 | 是 |
+| **X01** | 後臺預設 | 中位數 | 19.9 | **12.7** | （只訂 perf） | — |
+| **X02** | 後臺預設 | 中位數 | 14.0 | **11.0** | （只訂 perf） | — |
+| X03 | 113～114 學年度 | 中位數 | 16.4 | 16.6 | （只訂 perf） | — |
+| X04 | 最近 28 天、每週 | 中位數 | 25.2 | 24.7 | 3,000 | 是 |
+| X05 | 後臺預設 | 中位數 | 28.2 | 28.2 | （只訂 perf） | — |
+| N01 | 最近 30 天（MongoDB，用戶端） | 中位數 | 210.9 | 238.7 | 1,000 | 是 |
+| N02 | MongoDB 部分（用戶端） | 中位數 | 250.9 | 305.3 | 1,000 | 是 |
+| N02 | SQL 部分 | p95 | 4.2 | 4.1 | 300 | 是 |
+
+- **21 個訂有 MVP 目標的查詢目前全部達到目標。** 第一次量測唯一沒有達到的 U01 標籤篩選，在替代寫法換進查詢檔後從 p95 705.9 ms 降到 45.0 ms。只訂 `perf` 目標的五個查詢在 MVP 上都在 30 ms 以內。
+- 粗體的三個查詢檔換了寫法，都比原寫法快：U01 −49%～−94%、X01 −36%、X02 −21%。其他查詢檔沒有改，兩次讀到的頁數（`shared hit` 中位數）全部相同，時間的差異（例如 M03 4.0 對 5.3 ms、B03 8.2 對 3.2 ms）是量測之間的變動，不是寫法造成的。
+- 所有案例的 `shared read` 中位數都是 0，量到的是熱快取的時間（2.1 節）。
+- N02 的 MongoDB 部分第一次量時（修正前）因為 `$group` 超過記憶體上限而失敗（`OperationFailure` code 292），已依藍圖 3.0.36 修正查詢檔（PR #140），兩次量測都是修正後的版本。N01、N02 的用戶端時間第二次比第一次多約 30～55 ms，兩個查詢檔都沒有改，這是到 Atlas 的網路往返的變動。
+
+### 8.3 說明
+
+- **U01 的標籤篩選為什麼變快**。原寫法的標籤條件是對 `tag_counts` CTE 的相關子查詢，CTE 被 materialize 成沒有索引的暫存結果，每一門候選課程都要從頭重掃一次（4.2 節）：第一次量測的計畫中重掃了 1,505 次、每次過濾掉約 8,238 列，`TIMING ON` 時這段 Nested Loop 佔了全部 1,157 ms 中的約 1,130 ms（[`perf/mvp-0f9b928/plans/U01-tags.txt`](perf/mvp-0f9b928/plans/U01-tags.txt) 第 75、89～104 行）。MVP 上這份暫存結果只有 841 kB、留在記憶體，所以沒有 `perf` 上的 temp read，但重掃的次數仍讓它超過目標。新寫法（7.3 節第 1、3 點）只讀指定的標籤，每門課收成一個陣列後比對一次，不再重掃；每門課的前幾個標籤（`top_tags`）也只為這一頁的課程計算，計畫中唯一的 SubPlan 只對回傳的 21 列各執行一次（[`perf/mvp/plans/U01-tags.txt`](perf/mvp/plans/U01-tags.txt) 第 133～136 行）。讀到的頁數從 4,033 降到 2,028，`TIMING ON` 的整體時間是 47.7 ms。U01 不加標籤條件的兩個案例讀到的頁數略多（856 → 1,039、1,268 → 1,596），時間仍減半：原寫法先為全部課程數完標籤才取一頁，新寫法只為這一頁計算（7.3 節第 1 點），分數也改成先依班次小計再加總（第 2 點）。
+- **U06 的案例回傳 0 列**：評價最多的課程（`EnvE7001`）沒有任何成績投稿，所以這個案例只量到「沒有成績」時的成本（0.1 ms），不能代表有成績的課程；有成績的課程這次沒有另外量。`grade_report` 全部只有 2,795 筆，所以預期仍遠低於 100 ms 的目標，但這點沒有量測依據。
+- **用戶端時間**比資料庫端多約 80 ms，是到 Neon 的網路往返與結果傳輸（2.2 節）。U05 的用戶端中位數超過 800 ms，但資料庫端不到 5 ms：這份評價有 708 則留言，查詢把所有留言一次組成一個 JSON 陣列回傳（計畫第 83 行），時間主要花在結果的傳輸。是否要分頁顯示留言是 API 與畫面的設計，不在本節範圍。
+- **重現**：`uv run --project backend python scripts/perf_mvp.py measure --env-file <MVP 資料庫的設定檔>`，再以 `export` 輸出到 `docs/report/perf/mvp/`。工具只做唯讀查詢，所以也可以對 Docker Compose 還原的本機資料庫執行；時間會因機器而不同。

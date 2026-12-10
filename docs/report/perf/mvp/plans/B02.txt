@@ -1,0 +1,48 @@
+Limit  (cost=211.56..211.61 rows=21 width=210) (actual time=3.367..3.372 rows=21.00 loops=1)
+  Buffers: shared hit=1348
+  ->  Sort  (cost=211.56..213.34 rows=713 width=210) (actual time=3.365..3.369 rows=21.00 loops=1)
+        Sort Key: a.crawled_at DESC NULLS LAST, a.article_id
+        Sort Method: top-N heapsort  Memory: 42kB
+        Buffers: shared hit=1348
+        ->  Hash Left Join  (cost=161.75..192.33 rows=713 width=210) (actual time=2.988..3.211 rows=713.00 loops=1)
+              Hash Cond: (a.article_id = rs.article_id)
+              Buffers: shared hit=1348
+              ->  Seq Scan on external_article a  (cost=0.00..25.13 rows=713 width=137) (actual time=0.009..0.064 rows=713.00 loops=1)
+                    Buffers: shared hit=18
+              ->  Hash  (cost=156.32..156.32 rows=435 width=48) (actual time=2.974..2.975 rows=448.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 82kB
+                    Buffers: shared hit=1330
+                    ->  Subquery Scan on rs  (cost=141.09..156.32 rows=435 width=48) (actual time=1.582..2.893 rows=448.00 loops=1)
+                          Buffers: shared hit=1330
+                          ->  GroupAggregate  (cost=141.09..151.97 rows=435 width=48) (actual time=1.581..2.852 rows=448.00 loops=1)
+                                Group Key: er.article_id
+                                Buffers: shared hit=1330
+                                ->  Sort  (cost=141.09..142.18 rows=435 width=36) (actual time=1.555..1.580 rows=448.00 loops=1)
+                                      Sort Key: er.article_id, o.offering_id, r.remark_id
+                                      Sort Method: quicksort  Memory: 49kB
+                                      Buffers: shared hit=1330
+                                      ->  Merge Join  (cost=0.85..122.03 rows=435 width=36) (actual time=0.029..1.500 rows=448.00 loops=1)
+                                            Merge Cond: (r.remark_id = er.remark_id)
+                                            Buffers: shared hit=1330
+                                            ->  Nested Loop  (cost=0.58..2390.88 rows=12077 width=28) (actual time=0.021..1.308 rows=449.00 loops=1)
+                                                  Buffers: shared hit=1324
+                                                  ->  Index Scan using pk_remark on remark r  (cost=0.29..738.38 rows=12077 width=16) (actual time=0.010..0.127 rows=449.00 loops=1)
+                                                        Filter: ((status)::text <> 'Deleted'::text)
+                                                        Index Searches: 1
+                                                        Buffers: shared hit=10
+                                                  ->  Memoize  (cost=0.30..0.40 rows=1 width=20) (actual time=0.001..0.001 rows=1.00 loops=449)
+                                                        Cache Key: r.offering_id
+                                                        Cache Mode: logical
+                                                        Hits: 11  Misses: 438  Evictions: 0  Overflows: 0  Memory Usage: 54kB
+                                                        Buffers: shared hit=1314
+                                                        ->  Index Scan using pk_course_offering on course_offering o  (cost=0.29..0.39 rows=1 width=20) (actual time=0.001..0.001 rows=1.00 loops=438)
+                                                              Index Cond: (offering_id = r.offering_id)
+                                                              Index Searches: 438
+                                                              Buffers: shared hit=1314
+                                            ->  Index Scan using pk_external_review on external_review er  (cost=0.27..28.99 rows=448 width=16) (actual time=0.006..0.088 rows=448.00 loops=1)
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=6
+Planning:
+  Buffers: shared hit=24
+Planning Time: 1.010 ms
+Execution Time: 3.441 ms

@@ -1,0 +1,90 @@
+Merge Join  (cost=2624.36..3296.00 rows=2 width=160) (actual time=23.974..31.431 rows=10.00 loops=1)
+  Merge Cond: (b_1.period_start = b.period_start)
+  Buffers: shared hit=326
+  CTE buckets
+    ->  Function Scan on generate_series gs  (cost=0.00..0.09 rows=2 width=16) (actual time=0.008..0.012 rows=5.00 loops=1)
+          Filter: ((gs AT TIME ZONE 'Asia/Taipei'::text) < '2026-12-10 16:00:00+00'::timestamp with time zone)
+  CTE items
+    ->  Append  (cost=1718.66..2314.77 rows=12199 width=50) (actual time=9.743..16.339 rows=12174.00 loops=1)
+          Buffers: shared hit=326
+          ->  Hash Left Join  (cost=1718.66..2182.73 rows=12000 width=50) (actual time=9.741..15.133 rows=12000.00 loops=1)
+                Hash Cond: (r.remark_id = fd.remark_id)
+                Buffers: shared hit=291
+                ->  Hash Join  (cost=436.37..808.92 rows=12000 width=25) (actual time=2.597..5.833 rows=12000.00 loops=1)
+                      Hash Cond: (ir.remark_id = r.remark_id)
+                      Buffers: shared hit=192
+                      ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..341.33 rows=12000 width=8) (actual time=0.011..1.075 rows=12000.00 loops=1)
+                            Heap Fetches: 0
+                            Index Searches: 1
+                            Buffers: shared hit=36
+                      ->  Hash  (cost=280.48..280.48 rows=12448 width=25) (actual time=2.579..2.579 rows=12448.00 loops=1)
+                            Buckets: 16384  Batches: 1  Memory Usage: 896kB
+                            Buffers: shared hit=156
+                            ->  Seq Scan on remark r  (cost=0.00..280.48 rows=12448 width=25) (actual time=0.008..1.306 rows=12448.00 loops=1)
+                                  Buffers: shared hit=156
+                ->  Hash  (cost=1147.29..1147.29 rows=10800 width=23) (actual time=7.135..7.136 rows=11062.00 loops=1)
+                      Buckets: 16384  Batches: 1  Memory Usage: 733kB
+                      Buffers: shared hit=99
+                      ->  Subquery Scan on fd  (cost=983.98..1147.29 rows=10800 width=23) (actual time=2.992..6.052 rows=11062.00 loops=1)
+                            Buffers: shared hit=99
+                            ->  Unique  (cost=983.98..1039.29 rows=10800 width=31) (actual time=2.990..4.943 rows=11062.00 loops=1)
+                                  Buffers: shared hit=99
+                                  ->  Sort  (cost=983.98..1011.64 rows=11062 width=31) (actual time=2.988..3.723 rows=11062.00 loops=1)
+                                        Sort Key: ml.remark_id, ml.action_at, ml.log_id
+                                        Sort Method: quicksort  Memory: 903kB
+                                        Buffers: shared hit=99
+                                        ->  Seq Scan on moderation_log ml  (cost=0.00..240.99 rows=11062 width=31) (actual time=0.013..1.312 rows=11062.00 loops=1)
+                                              Filter: ((action)::text = ANY ('{Approve,Reject}'::text[]))
+                                              Rows Removed by Filter: 297
+                                              Buffers: shared hit=99
+          ->  Hash Left Join  (cost=1.04..71.05 rows=199 width=50) (actual time=0.033..0.282 rows=174.00 loops=1)
+                Hash Cond: (g.reviewer_id = a.admin_id)
+                Filter: ((a.user_id IS NULL) OR (a.user_id <> g.submitter_id))
+                Buffers: shared hit=35
+                ->  Seq Scan on grade_report g  (cost=0.00..68.94 rows=200 width=41) (actual time=0.019..0.238 rows=174.00 loops=1)
+                      Filter: ((reviewer_id IS NOT NULL) OR ((status)::text <> 'Published'::text))
+                      Rows Removed by Filter: 2621
+                      Buffers: shared hit=34
+                ->  Hash  (cost=1.02..1.02 rows=2 width=16) (actual time=0.009..0.009 rows=2.00 loops=1)
+                      Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                      Buffers: shared hit=1
+                      ->  Seq Scan on admin a  (cost=0.00..1.02 rows=2 width=16) (actual time=0.007..0.007 rows=2.00 loops=1)
+                            Buffers: shared hit=1
+  ->  GroupAggregate  (cost=309.45..309.98 rows=4 width=88) (actual time=23.239..23.904 rows=10.00 loops=1)
+        Group Key: b_1.period_start, "*VALUES*".column1
+        Buffers: shared hit=326
+        ->  Sort  (cost=309.45..309.51 rows=27 width=57) (actual time=23.225..23.324 rows=2164.00 loops=1)
+              Sort Key: b_1.period_start, "*VALUES*".column1
+              Sort Method: quicksort  Memory: 215kB
+              Buffers: shared hit=326
+              ->  Hash Right Join  (cost=0.17..308.81 rows=27 width=57) (actual time=9.779..22.944 rows=2164.00 loops=1)
+                    Hash Cond: (i.item_type = "*VALUES*".column1)
+                    Join Filter: ((i.decided_at >= b_1.period_start) AND (i.decided_at < b_1.period_end))
+                    Rows Removed by Join Filter: 58714
+                    Buffers: shared hit=326
+                    ->  CTE Scan on items i  (cost=0.00..243.98 rows=12199 width=49) (actual time=9.744..18.730 rows=12174.00 loops=1)
+                          Storage: Memory  Maximum Storage: 786kB
+                          Buffers: shared hit=326
+                    ->  Hash  (cost=0.12..0.12 rows=4 width=48) (actual time=0.022..0.023 rows=10.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                          ->  Nested Loop  (cost=0.00..0.12 rows=4 width=48) (actual time=0.012..0.020 rows=10.00 loops=1)
+                                ->  CTE Scan on buckets b_1  (cost=0.00..0.04 rows=2 width=16) (actual time=0.009..0.013 rows=5.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+                                ->  Materialize  (cost=0.00..0.04 rows=2 width=32) (actual time=0.000..0.001 rows=2.00 loops=5)
+                                      Storage: Memory  Maximum Storage: 17kB
+                                      ->  Values Scan on "*VALUES*"  (cost=0.00..0.03 rows=2 width=32) (actual time=0.001..0.001 rows=2.00 loops=1)
+  ->  Sort  (cost=0.05..0.06 rows=2 width=16) (actual time=0.005..0.007 rows=9.00 loops=1)
+        Sort Key: b.period_start
+        Sort Method: quicksort  Memory: 25kB
+        ->  CTE Scan on buckets b  (cost=0.00..0.04 rows=2 width=16) (actual time=0.001..0.002 rows=5.00 loops=1)
+              Storage: Memory  Maximum Storage: 17kB
+  SubPlan 3
+    ->  Aggregate  (cost=335.50..335.51 rows=1 width=8) (actual time=0.749..0.749 rows=1.00 loops=10)
+          ->  CTE Scan on items i_1  (cost=0.00..335.47 rows=10 width=0) (actual time=0.349..0.725 rows=474.40 loops=10)
+                Filter: ((opened_at < b.period_end) AND CASE WHEN (decided_at IS NULL) THEN open_counts ELSE (decided_at >= b.period_end) END AND (item_type = "*VALUES*".column1))
+                Rows Removed by Filter: 11700
+                Storage: Memory  Maximum Storage: 786kB
+Planning:
+  Buffers: shared hit=20
+Planning Time: 0.494 ms
+Execution Time: 31.550 ms

@@ -306,3 +306,114 @@ def test_variants_in_the_repository_are_well_formed() -> None:
         returns = {f.name for f in catalog.sql(variant.query_id).returns}
         for column, _param in variant.cursor:
             assert column in returns, f"{variant.name}：游標欄位 {column} 不是原查詢的回傳欄位"
+
+
+def _result(commit: str, dirty: bool = False) -> dict:
+    case = {
+        "case": "U01-all", "metric": "p95", "metric_ms": 14.0, "meets_target": True,
+        "execution_ms_median": 12.0, "execution_ms_min": 10.0, "execution_ms_max": 15.0,
+        "timing_on_ms": 18.0, "client_ms_median": 40.0, "client_ms_p95": 55.0,
+        "target_ms": 300, "shared_hit_median": 100, "shared_read_median": 0,
+        "temp_read_median": 0, "temp_written_median": 0,
+        "plan": {"indexes": [], "heap_fetches": 0},
+        "plan_text": "Seq Scan", "plan_json": [{}],
+    }  # fmt: skip
+    return {"commit": commit, "dirty": dirty, "server_version": "18", "context": {},
+            "cases": [case]}  # fmt: skip
+
+
+def _write_results(directory, **results) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, data in results.items():
+        (directory / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_export_selects_only_the_requested_configs(tmp_path) -> None:
+    """3.0.32 J28-variants-r1-3：只量部分設定時，舊的其他設定不會混進匯出。"""
+    results = tmp_path / "results"
+    _write_results(
+        results,
+        baseline=_result("new"),
+        adopted=_result("new"),
+        I1=_result("old"),
+        I2=_result("old"),
+    )
+    chosen = perf.select_results(results, ["baseline", "adopted"])
+    assert list(chosen) == ["baseline", "adopted"]
+    assert {d["commit"] for d in chosen.values()} == {"new"}
+    with pytest.raises(perf.UsageError, match="沒有這組設定"):
+        perf.select_results(results, ["nope"])
+    with pytest.raises(perf.UsageError, match="I3"):
+        perf.select_results(results, ["baseline", "I3"])
+
+
+def test_export_rejects_results_from_different_commits(tmp_path) -> None:
+    results = tmp_path / "results"
+    _write_results(results, baseline=_result("new"), I1=_result("old"))
+    with pytest.raises(perf.UsageError, match=r"baseline（new）、I1（old）"):
+        perf.select_results(results, None)
+    with pytest.raises(perf.UsageError, match="不是同一個 commit"):
+        perf.select_results(results, ["baseline", "I1"])
+    assert list(perf.select_results(results, ["I1"])) == ["I1"]
+    with pytest.raises(perf.UsageError, match="還沒有量測結果"):
+        perf.select_results(tmp_path / "empty", None)
+
+
+def test_export_rejects_dirty_results_unless_allowed(tmp_path) -> None:
+    results = tmp_path / "results"
+    _write_results(results, baseline=_result("a", dirty=True))
+    with pytest.raises(perf.UsageError, match="未提交"):
+        perf.select_results(results, None)
+    assert list(perf.select_results(results, None, allow_dirty=True)) == ["baseline"]
+
+
+def test_export_dir_must_stay_under_docs_report_perf() -> None:
+    assert perf.resolve_export_dir(None) == perf.EXPORT_DIR
+    assert perf.resolve_export_dir("docs/report/perf/j28") == perf.EXPORT_DIR / "j28"
+    for outside in ("docs/report", "docs/report/perf/../x", "backend", "../elsewhere"):
+        with pytest.raises(perf.UsageError, match="docs/report/perf"):
+            perf.resolve_export_dir(outside)
+
+
+def test_export_writes_only_selected_configs(tmp_path, monkeypatch) -> None:
+    root = tmp_path / "repo"
+    export_root = root / "docs" / "report" / "perf"
+    results = root / ".perf" / "results"
+    _write_results(results, baseline=_result("new"), adopted=_result("new"), I1=_result("old"))
+    monkeypatch.setattr(perf, "REPO_ROOT", root)
+    monkeypatch.setattr(perf, "OUT_DIR", root / ".perf")
+    monkeypatch.setattr(perf, "RESULTS_DIR", results)
+    monkeypatch.setattr(perf, "EXPORT_DIR", export_root)
+
+    def run(*argv: str) -> int:
+        return perf.cmd_export(None, perf_args(*argv))
+
+    def perf_args(*argv: str):
+        import argparse
+
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--config", action="append")
+        parser.add_argument("--allow-dirty", action="store_true")
+        parser.add_argument("--export-dir")
+        return parser.parse_args(argv)
+
+    with pytest.raises(perf.UsageError, match="不是同一個 commit"):
+        run()
+    assert not export_root.exists()
+
+    assert (
+        run("--config", "baseline", "--config", "adopted", "--export-dir", "docs/report/perf/j")
+        == 0
+    )
+    out = export_root / "j"
+    assert sorted(p.name for p in out.glob("*.json")) == ["adopted.json", "baseline.json"]
+    assert sorted(p.name for p in (out / "plans").iterdir()) == [
+        "U01-all__adopted.txt",
+        "U01-all__baseline.txt",
+    ]
+    text = (out / "results.md").read_text(encoding="utf-8")
+    assert "`new`" in text and "`old`" not in text
+    assert "| U01-all | I1 |" not in text
+    assert "../../performance.md" in text
+    saved = json.loads((out / "baseline.json").read_text(encoding="utf-8"))
+    assert "plan_text" not in saved["cases"][0] and "plan_json" not in saved["cases"][0]

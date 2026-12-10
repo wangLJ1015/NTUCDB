@@ -1,0 +1,157 @@
+Sort  (cost=5874.29..5874.79 rows=200 width=237) (actual time=22.837..22.866 rows=237.00 loops=1)
+  Sort Key: (rank() OVER w1), ((d.dept_code)::text)
+  Sort Method: quicksort  Memory: 62kB
+  Buffers: shared hit=1087
+  CTE target_courses
+    ->  Hash Join  (cost=315.80..998.42 rows=8306 width=13) (actual time=2.340..5.366 rows=4793.00 loops=1)
+          Hash Cond: ((c.dept_code)::text = (d_1.dept_code)::text)
+          Buffers: shared hit=313
+          ->  Hash Right Semi Join  (cost=306.65..967.08 rows=8306 width=13) (actual time=2.282..4.592 rows=4793.00 loops=1)
+                Hash Cond: ((o.course_code)::text = (c.course_code)::text)
+                Buffers: shared hit=310
+                ->  Seq Scan on course_offering o  (cost=0.00..541.02 rows=8685 width=8) (actual time=0.413..1.509 rows=8685.00 loops=1)
+                      Filter: ((academic_year >= '113'::smallint) AND (academic_year <= '114'::smallint) AND ((status)::text = 'Active'::text))
+                      Rows Removed by Filter: 10173
+                      Buffers: shared hit=211
+                ->  Hash  (cost=202.82..202.82 rows=8306 width=13) (actual time=1.862..1.863 rows=8306.00 loops=1)
+                      Buckets: 16384  Batches: 1  Memory Usage: 499kB
+                      Buffers: shared hit=99
+                      ->  Seq Scan on course c  (cost=0.00..202.82 rows=8306 width=13) (actual time=0.004..1.018 rows=8306.00 loops=1)
+                            Filter: ((merged_into IS NULL) AND ((status)::text = 'Active'::text))
+                            Buffers: shared hit=99
+          ->  Hash  (cost=6.08..6.08 rows=246 width=5) (actual time=0.055..0.056 rows=246.00 loops=1)
+                Buckets: 1024  Batches: 1  Memory Usage: 17kB
+                Buffers: shared hit=3
+                ->  Seq Scan on department d_1  (cost=0.00..6.08 rows=246 width=5) (actual time=0.005..0.030 rows=246.00 loops=1)
+                      Filter: ((status)::text = 'Active'::text)
+                      Buffers: shared hit=3
+  CTE period_remarks
+    ->  Hash Left Join  (cost=1286.83..1800.76 rows=4916 width=52) (actual time=8.351..9.953 rows=41.00 loops=1)
+          Hash Cond: (r.remark_id = er.remark_id)
+          Buffers: shared hit=537
+          ->  Hash Join  (cost=1273.75..1774.77 rows=4916 width=58) (actual time=8.269..9.863 rows=41.00 loops=1)
+                Hash Cond: ((o_1.course_code)::text = (tc_1.course_code)::text)
+                Buffers: shared hit=534
+                ->  Hash Right Join  (cost=1003.80..1437.23 rows=4916 width=28) (actual time=3.945..5.524 rows=41.00 loops=1)
+                      Hash Cond: (ir.remark_id = r.remark_id)
+                      Buffers: shared hit=403
+                      ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..341.33 rows=12000 width=8) (actual time=0.022..0.904 rows=12000.00 loops=1)
+                            Heap Fetches: 0
+                            Index Searches: 1
+                            Buffers: shared hit=36
+                      ->  Hash  (cost=942.07..942.07 rows=4916 width=20) (actual time=3.886..3.887 rows=41.00 loops=1)
+                            Buckets: 8192  Batches: 1  Memory Usage: 67kB
+                            Buffers: shared hit=367
+                            ->  Hash Join  (cost=602.43..942.07 rows=4916 width=20) (actual time=2.019..3.881 rows=41.00 loops=1)
+                                  Hash Cond: (r.offering_id = o_1.offering_id)
+                                  Buffers: shared hit=367
+                                  ->  Seq Scan on remark r  (cost=0.00..311.60 rows=10675 width=20) (actual time=0.011..1.104 rows=10675.00 loops=1)
+                                        Filter: ((status)::text = 'Published'::text)
+                                        Rows Removed by Filter: 1773
+                                        Buffers: shared hit=156
+                                  ->  Hash  (cost=493.87..493.87 rows=8685 width=16) (actual time=2.002..2.003 rows=8685.00 loops=1)
+                                        Buckets: 16384  Batches: 1  Memory Usage: 571kB
+                                        Buffers: shared hit=211
+                                        ->  Seq Scan on course_offering o_1  (cost=0.00..493.87 rows=8685 width=16) (actual time=0.327..1.207 rows=8685.00 loops=1)
+                                              Filter: ((academic_year >= '113'::smallint) AND (academic_year <= '114'::smallint))
+                                              Rows Removed by Filter: 10173
+                                              Buffers: shared hit=211
+                ->  Hash  (cost=166.12..166.12 rows=8306 width=38) (actual time=4.316..4.316 rows=4793.00 loops=1)
+                      Buckets: 16384  Batches: 1  Memory Usage: 319kB
+                      Buffers: shared hit=131
+                      ->  CTE Scan on target_courses tc_1  (cost=0.00..166.12 rows=8306 width=38) (actual time=0.000..3.843 rows=4793.00 loops=1)
+                            Storage: Memory  Maximum Storage: 252kB
+                            Buffers: shared hit=131
+          ->  Hash  (cost=7.48..7.48 rows=448 width=8) (actual time=0.079..0.079 rows=448.00 loops=1)
+                Buckets: 1024  Batches: 1  Memory Usage: 26kB
+                Buffers: shared hit=3
+                ->  Seq Scan on external_review er  (cost=0.00..7.48 rows=448 width=8) (actual time=0.009..0.039 rows=448.00 loops=1)
+                      Buffers: shared hit=3
+  ->  WindowAgg  (cost=3058.49..3067.48 rows=200 width=237) (actual time=22.608..22.730 rows=237.00 loops=1)
+        Window: w1 AS (ORDER BY (round(((ds.covered_course_count)::numeric / (ds.course_count)::numeric), 4)) ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=1087
+        ->  Sort  (cost=3058.48..3058.98 rows=200 width=142) (actual time=22.583..22.602 rows=237.00 loops=1)
+              Sort Key: (round(((ds.covered_course_count)::numeric / (ds.course_count)::numeric), 4)) DESC
+              Sort Method: quicksort  Memory: 55kB
+              Buffers: shared hit=1087
+              ->  Hash Join  (cost=3042.72..3050.83 rows=200 width=142) (actual time=22.435..22.536 rows=237.00 loops=1)
+                    Hash Cond: ((d.dept_code)::text = (ds.dept_code)::text)
+                    Buffers: shared hit=1087
+                    ->  Seq Scan on department d  (cost=0.00..5.46 rows=246 width=46) (actual time=0.011..0.033 rows=246.00 loops=1)
+                          Buffers: shared hit=3
+                    ->  Hash  (cost=3040.22..3040.22 rows=200 width=102) (actual time=22.418..22.426 rows=237.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 32kB
+                          Buffers: shared hit=1084
+                          ->  Subquery Scan on ds  (cost=3030.22..3040.22 rows=200 width=102) (actual time=22.255..22.386 rows=237.00 loops=1)
+                                Buffers: shared hit=1084
+                                ->  HashAggregate  (cost=3030.22..3038.22 rows=200 width=102) (actual time=22.254..22.362 rows=237.00 loops=1)
+                                      Group Key: tc.dept_code
+                                      Batches: 1  Memory Usage: 352kB
+                                      Buffers: shared hit=1084
+                                      ->  HashAggregate  (cost=2614.91..2739.51 rows=8306 width=172) (actual time=19.341..21.091 rows=4793.00 loops=1)
+                                            Group Key: tc.dept_code, tc.course_code
+                                            Batches: 1  Memory Usage: 1809kB
+                                            Buffers: shared hit=1084
+                                            ->  Hash Left Join  (cost=2202.37..2448.79 rows=8306 width=106) (actual time=17.066..18.089 rows=4807.00 loops=1)
+                                                  Hash Cond: ((tc.course_code)::text = (pr.course_code)::text)
+                                                  Buffers: shared hit=1084
+                                                  ->  CTE Scan on target_courses tc  (cost=0.00..166.12 rows=8306 width=76) (actual time=2.342..2.681 rows=4793.00 loops=1)
+                                                        Storage: Memory  Maximum Storage: 252kB
+                                                        Buffers: shared hit=182
+                                                  ->  Hash  (cost=2140.92..2140.92 rows=4916 width=68) (actual time=14.719..14.726 rows=41.00 loops=1)
+                                                        Buckets: 8192  Batches: 1  Memory Usage: 67kB
+                                                        Buffers: shared hit=902
+                                                        ->  Hash Left Join  (cost=2016.77..2140.92 rows=4916 width=68) (actual time=14.693..14.714 rows=41.00 loops=1)
+                                                              Hash Cond: (pr.remark_id = bc.remark_id)
+                                                              Buffers: shared hit=902
+                                                              ->  Hash Left Join  (cost=1174.36..1285.59 rows=4916 width=60) (actual time=12.832..12.846 rows=41.00 loops=1)
+                                                                    Hash Cond: (pr.remark_id = cc.remark_id)
+                                                                    Buffers: shared hit=806
+                                                                    ->  CTE Scan on period_remarks pr  (cost=0.00..98.32 rows=4916 width=52) (actual time=8.353..8.357 rows=41.00 loops=1)
+                                                                          Storage: Memory  Maximum Storage: 19kB
+                                                                          Buffers: shared hit=505
+                                                                    ->  Hash  (cost=1096.66..1096.66 rows=6216 width=16) (actual time=4.473..4.475 rows=7.00 loops=1)
+                                                                          Buckets: 8192  Batches: 1  Memory Usage: 65kB
+                                                                          Buffers: shared hit=301
+                                                                          ->  Subquery Scan on cc  (cost=972.34..1096.66 rows=6216 width=16) (actual time=4.451..4.473 rows=7.00 loops=1)
+                                                                                Buffers: shared hit=301
+                                                                                ->  HashAggregate  (cost=972.34..1034.50 rows=6216 width=16) (actual time=4.450..4.470 rows=7.00 loops=1)
+                                                                                      Group Key: cm.remark_id
+                                                                                      Batches: 1  Memory Usage: 161kB
+                                                                                      Buffers: shared hit=301
+                                                                                      ->  Hash Join  (cost=159.77..897.99 rows=14870 width=8) (actual time=1.812..4.434 rows=17.00 loops=1)
+                                                                                            Hash Cond: (cm.remark_id = pr_1.remark_id)
+                                                                                            Buffers: shared hit=301
+                                                                                            ->  Seq Scan on comment cm  (cost=0.00..519.00 rows=18805 width=8) (actual time=0.005..1.735 rows=18805.00 loops=1)
+                                                                                                  Filter: ((status)::text = 'Visible'::text)
+                                                                                                  Rows Removed by Filter: 1195
+                                                                                                  Buffers: shared hit=269
+                                                                                            ->  Hash  (cost=98.32..98.32 rows=4916 width=8) (actual time=1.613..1.614 rows=41.00 loops=1)
+                                                                                                  Buckets: 8192  Batches: 1  Memory Usage: 66kB
+                                                                                                  Buffers: shared hit=32
+                                                                                                  ->  CTE Scan on period_remarks pr_1  (cost=0.00..98.32 rows=4916 width=8) (actual time=0.001..1.608 rows=41.00 loops=1)
+                                                                                                        Storage: Memory  Maximum Storage: 19kB
+                                                                                                        Buffers: shared hit=32
+                                                              ->  Hash  (cost=775.04..775.04 rows=5389 width=16) (actual time=1.857..1.859 rows=7.00 loops=1)
+                                                                    Buckets: 8192  Batches: 1  Memory Usage: 65kB
+                                                                    Buffers: shared hit=96
+                                                                    ->  Subquery Scan on bc  (cost=667.26..775.04 rows=5389 width=16) (actual time=1.836..1.857 rows=7.00 loops=1)
+                                                                          Buffers: shared hit=96
+                                                                          ->  HashAggregate  (cost=667.26..721.15 rows=5389 width=16) (actual time=1.835..1.855 rows=7.00 loops=1)
+                                                                                Group Key: b.remark_id
+                                                                                Batches: 1  Memory Usage: 161kB
+                                                                                Buffers: shared hit=96
+                                                                                ->  Hash Join  (cost=159.77..598.85 rows=13683 width=8) (actual time=0.214..1.826 rows=9.00 loops=1)
+                                                                                      Hash Cond: (b.remark_id = pr_2.remark_id)
+                                                                                      Buffers: shared hit=96
+                                                                                      ->  Seq Scan on bookmark b  (cost=0.00..246.00 rows=15000 width=8) (actual time=0.005..0.801 rows=15000.00 loops=1)
+                                                                                            Buffers: shared hit=96
+                                                                                      ->  Hash  (cost=98.32..98.32 rows=4916 width=8) (actual time=0.009..0.010 rows=41.00 loops=1)
+                                                                                            Buckets: 8192  Batches: 1  Memory Usage: 66kB
+                                                                                            ->  CTE Scan on period_remarks pr_2  (cost=0.00..98.32 rows=4916 width=8) (actual time=0.001..0.005 rows=41.00 loops=1)
+                                                                                                  Storage: Memory  Maximum Storage: 19kB
+Planning:
+  Buffers: shared hit=88
+Planning Time: 1.418 ms
+Execution Time: 23.109 ms

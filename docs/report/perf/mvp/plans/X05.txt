@@ -1,0 +1,77 @@
+Limit  (cost=4312.45..4312.50 rows=20 width=216) (actual time=38.936..38.946 rows=20.00 loops=1)
+  Buffers: shared hit=430
+  CTE population
+    ->  Hash Right Semi Join  (cost=445.04..1128.03 rows=7560 width=40) (actual time=2.462..7.357 rows=8451.00 loops=1)
+          Hash Cond: (rt.remark_id = r.remark_id)
+          Buffers: shared hit=293
+          ->  Seq Scan on remark_tag rt  (cost=0.00..357.20 rows=22020 width=8) (actual time=0.002..1.343 rows=22020.00 loops=1)
+                Buffers: shared hit=137
+          ->  Hash  (cost=311.60..311.60 rows=10675 width=16) (actual time=2.451..2.452 rows=10675.00 loops=1)
+                Buckets: 16384  Batches: 1  Memory Usage: 629kB
+                Buffers: shared hit=156
+                ->  Seq Scan on remark r  (cost=0.00..311.60 rows=10675 width=16) (actual time=0.005..1.215 rows=10675.00 loops=1)
+                      Filter: ((status)::text = 'Published'::text)
+                      Rows Removed by Filter: 1773
+                      Buffers: shared hit=156
+  CTE tagged_remarks
+    ->  Hash Join  (cost=245.70..874.31 rows=18883 width=72) (actual time=9.354..14.645 rows=21124.00 loops=1)
+          Hash Cond: (rt_1.remark_id = p.remark_id)
+          Buffers: shared hit=430
+          ->  Seq Scan on remark_tag rt_1  (cost=0.00..357.20 rows=22020 width=18) (actual time=0.007..1.251 rows=22020.00 loops=1)
+                Buffers: shared hit=137
+          ->  Hash  (cost=151.20..151.20 rows=7560 width=40) (actual time=9.343..9.343 rows=8451.00 loops=1)
+                Buckets: 16384 (originally 8192)  Batches: 1 (originally 1)  Memory Usage: 512kB
+                Buffers: shared hit=293
+                ->  CTE Scan on population p  (cost=0.00..151.20 rows=7560 width=40) (actual time=2.464..8.677 rows=8451.00 loops=1)
+                      Storage: Memory  Maximum Storage: 459kB
+                      Buffers: shared hit=293
+  CTE tag_counts
+    ->  HashAggregate  (cost=472.07..474.07 rows=200 width=40) (actual time=21.469..21.472 rows=18.00 loops=1)
+          Group Key: tagged_remarks.tag
+          Batches: 1  Memory Usage: 32kB
+          Buffers: shared hit=430
+          ->  CTE Scan on tagged_remarks  (cost=0.00..377.66 rows=18883 width=32) (actual time=9.355..18.436 rows=21124.00 loops=1)
+                Storage: Memory  Maximum Storage: 1366kB
+                Buffers: shared hit=430
+  ->  Sort  (cost=1836.03..1841.28 rows=2098 width=216) (actual time=38.934..38.938 rows=20.00 loops=1)
+        Sort Key: (round(((((count(*)))::numeric * ((count(*)))::numeric) / ((a.tag_count)::numeric * (b.tag_count)::numeric)), 4)) DESC, (count(*)) DESC, a_1.tag COLLATE "C", b_1.tag COLLATE "C"
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=430
+        ->  Hash Join  (cost=1565.16..1780.20 rows=2098 width=216) (actual time=38.698..38.891 rows=143.00 loops=1)
+              Hash Cond: (b_1.tag = b.tag)
+              Buffers: shared hit=430
+              ->  Hash Join  (cost=1558.66..1681.92 rows=2098 width=152) (actual time=17.207..17.302 rows=143.00 loops=1)
+                    Hash Cond: (a_1.tag = a.tag)
+                    ->  HashAggregate  (cost=1361.15..1455.56 rows=2098 width=104) (actual time=15.855..15.921 rows=143.00 loops=1)
+                          Group Key: a_1.tag, b_1.tag
+                          Filter: (count(*) >= 2)
+                          Batches: 1  Memory Usage: 225kB
+                          Rows Removed by Filter: 5
+                          ->  Hash Join  (cost=613.70..1298.21 rows=6294 width=96) (actual time=3.559..11.586 rows=21850.00 loops=1)
+                                Hash Cond: (a_1.remark_id = b_1.remark_id)
+                                Join Filter: (a_1.tag < b_1.tag)
+                                Rows Removed by Join Filter: 42974
+                                ->  CTE Scan on tagged_remarks a_1  (cost=0.00..377.66 rows=18883 width=72) (actual time=0.000..1.396 rows=21124.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 1366kB
+                                ->  Hash  (cost=377.66..377.66 rows=18883 width=40) (actual time=3.549..3.550 rows=21124.00 loops=1)
+                                      Buckets: 32768  Batches: 1  Memory Usage: 1383kB
+                                      ->  CTE Scan on tagged_remarks b_1  (cost=0.00..377.66 rows=18883 width=40) (actual time=0.001..1.624 rows=21124.00 loops=1)
+                                            Storage: Memory  Maximum Storage: 1366kB
+                    ->  Hash  (cost=195.01..195.01 rows=200 width=80) (actual time=1.346..1.347 rows=18.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                          ->  Nested Loop  (cost=189.00..195.01 rows=200 width=80) (actual time=1.339..1.344 rows=18.00 loops=1)
+                                ->  Aggregate  (cost=189.00..189.01 rows=1 width=40) (actual time=1.337..1.338 rows=1.00 loops=1)
+                                      ->  CTE Scan on population  (cost=0.00..151.20 rows=7560 width=32) (actual time=0.001..0.514 rows=8451.00 loops=1)
+                                            Storage: Memory  Maximum Storage: 459kB
+                                ->  CTE Scan on tag_counts a  (cost=0.00..4.00 rows=200 width=40) (actual time=0.000..0.002 rows=18.00 loops=1)
+                                      Storage: Memory  Maximum Storage: 17kB
+              ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual time=21.484..21.484 rows=18.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=430
+                    ->  CTE Scan on tag_counts b  (cost=0.00..4.00 rows=200 width=40) (actual time=21.472..21.478 rows=18.00 loops=1)
+                          Storage: Memory  Maximum Storage: 17kB
+                          Buffers: shared hit=430
+Planning:
+  Buffers: shared hit=24
+Planning Time: 0.423 ms
+Execution Time: 39.051 ms

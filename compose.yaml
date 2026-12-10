@@ -1,0 +1,50 @@
+# 本機的 PostgreSQL 與 MongoDB，從 backups/ 的 MVP 備份還原（藍圖 D-05、3.0.34）。
+#
+#   docker compose up -d --wait     # 第一次啟動時自動還原，完成後才回傳
+#   docker compose down -v          # 停止並刪除資料（下次 up 會重新還原）
+#
+# 只在本機使用：連接埠只綁在 127.0.0.1，資料庫不設密碼（trust）。
+# 為了不和本機已安裝的資料庫衝突，對外的埠是 55432 與 57017。
+# 連線設定見 docker/local.env.example；安裝步驟見 README.md。
+
+name: ntucdb
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ntucdb
+      POSTGRES_USER: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - ./backups:/backups:ro
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # 還原在初始化階段進行，完成並以正式設定重新啟動後才會通過
+      test: ["CMD-SHELL", "test -f /var/lib/postgresql/ntucdb_restored && pg_isready -h 127.0.0.1 -U postgres -d ntucdb"]
+      interval: 3s
+      timeout: 3s
+      retries: 100
+      start_period: 300s
+
+  mongo:
+    image: mongo:8.0.20
+    ports:
+      - "127.0.0.1:57017:27017"
+    volumes:
+      - ./backups:/backups:ro
+      - ./docker/mongo:/docker-entrypoint-initdb.d:ro
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /data/db/ntucdb_restored && mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok' | grep -q 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+      start_period: 300s
+
+volumes:
+  pgdata:
+  mongodata:

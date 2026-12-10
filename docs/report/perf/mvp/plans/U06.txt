@@ -1,0 +1,50 @@
+Sort  (cost=54.24..54.25 rows=1 width=253) (actual time=0.042..0.043 rows=0.00 loops=1)
+  Sort Key: offering.academic_year DESC, offering.term DESC, offering.offering_id, ((row_number() OVER w1 = 1)) DESC, gr.submitted_at DESC, gr.report_id DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=20
+  ->  WindowAgg  (cost=54.21..54.23 rows=1 width=253) (actual time=0.038..0.039 rows=0.00 loops=1)
+        Window: w1 AS (PARTITION BY offering.offering_id ORDER BY gr.submitted_at, gr.report_id ROWS UNBOUNDED PRECEDING)
+        Buffers: shared hit=20
+        ->  Sort  (cost=54.21..54.21 rows=1 width=187) (actual time=0.037..0.038 rows=0.00 loops=1)
+              Sort Key: offering.offering_id, gr.submitted_at DESC, gr.report_id DESC
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=20
+              ->  Nested Loop  (cost=13.76..54.20 rows=1 width=187) (actual time=0.036..0.036 rows=0.00 loops=1)
+                    Buffers: shared hit=20
+                    ->  Nested Loop  (cost=1.14..41.56 rows=1 width=123) (actual time=0.035..0.036 rows=0.00 loops=1)
+                          Buffers: shared hit=20
+                          ->  Nested Loop  (cost=0.86..24.94 rows=2 width=43) (actual time=0.024..0.032 rows=2.00 loops=1)
+                                Buffers: shared hit=16
+                                ->  Nested Loop  (cost=0.57..16.62 rows=1 width=42) (actual time=0.017..0.021 rows=2.00 loops=1)
+                                      Buffers: shared hit=10
+                                      ->  Index Scan using pk_course_term on course_term ct  (cost=0.29..8.30 rows=1 width=34) (actual time=0.009..0.010 rows=2.00 loops=1)
+                                            Index Cond: ((course_code)::text = 'EnvE7001'::text)
+                                            Index Searches: 1
+                                            Buffers: shared hit=4
+                                      ->  Index Scan using pk_course on course c  (cost=0.29..8.30 rows=1 width=8) (actual time=0.004..0.004 rows=1.00 loops=2)
+                                            Index Cond: ((course_code)::text = 'EnvE7001'::text)
+                                            Filter: ((status)::text = 'Active'::text)
+                                            Index Searches: 2
+                                            Buffers: shared hit=6
+                                ->  Index Scan using uq_course_offering_course_year_term_class on course_offering offering  (cost=0.29..8.31 rows=1 width=29) (actual time=0.004..0.004 rows=1.00 loops=2)
+                                      Index Cond: (((course_code)::text = 'EnvE7001'::text) AND (academic_year = ct.academic_year) AND (term = ct.term))
+                                      Index Searches: 2
+                                      Buffers: shared hit=6
+                          ->  Index Scan using ix_grade_report_offering_id on grade_report gr  (cost=0.28..8.30 rows=1 width=88) (actual time=0.002..0.002 rows=0.00 loops=2)
+                                Index Cond: (offering_id = offering.offering_id)
+                                Filter: ((status)::text = 'Published'::text)
+                                Index Searches: 2
+                                Buffers: shared hit=4
+                    ->  Aggregate  (cost=12.62..12.63 rows=1 width=64) (never executed)
+                          ->  Nested Loop  (cost=0.57..12.61 rows=1 width=17) (never executed)
+                                ->  Index Only Scan using pk_offering_instructor on offering_instructor assignment  (cost=0.29..4.30 rows=1 width=8) (never executed)
+                                      Index Cond: (offering_id = offering.offering_id)
+                                      Heap Fetches: 0
+                                      Index Searches: 0
+                                ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (never executed)
+                                      Index Cond: (instructor_id = assignment.instructor_id)
+                                      Index Searches: 0
+Planning:
+  Buffers: shared hit=28
+Planning Time: 0.814 ms
+Execution Time: 0.111 ms

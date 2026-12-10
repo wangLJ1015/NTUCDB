@@ -1,0 +1,34 @@
+Limit  (cost=787.69..787.74 rows=20 width=195) (actual time=3.232..3.236 rows=20.00 loops=1)
+  Buffers: shared hit=128
+  ->  Sort  (cost=787.69..803.40 rows=6284 width=195) (actual time=3.231..3.233 rows=20.00 loops=1)
+        Sort Key: (CASE WHEN (lower(btrim((i.instructor_name)::text)) = '王'::text) THEN 0 ELSE 1 END), (count(oi.offering_id)) DESC, i.instructor_id
+        Sort Method: top-N heapsort  Memory: 30kB
+        Buffers: shared hit=128
+        ->  HashAggregate  (cost=510.50..620.47 rows=6284 width=195) (actual time=3.125..3.179 rows=135.00 loops=1)
+              Group Key: i.instructor_id, d.dept_name
+              Batches: 1  Memory Usage: 169kB
+              Buffers: shared hit=128
+              ->  Hash Left Join  (cost=106.45..463.37 rows=6284 width=63) (actual time=0.492..2.980 rows=781.00 loops=1)
+                    Hash Cond: ((i.dept_code)::text = (d.dept_code)::text)
+                    Buffers: shared hit=128
+                    ->  Hash Right Join  (cost=97.91..438.06 rows=6284 width=37) (actual time=0.438..2.799 rows=781.00 loops=1)
+                          Hash Cond: (oi.instructor_id = i.instructor_id)
+                          Buffers: shared hit=125
+                          ->  Seq Scan on offering_instructor oi  (cost=0.00..290.58 rows=18858 width=16) (actual time=0.004..1.015 rows=18858.00 loops=1)
+                                Buffers: shared hit=102
+                          ->  Hash  (cost=85.00..85.00 rows=1033 width=29) (actual time=0.415..0.415 rows=135.00 loops=1)
+                                Buckets: 2048  Batches: 1  Memory Usage: 25kB
+                                Buffers: shared hit=23
+                                ->  Seq Scan on instructor i  (cost=0.00..85.00 rows=1033 width=29) (actual time=0.016..0.403 rows=135.00 loops=1)
+                                      Filter: (((status)::text = 'Active'::text) AND (strpos(lower((instructor_name)::text), '王'::text) > 0))
+                                      Rows Removed by Filter: 2965
+                                      Buffers: shared hit=23
+                    ->  Hash  (cost=5.46..5.46 rows=246 width=31) (actual time=0.052..0.052 rows=246.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 24kB
+                          Buffers: shared hit=3
+                          ->  Seq Scan on department d  (cost=0.00..5.46 rows=246 width=31) (actual time=0.005..0.025 rows=246.00 loops=1)
+                                Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=28
+Planning Time: 0.370 ms
+Execution Time: 3.294 ms

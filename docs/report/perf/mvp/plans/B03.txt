@@ -1,0 +1,83 @@
+Limit  (cost=1348.43..1879.68 rows=21 width=351) (actual time=1.520..2.581 rows=21.00 loops=1)
+  Buffers: shared hit=1354
+  ->  Result  (cost=1348.43..3321.65 rows=78 width=351) (actual time=1.519..2.578 rows=21.00 loops=1)
+        Buffers: shared hit=1354
+        ->  Sort  (cost=1348.43..1348.63 rows=78 width=255) (actual time=1.488..1.492 rows=21.00 loops=1)
+              Sort Key: g.submitted_at, g.report_id
+              Sort Method: top-N heapsort  Memory: 30kB
+              Buffers: shared hit=1079
+              ->  Nested Loop Left Join  (cost=111.74..1346.33 rows=78 width=255) (actual time=0.536..1.450 rows=78.00 loops=1)
+                    Buffers: shared hit=1079
+                    ->  Hash Join  (cost=103.43..695.61 rows=78 width=189) (actual time=0.524..1.205 rows=78.00 loops=1)
+                          Hash Cond: (g.submitter_id = u.user_id)
+                          Buffers: shared hit=771
+                          ->  Nested Loop  (cost=0.86..592.84 rows=78 width=179) (actual time=0.032..0.693 rows=78.00 loops=1)
+                                Buffers: shared hit=736
+                                ->  Nested Loop  (cost=0.57..567.11 rows=78 width=164) (actual time=0.028..0.544 rows=78.00 loops=1)
+                                      Buffers: shared hit=502
+                                      ->  Nested Loop  (cost=0.29..540.73 rows=78 width=134) (actual time=0.021..0.368 rows=78.00 loops=1)
+                                            Buffers: shared hit=268
+                                            ->  Seq Scan on grade_report g  (cost=0.00..68.94 rows=78 width=105) (actual time=0.013..0.225 rows=78.00 loops=1)
+                                                  Filter: ((status)::text = 'Pending'::text)
+                                                  Rows Removed by Filter: 2717
+                                                  Buffers: shared hit=34
+                                            ->  Index Scan using pk_course_offering on course_offering o  (cost=0.29..6.05 rows=1 width=29) (actual time=0.001..0.001 rows=1.00 loops=78)
+                                                  Index Cond: (offering_id = g.offering_id)
+                                                  Index Searches: 78
+                                                  Buffers: shared hit=234
+                                      ->  Index Scan using pk_course_term on course_term ct  (cost=0.29..0.34 rows=1 width=34) (actual time=0.002..0.002 rows=1.00 loops=78)
+                                            Index Cond: (((course_code)::text = (o.course_code)::text) AND (academic_year = o.academic_year) AND (term = o.term))
+                                            Index Searches: 78
+                                            Buffers: shared hit=234
+                                ->  Index Scan using pk_course on course c  (cost=0.29..0.33 rows=1 width=31) (actual time=0.002..0.002 rows=1.00 loops=78)
+                                      Index Cond: ((course_code)::text = (o.course_code)::text)
+                                      Index Searches: 78
+                                      Buffers: shared hit=234
+                          ->  Hash  (cost=65.03..65.03 rows=3003 width=18) (actual time=0.488..0.489 rows=3003.00 loops=1)
+                                Buckets: 4096  Batches: 1  Memory Usage: 197kB
+                                Buffers: shared hit=35
+                                ->  Seq Scan on app_user u  (cost=0.00..65.03 rows=3003 width=18) (actual time=0.004..0.216 rows=3003.00 loops=1)
+                                      Buffers: shared hit=35
+                    ->  Limit  (cost=8.31..8.32 rows=1 width=80) (actual time=0.003..0.003 rows=1.00 loops=78)
+                          Buffers: shared hit=308
+                          ->  Sort  (cost=8.31..8.32 rows=1 width=80) (actual time=0.003..0.003 rows=1.00 loops=78)
+                                Sort Key: p.submitted_at DESC, p.report_id DESC
+                                Sort Method: quicksort  Memory: 25kB
+                                Buffers: shared hit=308
+                                ->  Index Scan using ix_grade_report_offering_id on grade_report p  (cost=0.28..8.30 rows=1 width=80) (actual time=0.001..0.002 rows=1.08 loops=78)
+                                      Index Cond: (offering_id = g.offering_id)
+                                      Filter: ((report_id <> g.report_id) AND ((status)::text = 'Published'::text))
+                                      Rows Removed by Filter: 1
+                                      Index Searches: 78
+                                      Buffers: shared hit=308
+        SubPlan 1
+          ->  Index Only Scan using pk_offering_instructor on offering_instructor oi  (cost=0.29..4.30 rows=1 width=8) (actual time=0.002..0.020 rows=1.00 loops=21)
+                Index Cond: (offering_id = o.offering_id)
+                Heap Fetches: 0
+                Index Searches: 21
+                Buffers: shared hit=64
+        SubPlan 2
+          ->  Nested Loop  (cost=0.57..12.61 rows=1 width=40) (actual time=0.005..0.022 rows=1.00 loops=21)
+                Buffers: shared hit=127
+                ->  Index Only Scan using pk_offering_instructor on offering_instructor oi_1  (cost=0.29..4.30 rows=1 width=8) (actual time=0.002..0.019 rows=1.00 loops=21)
+                      Index Cond: (offering_id = o.offering_id)
+                      Heap Fetches: 0
+                      Index Searches: 21
+                      Buffers: shared hit=64
+                ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (actual time=0.002..0.002 rows=1.00 loops=21)
+                      Index Cond: (instructor_id = oi_1.instructor_id)
+                      Index Searches: 21
+                      Buffers: shared hit=63
+        SubPlan 3
+          ->  Aggregate  (cost=8.30..8.31 rows=1 width=8) (actual time=0.004..0.004 rows=1.00 loops=21)
+                Buffers: shared hit=84
+                ->  Index Scan using ix_grade_report_offering_id on grade_report p_1  (cost=0.28..8.30 rows=1 width=0) (actual time=0.002..0.003 rows=1.10 loops=21)
+                      Index Cond: (offering_id = g.offering_id)
+                      Filter: ((report_id <> g.report_id) AND ((status)::text = 'Published'::text))
+                      Rows Removed by Filter: 1
+                      Index Searches: 21
+                      Buffers: shared hit=84
+Planning:
+  Buffers: shared hit=94
+Planning Time: 1.389 ms
+Execution Time: 2.800 ms

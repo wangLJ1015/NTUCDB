@@ -1,0 +1,65 @@
+Limit  (cost=1469.13..1469.18 rows=21 width=229) (actual time=6.475..6.482 rows=21.00 loops=1)
+  Buffers: shared hit=1124
+  ->  Sort  (cost=1469.13..1469.64 rows=206 width=229) (actual time=6.474..6.479 rows=21.00 loops=1)
+        Sort Key: "*SELECT* 1".created_at DESC, "*SELECT* 1".item_type DESC, "*SELECT* 1".item_id DESC
+        Sort Method: top-N heapsort  Memory: 33kB
+        Buffers: shared hit=1124
+        ->  Nested Loop  (cost=640.18..1463.58 rows=206 width=229) (actual time=5.756..6.410 rows=202.00 loops=1)
+              Buffers: shared hit=1124
+              ->  Hash Join  (cost=639.90..1395.11 rows=206 width=147) (actual time=5.744..6.053 rows=202.00 loops=1)
+                    Hash Cond: ("*SELECT* 1".offering_id = offering.offering_id)
+                    Buffers: shared hit=518
+                    ->  Append  (cost=4.59..759.26 rows=206 width=137) (actual time=2.082..2.332 rows=202.00 loops=1)
+                          Buffers: shared hit=307
+                          ->  Subquery Scan on "*SELECT* 1"  (cost=4.59..40.42 rows=3 width=137) (actual time=0.009..0.011 rows=0.00 loops=1)
+                                Buffers: shared hit=2
+                                ->  Nested Loop  (cost=4.59..40.39 rows=3 width=137) (actual time=0.009..0.010 rows=0.00 loops=1)
+                                      Buffers: shared hit=2
+                                      ->  Bitmap Heap Scan on internal_review ir  (cost=4.31..15.47 rows=3 width=160) (actual time=0.009..0.009 rows=0.00 loops=1)
+                                            Recheck Cond: (author_id = '2263'::bigint)
+                                            Buffers: shared hit=2
+                                            ->  Bitmap Index Scan on ix_internal_review_author_id  (cost=0.00..4.31 rows=3 width=0) (actual time=0.004..0.004 rows=0.00 loops=1)
+                                                  Index Cond: (author_id = '2263'::bigint)
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=2
+                                      ->  Index Scan using pk_remark on remark r  (cost=0.29..8.30 rows=1 width=41) (never executed)
+                                            Index Cond: (remark_id = ir.remark_id)
+                                            Index Searches: 0
+                          ->  Subquery Scan on "*SELECT* 2"  (cost=441.93..709.51 rows=202 width=137) (actual time=2.071..2.299 rows=202.00 loops=1)
+                                Buffers: shared hit=303
+                                ->  Hash Join  (cost=441.93..707.49 rows=202 width=137) (actual time=2.071..2.278 rows=202.00 loops=1)
+                                      Hash Cond: (cm.remark_id = r_1.remark_id)
+                                      Buffers: shared hit=303
+                                      ->  Bitmap Heap Scan on comment cm  (cost=5.85..270.38 rows=202 width=67) (actual time=0.022..0.141 rows=202.00 loops=1)
+                                            Recheck Cond: (user_id = '2263'::bigint)
+                                            Heap Blocks: exact=145
+                                            Buffers: shared hit=147
+                                            ->  Bitmap Index Scan on ix_comment_user_id  (cost=0.00..5.80 rows=202 width=0) (actual time=0.008..0.009 rows=202.00 loops=1)
+                                                  Index Cond: (user_id = '2263'::bigint)
+                                                  Index Searches: 1
+                                                  Buffers: shared hit=2
+                                      ->  Hash  (cost=280.48..280.48 rows=12448 width=16) (actual time=2.038..2.039 rows=12448.00 loops=1)
+                                            Buckets: 16384  Batches: 1  Memory Usage: 712kB
+                                            Buffers: shared hit=156
+                                            ->  Seq Scan on remark r_1  (cost=0.00..280.48 rows=12448 width=16) (actual time=0.005..0.901 rows=12448.00 loops=1)
+                                                  Buffers: shared hit=156
+                          ->  Subquery Scan on "*SELECT* 3"  (cost=0.28..8.31 rows=1 width=137) (actual time=0.004..0.005 rows=0.00 loops=1)
+                                Buffers: shared hit=2
+                                ->  Index Scan using ix_grade_report_submitter_id on grade_report gr  (cost=0.28..8.30 rows=1 width=137) (actual time=0.004..0.004 rows=0.00 loops=1)
+                                      Index Cond: (submitter_id = '2263'::bigint)
+                                      Index Searches: 1
+                                      Buffers: shared hit=2
+                    ->  Hash  (cost=399.58..399.58 rows=18858 width=26) (actual time=3.653..3.653 rows=18858.00 loops=1)
+                          Buckets: 32768  Batches: 1  Memory Usage: 1445kB
+                          Buffers: shared hit=211
+                          ->  Seq Scan on course_offering offering  (cost=0.00..399.58 rows=18858 width=26) (actual time=0.004..1.571 rows=18858.00 loops=1)
+                                Buffers: shared hit=211
+              ->  Index Scan using pk_course on course c  (cost=0.29..0.33 rows=1 width=31) (actual time=0.001..0.001 rows=1.00 loops=202)
+                    Index Cond: ((course_code)::text = (offering.course_code)::text)
+                    Filter: ((status)::text = 'Active'::text)
+                    Index Searches: 202
+                    Buffers: shared hit=606
+Planning:
+  Buffers: shared hit=40
+Planning Time: 0.493 ms
+Execution Time: 6.552 ms
