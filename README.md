@@ -287,7 +287,12 @@ npm test --prefix frontend
 
 ## 組員的開發環境（Neon 與 MongoDB Atlas）
 
-組員連雲端的資料庫：關聯式資料庫是 Neon（每位組員一個開發 branch、自動測試用 `test` branch、`main` 為 production），NoSQL 是 MongoDB Atlas。工具同「安裝與啟動」第 1 步（不需要 Docker），另外在備份與還原時需要 PostgreSQL 用戶端工具（`pg_dump`、`psql`，主版本不低於資料庫）與 MongoDB Database Tools（`mongodump`、`mongorestore` 100.3 以上），分別從 <https://www.postgresql.org/download/> 與 <https://www.mongodb.com/try/download/database-tools> 下載。
+組員連雲端的資料庫：關聯式資料庫是 Neon（每位組員一個開發 branch、自動測試用 `test` branch、`main` 為 production），NoSQL 是 MongoDB Atlas。工具同「安裝與啟動」第 1 步（不需要 Docker），另外在備份與還原時需要 PostgreSQL 用戶端工具（`pg_dump`、`psql`，主版本不低於資料庫）與 MongoDB Database Tools（`mongodump`、`mongorestore` 100.3 以上），分別從 <https://www.postgresql.org/download/> 與 <https://www.mongodb.com/try/download/database-tools> 下載。這兩組工具不在 `PATH` 時，執行前把環境變數 `PG_BIN`、`MONGO_TOOLS_BIN` 設為它們所在的目錄，例如 Windows 的 PowerShell：
+
+```powershell
+$env:PG_BIN = "C:\Program Files\PostgreSQL\18\bin"
+$env:MONGO_TOOLS_BIN = "C:\Program Files\MongoDB\Tools\100\bin"
+```
 
 複製 `.env.example` 為 `.env`，填入 Neon 與 Atlas 的連線資訊（由 wangLJ1015 私下提供）；各欄位的說明寫在 `.env.example` 中。`.env` 不進版控，不要貼到 issue、PR 或群組。
 
@@ -314,7 +319,11 @@ uv run --project backend python scripts/backup.py
 uv run --project backend python scripts/mongo_backup.py
 ```
 
-關聯式資料庫備份為純文字 SQL 檔，MongoDB 備份為 gzip 壓縮的封存檔。繳交用的 `backups/` 另外以 `scripts/submission_backup.py` 產生，遮蔽帳號資料後才放進 repo；未遮蔽的備份只留在 wangLJ1015 本機的 `data/backups/`，作為 production 的災難復原用（藍圖 3.0.35，[`backups/README.md`](backups/README.md)）。
+關聯式資料庫備份為純文字 SQL 檔，MongoDB 備份為 gzip 壓縮的封存檔。繳交用的 `backups/` 另外以 `scripts/submission_backup.py` 產生，遮蔽帳號資料後才放進 repo；未遮蔽的備份只留在 wangLJ1015 本機的 `data/backups/`，作為 production 的災難復原用（藍圖 3.0.35，[`backups/README.md`](backups/README.md)）。同樣需要上面的 `PG_BIN`、`MONGO_TOOLS_BIN`；本機沒有 MongoDB Database Tools 時，改用 Docker 映像檔中的 `mongodump`（Docker Desktop 要開著）：
+
+```bash
+uv run --project backend python scripts/submission_backup.py create --env-file .env.prod --original-dir data/backups
+```
 
 ## 套件版本
 
