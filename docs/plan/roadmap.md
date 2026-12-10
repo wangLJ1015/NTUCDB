@@ -603,6 +603,17 @@ P12 要從 production 匯出 MVP 備份並量測效能目標，需要 `.env`、`
 | 登入方式 | README 說明還原後用 `scripts/set_password.py` 為 admin1 設定密碼，才能使用後臺功能；J30 依此測試 |
 | 未遮蔽的備份 | 另外保留一份未遮蔽的備份在 wangLJ1015 本機的 `data/backups/`（不進版控），作為 production 的災難復原用，不放進 repo |
 
+### 3.0.36 N02 超過 MongoDB 記憶體上限的修正：H-01、H-11 的例外（12/10）
+
+P12 在 production 上做唯讀的 MVP 量測時，N02 的 MongoDB 部分失敗（Issue #138）：第一個 `$group` 用 `$addToSet` 把每門課的訪客收成陣列，在約 30 萬筆 `course_view_events` 上超過 `$group` 的 100 MB 記憶體上限（code 292）。測試資料庫的資料量小，合約測試與 J24 都沒有發現。不修正的話，12/16 現場展示時後臺的 N02 分析在 production 上會失敗。距繳交只剩幾天，wangLJ1015 裁決對 H-01、H-11 開例外。和 3.0.31 不同，這次直接修改組員的查詢檔，只適用以下範圍：
+
+| 項目 | 結果 |
+|---|---|
+| 範圍 | 只改 `backend/app/sql/queries/N02.mongo.jsonc` 中 `// BEGIN MONGO`／`// END MONGO` 之間的 pipeline：改成兩段 `$group`，先依（課程, 訪客）分組，再依課程計數，不在記憶體中堆積陣列。輸出欄位、排序與筆數必須和原寫法完全相同。`N02.sql` 與其他查詢檔不動 |
+| 執行者 | 由另一個實作者 session 在獨立的分支與 PR（`fix/N02-memory`，`Closes #138`）處理，不併入 P12 的 PR（H-10）。不用 `allowDiskUse`：Atlas 免費叢集不一定支援，也只是把問題延後 |
+| 驗證 | N02 的合約測試通過；合併後 P12 rebase 到 `main`，由 wangLJ1015 重跑 `perf_mvp.py measure`，確認在 production 資料量上不再超過記憶體上限 |
+| SuperYoruko | 在 PR 上審閱，並在 12/16 現場展示時能說明原寫法超過記憶體、改寫後不會的原因。PR 的合併不等審閱；有意見時之後在她的 `sql/` 分支修改（H-01 照舊） |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
