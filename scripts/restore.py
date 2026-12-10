@@ -24,11 +24,13 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gzip
-import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 
 import psycopg
 
@@ -78,19 +80,48 @@ def run_psql(command: list[str], env: dict[str, str], backup_file: Path) -> tupl
             check=False,
         )
         return result.returncode, result.stderr
-    with subprocess.Popen(
-        command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-    ) as proc:
+    # 解壓縮後經標準輸入交給 psql。為了不和 psql 互相等待：stdout 不接管線（DEVNULL），
+    # stderr 寫到暫存檔，所以 psql 輸出再多也不會塞住；寫完後只關閉 stdin 再 wait，
+    # 不呼叫 communicate()（它在 POSIX 上會再 flush 已關閉的 stdin）。
+    with tempfile.TemporaryFile() as errors:
+        proc = subprocess.Popen(
+            command, env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors
+        )
         assert proc.stdin is not None
         try:
             with gzip.open(backup_file, "rb") as source:
-                shutil.copyfileobj(source, proc.stdin)
-        except BrokenPipeError:
-            pass  # psql 已因錯誤結束；錯誤訊息在 stderr
-        finally:
+                _stream(source, proc)
+        except BaseException as exc:
+            # 讀備份檔中途失敗：在 psql 讀到結尾（並提交交易）之前結束它，不留下一半的資料。
+            proc.kill()
+            proc.wait()
+            with contextlib.suppress(OSError):
+                proc.stdin.close()
+            if isinstance(exc, Exception):
+                raise pgtools.ToolError(
+                    f"讀取備份檔失敗（{type(exc).__name__}：{exc}），已中止 psql，沒有寫入任何資料"
+                ) from None
+            raise
+        with contextlib.suppress(OSError):  # psql 已因錯誤先結束時，flush 會遇到已關閉的管線
             proc.stdin.close()
-        _, stderr = proc.communicate()
-    return proc.returncode, stderr.decode("utf-8", errors="replace")
+        returncode = proc.wait()
+        errors.seek(0)
+        return returncode, errors.read().decode("utf-8", errors="replace")
+
+
+def _stream(source: Any, proc: subprocess.Popen) -> None:
+    """把解壓縮的內容寫進 psql 的標準輸入。讀取的錯誤照常丟出；寫入時 psql 已經結束
+    （例如 ON_ERROR_STOP 停在某個語句）就停止寫入，結束碼與錯誤訊息由呼叫者取得。"""
+    assert proc.stdin is not None
+    while chunk := source.read(1 << 20):
+        try:
+            proc.stdin.write(chunk)
+        except OSError as exc:
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                raise exc from None  # psql 還在執行，寫入失敗是別的原因
+            return
 
 
 def analyze(conninfo: str) -> None:
