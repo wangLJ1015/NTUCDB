@@ -1,0 +1,24 @@
+Sort  (cost=287.92..288.53 rows=246 width=189) (actual time=3.565..3.597 rows=246.00 loops=1)
+  Sort Key: ((d.college_name)::text), ((d.dept_code)::text)
+  Sort Method: quicksort  Memory: 58kB
+  Buffers: shared hit=102
+  ->  HashAggregate  (cost=275.69..278.15 rows=246 width=189) (actual time=3.418..3.451 rows=246.00 loops=1)
+        Group Key: d.dept_name
+        Batches: 1  Memory Usage: 72kB
+        Buffers: shared hit=102
+        ->  Hash Right Join  (cost=9.15..234.16 rows=8306 width=61) (actual time=0.064..2.213 rows=8307.00 loops=1)
+              Hash Cond: ((c.dept_code)::text = (d.dept_code)::text)
+              Buffers: shared hit=102
+              ->  Seq Scan on course c  (cost=0.00..202.82 rows=8306 width=13) (actual time=0.004..0.848 rows=8306.00 loops=1)
+                    Filter: ((merged_into IS NULL) AND ((status)::text = 'Active'::text))
+                    Buffers: shared hit=99
+              ->  Hash  (cost=6.08..6.08 rows=246 width=53) (actual time=0.056..0.056 rows=246.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 29kB
+                    Buffers: shared hit=3
+                    ->  Seq Scan on department d  (cost=0.00..6.08 rows=246 width=53) (actual time=0.011..0.034 rows=246.00 loops=1)
+                          Filter: ((status)::text = 'Active'::text)
+                          Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=12
+Planning Time: 0.217 ms
+Execution Time: 3.665 ms

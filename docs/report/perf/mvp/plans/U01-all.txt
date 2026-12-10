@@ -1,0 +1,134 @@
+Limit  (cost=143107.20..143107.25 rows=21 width=814) (actual time=76.181..76.202 rows=21.00 loops=1)
+  Buffers: shared hit=856
+  CTE merged_tree
+    ->  Recursive Union  (cost=0.00..133696.78 rows=8316 width=73) (never executed)
+          Storage: Memory  Maximum Storage: 33kB
+          ->  Seq Scan on course c_1  (cost=0.00..202.82 rows=8306 width=43) (never executed)
+                Filter: ((merged_into IS NULL) AND ((status)::text = 'Active'::text))
+          ->  Merge Join  (cost=12140.76..13341.08 rows=1 width=73) (never executed)
+                Merge Cond: ((old.merged_into)::text = (mt.descendant_code)::text)
+                ->  Index Scan using ix_course_merged_into on course old  (cost=0.29..556.87 rows=8306 width=69) (never executed)
+                      Index Searches: 0
+                ->  Materialize  (cost=12140.48..12555.78 rows=83060 width=80) (never executed)
+                      ->  Sort  (cost=12140.48..12348.13 rows=83060 width=80) (never executed)
+                            Sort Key: mt.descendant_code
+                            ->  WorkTable Scan on merged_tree mt  (cost=0.00..1661.20 rows=83060 width=80) (never executed)
+  CTE published
+    ->  Hash Left Join  (cost=1093.71..1522.33 rows=10675 width=40) (actual time=6.150..14.921 rows=10675.00 loops=1)
+          Hash Cond: (r.remark_id = er.remark_id)
+          Buffers: shared hit=406
+          ->  Hash Join  (cost=1080.63..1481.21 rows=10675 width=32) (actual time=6.057..13.273 rows=10675.00 loops=1)
+                Hash Cond: (r.offering_id = o.offering_id)
+                Buffers: shared hit=403
+                ->  Hash Right Join  (cost=445.32..817.88 rows=10675 width=32) (actual time=2.827..7.041 rows=10675.00 loops=1)
+                      Hash Cond: (ir.remark_id = r.remark_id)
+                      Buffers: shared hit=192
+                      ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..341.33 rows=12000 width=8) (actual time=0.020..1.140 rows=12000.00 loops=1)
+                            Heap Fetches: 0
+                            Index Searches: 1
+                            Buffers: shared hit=36
+                      ->  Hash  (cost=311.60..311.60 rows=10675 width=24) (actual time=2.801..2.801 rows=10675.00 loops=1)
+                            Buckets: 16384  Batches: 1  Memory Usage: 712kB
+                            Buffers: shared hit=156
+                            ->  Seq Scan on remark r  (cost=0.00..311.60 rows=10675 width=24) (actual time=0.007..1.589 rows=10675.00 loops=1)
+                                  Filter: ((status)::text = 'Published'::text)
+                                  Rows Removed by Filter: 1773
+                                  Buffers: shared hit=156
+                ->  Hash  (cost=399.58..399.58 rows=18858 width=16) (actual time=3.219..3.220 rows=18858.00 loops=1)
+                      Buckets: 32768  Batches: 1  Memory Usage: 1218kB
+                      Buffers: shared hit=211
+                      ->  Seq Scan on course_offering o  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.004..1.409 rows=18858.00 loops=1)
+                            Buffers: shared hit=211
+          ->  Hash  (cost=7.48..7.48 rows=448 width=8) (actual time=0.090..0.090 rows=448.00 loops=1)
+                Buckets: 1024  Batches: 1  Memory Usage: 26kB
+                Buffers: shared hit=3
+                ->  Seq Scan on external_review er  (cost=0.00..7.48 rows=448 width=8) (actual time=0.006..0.037 rows=448.00 loops=1)
+                      Buffers: shared hit=3
+  CTE tag_counts
+    ->  HashAggregate  (cost=1172.06..1392.26 rows=22020 width=88) (actual time=11.778..13.193 rows=10525.00 loops=1)
+          Group Key: p.course_code, rt.tag
+          Batches: 1  Memory Usage: 1305kB
+          Buffers: shared hit=137
+          ->  Hash Join  (cost=346.94..1006.91 rows=22020 width=48) (actual time=1.835..7.090 rows=21124.00 loops=1)
+                Hash Cond: (rt.remark_id = p.remark_id)
+                Buffers: shared hit=137
+                ->  Seq Scan on remark_tag rt  (cost=0.00..357.20 rows=22020 width=18) (actual time=0.021..1.239 rows=22020.00 loops=1)
+                      Buffers: shared hit=137
+                ->  Hash  (cost=213.50..213.50 rows=10675 width=46) (actual time=1.807..1.807 rows=10675.00 loops=1)
+                      Buckets: 16384  Batches: 1  Memory Usage: 677kB
+                      ->  CTE Scan on published p  (cost=0.00..213.50 rows=10675 width=46) (actual time=0.001..0.807 rows=10675.00 loops=1)
+                            Storage: Memory  Maximum Storage: 761kB
+  ->  Sort  (cost=6495.83..6516.60 rows=8306 width=814) (actual time=76.179..76.187 rows=21.00 loops=1)
+        Sort Key: s.avg_score DESC NULLS LAST, (COALESCE(s.remark_count, '0'::bigint)) DESC, ((c.course_code)::text)
+        Sort Method: top-N heapsort  Memory: 32kB
+        Buffers: shared hit=856
+        ->  Hash Left Join  (cost=5981.44..6271.89 rows=8306 width=814) (actual time=66.147..73.907 rows=8306.00 loops=1)
+              Hash Cond: ((c.course_code)::text = (lo.course_code)::text)
+              Buffers: shared hit=856
+              ->  Hash Left Join  (cost=3914.35..4182.98 rows=8306 width=290) (actual time=55.097..60.612 rows=8306.00 loops=1)
+                    Hash Cond: ((c.course_code)::text = (tt.course_code)::text)
+                    Buffers: shared hit=645
+                    ->  Hash Left Join  (cost=1052.84..1299.66 rows=8306 width=258) (actual time=30.829..34.787 rows=8306.00 loops=1)
+                          Hash Cond: ((c.course_code)::text = (s.course_code)::text)
+                          Buffers: shared hit=508
+                          ->  Hash Join  (cost=8.54..233.54 rows=8306 width=74) (actual time=0.069..2.313 rows=8306.00 loops=1)
+                                Hash Cond: ((c.dept_code)::text = (d.dept_code)::text)
+                                Buffers: shared hit=102
+                                ->  Seq Scan on course c  (cost=0.00..202.82 rows=8306 width=48) (actual time=0.010..0.925 rows=8306.00 loops=1)
+                                      Filter: ((merged_into IS NULL) AND ((status)::text = 'Active'::text))
+                                      Buffers: shared hit=99
+                                ->  Hash  (cost=5.46..5.46 rows=246 width=31) (actual time=0.055..0.056 rows=246.00 loops=1)
+                                      Buckets: 1024  Batches: 1  Memory Usage: 24kB
+                                      Buffers: shared hit=3
+                                      ->  Seq Scan on department d  (cost=0.00..5.46 rows=246 width=31) (actual time=0.007..0.028 rows=246.00 loops=1)
+                                            Buffers: shared hit=3
+                          ->  Hash  (cost=985.53..985.53 rows=4702 width=222) (actual time=30.752..30.754 rows=2758.00 loops=1)
+                                Buckets: 8192  Batches: 1  Memory Usage: 331kB
+                                Buffers: shared hit=406
+                                ->  Subquery Scan on s  (cost=773.94..985.53 rows=4702 width=222) (actual time=26.486..30.123 rows=2758.00 loops=1)
+                                      Buffers: shared hit=406
+                                      ->  HashAggregate  (cost=773.94..938.51 rows=4702 width=222) (actual time=26.485..29.852 rows=2758.00 loops=1)
+                                            Group Key: published.course_code
+                                            Batches: 1  Memory Usage: 4689kB
+                                            Buffers: shared hit=406
+                                            ->  CTE Scan on published  (cost=0.00..213.50 rows=10675 width=62) (actual time=6.152..17.743 rows=10675.00 loops=1)
+                                                  Storage: Memory  Maximum Storage: 761kB
+                                                  Buffers: shared hit=406
+                    ->  Hash  (cost=2859.01..2859.01 rows=200 width=70) (actual time=24.262..24.264 rows=2463.00 loops=1)
+                          Buckets: 4096 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 309kB
+                          Buffers: shared hit=137
+                          ->  Subquery Scan on tt  (cost=2028.78..2859.01 rows=200 width=70) (actual time=19.232..23.900 rows=2463.00 loops=1)
+                                Buffers: shared hit=137
+                                ->  GroupAggregate  (cost=2028.78..2857.01 rows=200 width=70) (actual time=19.231..23.683 rows=2463.00 loops=1)
+                                      Group Key: tag_counts.course_code
+                                      Buffers: shared hit=137
+                                      ->  WindowAgg  (cost=2028.78..2524.21 rows=22020 width=86) (actual time=19.215..22.136 rows=8564.00 loops=1)
+                                            Window: w1 AS (PARTITION BY tag_counts.course_code ORDER BY tag_counts.tag_count, tag_counts.tag ROWS UNBOUNDED PRECEDING)
+                                            Run Condition: (row_number() OVER w1 <= 5)
+                                            Storage: Memory  Maximum Storage: 17kB
+                                            Buffers: shared hit=137
+                                            ->  Sort  (cost=2028.76..2083.81 rows=22020 width=78) (actual time=19.205..19.771 rows=10525.00 loops=1)
+                                                  Sort Key: tag_counts.course_code, tag_counts.tag_count DESC, tag_counts.tag
+                                                  Sort Method: quicksort  Memory: 866kB
+                                                  Buffers: shared hit=137
+                                                  ->  CTE Scan on tag_counts  (cost=0.00..440.40 rows=22020 width=78) (actual time=11.782..15.547 rows=10525.00 loops=1)
+                                                        Storage: Memory  Maximum Storage: 841kB
+                                                        Buffers: shared hit=137
+              ->  Hash  (cost=1963.27..1963.27 rows=8306 width=12) (actual time=11.002..11.004 rows=8306.00 loops=1)
+                    Buckets: 16384  Batches: 1  Memory Usage: 491kB
+                    Buffers: shared hit=211
+                    ->  Subquery Scan on lo  (cost=1785.92..1963.27 rows=8306 width=12) (actual time=6.634..10.055 rows=8306.00 loops=1)
+                          Buffers: shared hit=211
+                          ->  Unique  (cost=1785.92..1880.21 rows=8306 width=12) (actual time=6.632..9.230 rows=8306.00 loops=1)
+                                Buffers: shared hit=211
+                                ->  Sort  (cost=1785.92..1833.06 rows=18858 width=12) (actual time=6.630..7.521 rows=18858.00 loops=1)
+                                      Sort Key: course_offering.course_code, course_offering.academic_year DESC, course_offering.term DESC
+                                      Sort Method: quicksort  Memory: 1358kB
+                                      Buffers: shared hit=211
+                                      ->  Seq Scan on course_offering  (cost=0.00..446.73 rows=18858 width=12) (actual time=0.026..2.235 rows=18858.00 loops=1)
+                                            Filter: ((status)::text = 'Active'::text)
+                                            Buffers: shared hit=211
+Planning:
+  Buffers: shared hit=56
+Planning Time: 2.447 ms
+Execution Time: 76.446 ms
