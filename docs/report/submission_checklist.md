@@ -55,7 +55,25 @@
 - 每個查詢都有合約測試 `backend/tests/queries/test_<代號>.py`，每個查詢跑兩次：`[fake]` 以 Python 算出預期結果，`[sql]`／`[mongo]` 執行查詢檔，兩者必須相同。
 - 效能分析（報告的「最複雜、需要最長執行時間的指令」）以各組員的調校對象為主：X02、U01、U04、X01（`performance.md` 第 4、7 節）；所有查詢在 MVP 資料量上的量測見 `performance.md` 第 8 節。
 
-## 3 繳交前的人工步驟
+## 3 實作者照 README 的安裝驗證（藍圖 3.0.34）
+
+2026-12-10，在 Windows 11、PowerShell 上，從 GitHub 全新 clone `phase/P12-submission`（commit `23111d6`）到空的目錄，依 `README.md`「安裝與啟動」與「簡短示例」執行：
+
+| 步驟 | 結果 |
+|---|---|
+| 第 3 步 `docker compose up -d --wait` | 下載映像檔並還原兩個備份，72 秒後兩個服務都是 healthy；`.sh` 在 Windows checkout 後仍是 LF |
+| 還原後核對 | `scripts/submission_backup.py verify`：19 張表、3 個集合的筆數都和 `backups/manifest.json` 相同，SHA-256 相符 |
+| 第 4、5 步 | 複製 `docker/local.env.example`；`uv sync` 4 秒、`npm ci` 34 秒 |
+| 第 6 步 Admin 密碼 | `set_password.py` 以 getpass 從主控台讀密碼，自動化環境無法輸入，所以改呼叫同一支腳本的 `set_password()` 寫入臨時的測試密碼；寫入的內容和手動執行相同 |
+| 第 7 步 | 後端 `/api/health` 回傳兩個 `ok`；前端 5173 回傳 200，經前端轉送的 `/api/health` 也正常；瀏覽器開啟課程頁可正常顯示 |
+| 示例 1～6 | 經由前端的 `/api` 實際操作：搜尋（U01）、課程頁（U02、U03、U04、U06、U05）、註冊與登入、按讚與收藏（W-07、W-08）、發表評價後在「我的」看到待審（W-04、U07、U08）、admin1 在依課程篩選的待審佇列（B01）核准（W-14）後訪客讀得到；7 項分析 X01～X05、N01、N02 都回傳結果。README 的兩個 `curl` 範例都回傳資料 |
+| 示例 7 | 第二個前端 5174 啟動；在 5173 按讚後，5174 的 SSE 連線收到 `remark.liked` 事件 |
+| 示例 8 | `scripts/concurrency_demo.py` 以 getpass 詢問密碼並在每個情境暫停等待 Enter，沒有在這次驗證中執行；T-01～T-05 由 API 測試以多執行緒驗證（下一列） |
+| 測試 | 在這份 clone 中執行 README「測試」一節的指令：後端與 scripts 1,793 個測試全部通過（Docker 的 `ntucdb_test`，109 秒），前端 84 個測試全部通過 |
+
+J30 仍由 MC-Chiang-777 在沒有裝過本專案的電腦上、不使用 agent 再做一次（下一節）。
+
+## 4 繳交前的人工步驟
 
 | 步驟 | 負責 | 內容 |
 |---|---|---|
