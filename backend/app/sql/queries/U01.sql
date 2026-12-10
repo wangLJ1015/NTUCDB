@@ -60,7 +60,7 @@
 -- BEGIN SQL
 
 WITH RECURSIVE
--- 1. 追蹤所有併入最終課程的舊課程
+-- 1. 追蹤所有併入最終課程的舊課程（同原寫法）
 merged_tree AS (
     SELECT
         c.course_code AS final_code,
@@ -83,7 +83,7 @@ merged_tree AS (
       ON old.merged_into = mt.descendant_code
 ),
 
--- 2. 舊課名與當期課名的搜尋結果
+-- 2. 舊課名與當期課名的搜尋結果（同原寫法）
 matched_names AS (
     SELECT
         mt.final_code AS course_code,
@@ -119,91 +119,75 @@ name_matches AS (
     GROUP BY course_code
 ),
 
--- 3. 僅取已公開評價
-published AS (
+-- 3. 每個班次的已公開評價小計：評價數、站外評價數、各項分數總和
+offering_stats AS (
     SELECT
-        o.course_code,
-        r.remark_id,
-        r.quality_score,
-        r.coolness_score,
-        r.sweetness_score,
-        r.substance_score,
-        ir.remark_id AS internal_id,
-        er.remark_id AS external_id
+        r.offering_id,
+        COUNT(*) AS remark_count,
+        COUNT(er.remark_id) AS external_count,
+        SUM(r.quality_score) AS quality_sum,
+        SUM(r.coolness_score) AS coolness_sum,
+        SUM(r.sweetness_score) AS sweetness_sum,
+        SUM(r.substance_score) AS substance_sum
     FROM remark r
-    JOIN course_offering o
-      ON o.offering_id = r.offering_id
-    LEFT JOIN internal_review ir
-      ON ir.remark_id = r.remark_id
     LEFT JOIN external_review er
       ON er.remark_id = r.remark_id
     WHERE r.status = 'Published'
+    GROUP BY r.offering_id
 ),
 
--- 4. 每門課程的分數和評價數量
+-- 4. 每門課程的分數和評價數量：把班次小計加總到課程，平均 = 總和 ÷ 評價數
 score_stats AS (
     SELECT
-        course_code,
-        ROUND(AVG(quality_score::numeric), 2)
+        o.course_code,
+        ROUND(SUM(os.quality_sum)::numeric / SUM(os.remark_count), 2)
             AS avg_quality,
-        ROUND(AVG(coolness_score::numeric), 2)
+        ROUND(SUM(os.coolness_sum)::numeric / SUM(os.remark_count), 2)
             AS avg_coolness,
-        ROUND(AVG(sweetness_score::numeric), 2)
+        ROUND(SUM(os.sweetness_sum)::numeric / SUM(os.remark_count), 2)
             AS avg_sweetness,
-        ROUND(AVG(substance_score::numeric), 2)
+        ROUND(SUM(os.substance_sum)::numeric / SUM(os.remark_count), 2)
             AS avg_substance,
-        ROUND(AVG(
+        -- 每份評價的平均分數是四項相加 ÷ 4，所以課程的 avg_score = 四項總和 ÷ (4 × 評價數)
+        ROUND(
             (
-                quality_score::numeric +
-                coolness_score +
-                sweetness_score +
-                substance_score
-            ) / 4
-        ), 2) AS avg_score,
-        COUNT(internal_id) AS internal_count,
-        COUNT(external_id) AS external_count,
-        COUNT(*) AS remark_count
-    FROM published
-    GROUP BY course_code
+                SUM(os.quality_sum) + SUM(os.coolness_sum)
+                + SUM(os.sweetness_sum) + SUM(os.substance_sum)
+            )::numeric / (4 * SUM(os.remark_count)),
+            2
+        ) AS avg_score,
+        -- 互斥且完全的特化：不是站外就是站內
+        (SUM(os.remark_count) - SUM(os.external_count))::bigint
+            AS internal_count,
+        SUM(os.external_count)::bigint AS external_count,
+        SUM(os.remark_count)::bigint AS remark_count
+    FROM offering_stats os
+    JOIN course_offering o
+      ON o.offering_id = os.offering_id
+    GROUP BY o.course_code
 ),
 
--- 5. 統計每個標籤的出現次數
-tag_counts AS (
+-- 5. 標籤篩選：每門課在已公開評價上出現過的「指定標籤」。只讀 tags 中的標籤；
+--    tags 為空值時 IS NOT NULL 這個條件在規劃時就是假，planner 不讀任何資料
+--    （計畫中是 One-Time Filter: false）。
+tag_hits AS (
     SELECT
-        p.course_code,
-        rt.tag::text AS tag,
-        COUNT(*) AS tag_count
-    FROM published p
-    JOIN remark_tag rt
-      ON rt.remark_id = p.remark_id
-    GROUP BY p.course_code, rt.tag
+        o.course_code,
+        ARRAY_AGG(DISTINCT rt.tag::text) AS tag_hits
+    FROM remark_tag rt
+    JOIN remark r
+      ON r.remark_id = rt.remark_id
+    JOIN course_offering o
+      ON o.offering_id = r.offering_id
+    WHERE r.status = 'Published'
+      AND %(tags)s::text[] IS NOT NULL
+      AND rt.tag = ANY(%(tags)s::text[])
+    GROUP BY o.course_code
 ),
 
-ranked_tags AS (
-    SELECT
-        course_code,
-        tag,
-        tag_count,
-        ROW_NUMBER() OVER (
-            PARTITION BY course_code
-            ORDER BY tag_count DESC, tag ASC
-        ) AS rn
-    FROM tag_counts
-),
+-- 6. top_tags 不在這裡計算，見最後的 SELECT（檔頭第 2 點）
 
--- 6. 每門課最常見的前五個標籤
-top_tags AS (
-    SELECT
-        course_code,
-        ARRAY_AGG(
-            tag ORDER BY tag_count DESC, tag ASC
-        ) AS top_tags
-    FROM ranked_tags
-    WHERE rn <= 5
-    GROUP BY course_code
-),
-
--- 7. 最後一次有效開課
+-- 7. 最後一次有效開課（同原寫法）
 last_offered AS (
     SELECT DISTINCT ON (course_code)
         course_code,
@@ -217,8 +201,8 @@ last_offered AS (
         term DESC
 ),
 
--- 8. 組合搜尋結果
-results AS (
+-- 8. 組合搜尋結果。MATERIALIZED：標籤與分數門檻在外層篩選，不推進這裡的 join（檔頭第 4 點）
+results AS MATERIALIZED (
     SELECT
         c.course_code::text AS course_code,
         c.course_identifier::text AS course_identifier,
@@ -238,11 +222,6 @@ results AS (
         COALESCE(s.external_count, 0)::bigint
             AS external_count,
 
-        COALESCE(
-            tt.top_tags,
-            ARRAY[]::text[]
-        ) AS top_tags,
-
         CASE
             WHEN %(q)s::text IS NULL
               OR direct_hit.is_match
@@ -254,7 +233,13 @@ results AS (
         lo.term AS last_offered_term,
 
         COALESCE(s.remark_count, 0)::bigint
-            AS remark_count
+            AS remark_count,
+
+        -- 該課出現過的指定標籤，給外層的標籤篩選用；一個都沒有時視為空陣列
+        COALESCE(
+            th.tag_hits,
+            ARRAY[]::text[]
+        ) AS tag_hits
 
     FROM course c
     JOIN department d
@@ -262,8 +247,8 @@ results AS (
 
     LEFT JOIN score_stats s
       ON s.course_code = c.course_code
-    LEFT JOIN top_tags tt
-      ON tt.course_code = c.course_code
+    LEFT JOIN tag_hits th
+      ON th.course_code = c.course_code
     LEFT JOIN name_matches nm
       ON nm.course_code = c.course_code
     LEFT JOIN last_offered lo
@@ -336,46 +321,9 @@ results AS (
                 )
           )
       )
-
-      -- 所有指定標籤都必須存在
-      AND (
-          %(tags)s::text[] IS NULL
-          OR NOT EXISTS (
-              SELECT 1
-              FROM UNNEST(%(tags)s::text[]) AS t(tag)
-              WHERE NOT EXISTS (
-                  SELECT 1
-                  FROM tag_counts tc
-                  WHERE tc.course_code = c.course_code
-                    AND tc.tag = t.tag
-              )
-          )
-      )
-
-      -- 分數門檻
-      AND (
-          %(min_quality)s::numeric IS NULL
-          OR s.avg_quality >= %(min_quality)s::numeric
-      )
-      AND (
-          %(min_coolness)s::numeric IS NULL
-          OR s.avg_coolness >= %(min_coolness)s::numeric
-      )
-      AND (
-          %(min_sweetness)s::numeric IS NULL
-          OR s.avg_sweetness >= %(min_sweetness)s::numeric
-      )
-      AND (
-          %(min_substance)s::numeric IS NULL
-          OR s.avg_substance >= %(min_substance)s::numeric
-      )
-      AND (
-          %(min_avg)s::numeric IS NULL
-          OR s.avg_score >= %(min_avg)s::numeric
-      )
 )
 
--- 9. 輸出欄位、動態排序及分頁
+-- 9. 標籤與分數門檻（條件同原寫法）；輸出欄位、動態排序及分頁（同原寫法），top_tags 在這裡計算
 SELECT
     course_code,
     course_identifier,
@@ -390,11 +338,62 @@ SELECT
     avg_score,
     internal_count,
     external_count,
-    top_tags,
+    -- 該課已公開評價中出現次數最多的 5 個標籤。只在排序與 LIMIT 之後為這一頁的課程計算。
+    COALESCE(
+        (
+            SELECT ARRAY_AGG(tc.tag ORDER BY tc.tag_count DESC, tc.tag ASC)
+            FROM (
+                SELECT
+                    rt.tag::text AS tag,
+                    COUNT(*) AS tag_count
+                FROM course_offering o
+                JOIN remark r
+                  ON r.offering_id = o.offering_id
+                JOIN remark_tag rt
+                  ON rt.remark_id = r.remark_id
+                WHERE o.course_code = results.course_code
+                  AND r.status = 'Published'
+                GROUP BY rt.tag
+                ORDER BY COUNT(*) DESC, rt.tag::text ASC
+                LIMIT 5
+            ) AS tc
+        ),
+        ARRAY[]::text[]
+    ) AS top_tags,
     matched_old_name,
     last_offered_year,
     last_offered_term
 FROM results
+WHERE
+    -- 所有指定標籤都必須存在：該課出現過的指定標籤包含 tags 的每個標籤。
+    -- 空的 tags 陣列被任何陣列包含，和原寫法的 NOT EXISTS 一樣全部通過；
+    -- tags 中的空值不等於任何標籤，和原寫法一樣不回傳任何課程。
+    (
+        %(tags)s::text[] IS NULL
+        OR tag_hits @> %(tags)s::text[]
+    )
+
+    -- 分數門檻
+    AND (
+        %(min_quality)s::numeric IS NULL
+        OR avg_quality >= %(min_quality)s::numeric
+    )
+    AND (
+        %(min_coolness)s::numeric IS NULL
+        OR avg_coolness >= %(min_coolness)s::numeric
+    )
+    AND (
+        %(min_sweetness)s::numeric IS NULL
+        OR avg_sweetness >= %(min_sweetness)s::numeric
+    )
+    AND (
+        %(min_substance)s::numeric IS NULL
+        OR avg_substance >= %(min_substance)s::numeric
+    )
+    AND (
+        %(min_avg)s::numeric IS NULL
+        OR avg_score >= %(min_avg)s::numeric
+    )
 ORDER BY
     CASE WHEN %(sort)s::text = 'course_code'
           AND NOT %(order_desc)s::boolean

@@ -34,26 +34,44 @@
 -- tests: backend/tests/queries/test_x02.py
 -- guide: docs/team/sql_guide.md
 -- BEGIN SQL
-WITH term_stats AS (
-    -- 第一步：每位教師每個學期一列。合授的班次在 offering_instructor 有多列，
-    -- 所以兩位教師都會算到同一份評價；同一位教師對同一班次只有一列，不會重複。
+WITH offering_stats AS (
+    -- 第一步：每個班次一列。合授不影響這一步，班次的評價只算一次。
+    SELECT
+        r.offering_id,
+        COUNT(*) AS remark_count,
+        SUM(r.quality_score) AS quality_sum
+    FROM remark AS r
+    WHERE r.status = 'Published'
+      -- 用 = ANY(ARRAY(...)) 而不是 IN (...)：IN 包在 OR 裡時 planner 無法改成 semi-join，
+      -- 只能逐列比對子查詢的結果，仍要掃過所有已公開評價；ARRAY(...) 先算出班次清單，
+      -- offering_id = ANY(清單) 可以直接當索引條件，只讀這幾個班次的評價。
+      AND (%(instructor_id)s::bigint IS NULL
+           OR r.offering_id = ANY (ARRAY(
+               SELECT oi.offering_id
+               FROM offering_instructor AS oi
+               WHERE oi.instructor_id = %(instructor_id)s::bigint
+           )))
+    GROUP BY r.offering_id
+),
+term_stats AS (
+    -- 第二步：把班次的小計加總到教師與學期。合授的班次在 offering_instructor 有多列，
+    -- 所以兩位教師都會拿到這個班次的小計；同一位教師對同一班次只有一列，不會重複。
     SELECT
         oi.instructor_id,
         o.academic_year,
         o.term,
-        COUNT(*) AS remark_count,
-        SUM(r.quality_score) AS quality_sum
-    FROM remark AS r
-    JOIN course_offering AS o ON o.offering_id = r.offering_id
+        SUM(os.remark_count)::bigint AS remark_count,
+        SUM(os.quality_sum)::bigint AS quality_sum
+    FROM offering_stats AS os
+    JOIN course_offering AS o ON o.offering_id = os.offering_id
     JOIN offering_instructor AS oi ON oi.offering_id = o.offering_id
     JOIN instructor AS i ON i.instructor_id = oi.instructor_id
-    WHERE r.status = 'Published'
-      AND i.status = 'Active'
+    WHERE i.status = 'Active'
       AND (%(instructor_id)s::bigint IS NULL OR oi.instructor_id = %(instructor_id)s::bigint)
       AND (%(dept_code)s::text IS NULL OR i.dept_code = %(dept_code)s::text)
     GROUP BY oi.instructor_id, o.academic_year, o.term
-    -- 第二步：門檻在 window function 之前篩掉，「前一學期」才會是保留下來的學期。
-    HAVING COUNT(*) >= %(min_remarks)s
+    -- 門檻在 window function 之前篩掉，「前一學期」才會是保留下來的學期。
+    HAVING SUM(os.remark_count) >= %(min_remarks)s
 ),
 kept AS (
     SELECT
@@ -62,7 +80,7 @@ kept AS (
     FROM term_stats AS ts
 ),
 trend AS (
-    -- 第三步：同一位教師的保留學期依學年度、學期排序（暑期 3 排在 2 之後）。
+    -- 同一位教師的保留學期依學年度、學期排序（暑期 3 排在 2 之後）。
     SELECT
         k.*,
         LAG(k.avg_quality) OVER w AS prev_avg_quality,
