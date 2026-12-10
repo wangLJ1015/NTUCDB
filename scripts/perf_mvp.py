@@ -584,8 +584,33 @@ def mongo_counts(database: Any) -> dict[str, int]:
     return {name: database[name].estimated_document_count() for name in sorted(COLLECTIONS)}
 
 
+class MongoQueryError(Exception):
+    """MongoDB 伺服器回傳的指令錯誤（例如超過記憶體或時間上限、權限、pipeline 錯誤），
+    或結果不符合查詢檔的 returns：是查詢的錯誤，不是連線錯誤（AGENTS.md）。"""
+
+
+def classify_mongo_error(step: str, exc: Exception) -> Exception:
+    """只有網路類的錯誤（ConnectionFailure 與它的子類別：AutoReconnect、NetworkTimeout、
+    ServerSelectionTimeoutError 等）算連線錯誤；其他都是查詢錯誤，並帶上伺服器的
+    code、codeName 與 errmsg。"""
+    from pymongo.errors import ConnectionFailure, OperationFailure
+
+    if isinstance(exc, ConnectionFailure):
+        return perf.ConnectionLost(f"{step}：{type(exc).__name__}：{exc}")
+    if isinstance(exc, OperationFailure):
+        details = exc.details or {}
+        return MongoQueryError(
+            f"{step}：{type(exc).__name__}（code {exc.code}，codeName "
+            f"{details.get('codeName')}）：{details.get('errmsg') or exc}"
+        )
+    return MongoQueryError(f"{step}：{type(exc).__name__}：{exc}")
+
+
 def cmd_measure(args: argparse.Namespace) -> int:
     from pymongo import MongoClient
+    from pymongo.errors import PyMongoError
+
+    from app.queries import MongoResultError
 
     targets = read_settings(args.env_file)
     commit, dirty = perf.git_state()
@@ -600,8 +625,8 @@ def cmd_measure(args: argparse.Namespace) -> int:
         counts = perf.guarded("健康檢查", lambda: perf.collect_counts(conn))
         try:
             behavior = mongo_counts(database)
-        except Exception as exc:  # pymongo 的連線錯誤
-            raise perf.ConnectionLost(f"MongoDB 健康檢查：{type(exc).__name__}") from None
+        except PyMongoError as exc:
+            raise classify_mongo_error("MongoDB 健康檢查", exc) from None
         ctx = perf.guarded("決定案例參數", lambda: resolve_context(conn))
         print(f"案例參數：{json.dumps(ctx.as_dict(), ensure_ascii=False)}", flush=True)
         cases = []
@@ -621,12 +646,8 @@ def cmd_measure(args: argparse.Namespace) -> int:
             params = full_params(case.query_id, "mongo", case.params(ctx))
             try:
                 mongo = measure_mongo(database, case.case_id, case.query_id, params)
-            except perf.UsageError:
-                raise
-            except Exception as exc:
-                if type(exc).__module__.startswith("pymongo"):
-                    raise perf.ConnectionLost(f"{case.case_id}：{type(exc).__name__}") from None
-                raise
+            except (PyMongoError, MongoResultError) as exc:
+                raise classify_mongo_error(case.case_id, exc) from None
             rows = mongo.pop("rows")
             cases.append(mongo)
             if case.query_id == "N02":
@@ -787,6 +808,9 @@ def main(argv: list[str] | None = None) -> int:
         return perf.EXIT_CONNECTION
     except psycopg.Error as exc:
         print(f"查詢錯誤：{type(exc).__name__}：{exc}", file=sys.stderr)
+        return perf.EXIT_QUERY_ERROR
+    except MongoQueryError as exc:
+        print(f"查詢錯誤（MongoDB）：{exc}", file=sys.stderr)
         return perf.EXIT_QUERY_ERROR
 
 

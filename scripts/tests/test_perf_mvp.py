@@ -104,3 +104,59 @@ def test_render_results_marks_targets() -> None:
     assert "—（只訂 perf 目標；MVP 低於它）" in text
     assert "| N01 | N01 |" in text and "中位數（用戶端） 120.0" in text
     assert "| `remark` | 5 | 1.0 |" in text and "| MongoDB `search_events` | 7 | — |" in text
+
+
+def test_only_network_errors_count_as_connection_errors() -> None:
+    """AGENTS.md：連線錯誤和查詢錯誤分開；OperationFailure 是伺服器回傳的指令錯誤。"""
+    from pymongo.errors import (
+        AutoReconnect,
+        ConnectionFailure,
+        NetworkTimeout,
+        OperationFailure,
+        ServerSelectionTimeoutError,
+    )
+
+    from app.queries import MongoResultError
+
+    for exc in (
+        AutoReconnect("x"),
+        NetworkTimeout("x"),
+        ServerSelectionTimeoutError("x"),
+        ConnectionFailure("x"),
+    ):
+        assert isinstance(perf_mvp.classify_mongo_error("N02", exc), perf_mvp.perf.ConnectionLost)
+
+    failure = OperationFailure(
+        "boom",
+        code=292,
+        details={"ok": 0, "errmsg": "Exceeded memory limit for $group", "code": 292,
+                 "codeName": "QueryExceededMemoryLimitNoDiskUseAllowed"},
+    )  # fmt: skip
+    error = perf_mvp.classify_mongo_error("N02", failure)
+    assert isinstance(error, perf_mvp.MongoQueryError)
+    text = str(error)
+    assert "N02" in text and "code 292" in text
+    assert "QueryExceededMemoryLimitNoDiskUseAllowed" in text
+    assert "Exceeded memory limit for $group" in text
+    result = perf_mvp.classify_mongo_error("N01", MongoResultError("欄位不同"))
+    assert isinstance(result, perf_mvp.MongoQueryError) and "欄位不同" in str(result)
+
+
+def test_main_reports_mongo_query_errors_with_exit_code_1(monkeypatch, capsys) -> None:
+    from pymongo.errors import AutoReconnect, OperationFailure
+
+    def fail(exc):
+        def run(args):
+            raise perf_mvp.classify_mongo_error("N02", exc)
+
+        return run
+
+    details = {"errmsg": "bad pipeline", "codeName": "Location40324"}
+    monkeypatch.setattr(perf_mvp, "cmd_measure", fail(OperationFailure("x", 40324, details)))
+    assert perf_mvp.main(["measure"]) == perf_mvp.perf.EXIT_QUERY_ERROR
+    err = capsys.readouterr().err
+    assert "查詢錯誤（MongoDB）" in err and "bad pipeline" in err and "Location40324" in err
+
+    monkeypatch.setattr(perf_mvp, "cmd_measure", fail(AutoReconnect("reset")))
+    assert perf_mvp.main(["measure"]) == perf_mvp.perf.EXIT_CONNECTION
+    assert "連線錯誤" in capsys.readouterr().err
