@@ -1,25 +1,25 @@
-Nested Loop  (cost=59.59..120.67 rows=1 width=806) (actual time=4.543..4.558 rows=1.00 loops=1)
+Nested Loop  (cost=59.59..120.67 rows=1 width=806) (actual time=4.654..4.668 rows=1.00 loops=1)
   Buffers: shared hit=2420
-  ->  Nested Loop  (cost=19.21..67.50 rows=1 width=532) (actual time=0.225..0.237 rows=1.00 loops=1)
+  ->  Nested Loop  (cost=19.21..67.50 rows=1 width=532) (actual time=0.070..0.081 rows=1.00 loops=1)
         Buffers: shared hit=31
-        ->  Nested Loop  (cost=14.88..63.15 rows=1 width=500) (actual time=0.178..0.189 rows=1.00 loops=1)
+        ->  Nested Loop  (cost=14.88..63.15 rows=1 width=500) (actual time=0.061..0.072 rows=1.00 loops=1)
               Buffers: shared hit=27
-              ->  Nested Loop Left Join  (cost=2.26..50.51 rows=1 width=436) (actual time=0.044..0.053 rows=1.00 loops=1)
+              ->  Nested Loop Left Join  (cost=2.26..50.51 rows=1 width=436) (actual time=0.038..0.046 rows=1.00 loops=1)
                     Buffers: shared hit=20
-                    ->  Nested Loop Left Join  (cost=1.98..42.20 rows=1 width=316) (actual time=0.042..0.050 rows=1.00 loops=1)
+                    ->  Nested Loop Left Join  (cost=1.98..42.20 rows=1 width=316) (actual time=0.037..0.044 rows=1.00 loops=1)
                           Buffers: shared hit=20
-                          ->  Nested Loop Left Join  (cost=1.71..33.90 rows=1 width=308) (actual time=0.039..0.046 rows=1.00 loops=1)
+                          ->  Nested Loop Left Join  (cost=1.71..33.90 rows=1 width=308) (actual time=0.034..0.040 rows=1.00 loops=1)
                                 Buffers: shared hit=18
-                                ->  Nested Loop Left Join  (cost=1.43..25.60 rows=1 width=291) (actual time=0.034..0.040 rows=1.00 loops=1)
+                                ->  Nested Loop Left Join  (cost=1.43..25.60 rows=1 width=291) (actual time=0.029..0.035 rows=1.00 loops=1)
                                       Filter: (((r.status)::text = 'Published'::text) OR (ir.author_id = '2263'::bigint))
                                       Buffers: shared hit=15
-                                      ->  Nested Loop  (cost=1.14..17.28 rows=1 width=123) (actual time=0.029..0.034 rows=1.00 loops=1)
+                                      ->  Nested Loop  (cost=1.14..17.28 rows=1 width=123) (actual time=0.025..0.029 rows=1.00 loops=1)
                                             Buffers: shared hit=12
-                                            ->  Nested Loop  (cost=0.86..16.95 rows=1 width=108) (actual time=0.024..0.028 rows=1.00 loops=1)
+                                            ->  Nested Loop  (cost=0.86..16.95 rows=1 width=108) (actual time=0.020..0.024 rows=1.00 loops=1)
                                                   Buffers: shared hit=9
-                                                  ->  Nested Loop  (cost=0.57..16.61 rows=1 width=78) (actual time=0.017..0.020 rows=1.00 loops=1)
+                                                  ->  Nested Loop  (cost=0.57..16.61 rows=1 width=78) (actual time=0.014..0.017 rows=1.00 loops=1)
                                                         Buffers: shared hit=6
-                                                        ->  Index Scan using pk_remark on remark r  (cost=0.29..8.30 rows=1 width=57) (actual time=0.009..0.011 rows=1.00 loops=1)
+                                                        ->  Index Scan using pk_remark on remark r  (cost=0.29..8.30 rows=1 width=57) (actual time=0.006..0.008 rows=1.00 loops=1)
                                                               Index Cond: (remark_id = '548'::bigint)
                                                               Index Searches: 1
                                                               Buffers: shared hit=3
@@ -27,20 +27,20 @@ Nested Loop  (cost=59.59..120.67 rows=1 width=806) (actual time=4.543..4.558 row
                                                               Index Cond: (offering_id = r.offering_id)
                                                               Index Searches: 1
                                                               Buffers: shared hit=3
-                                                  ->  Index Scan using pk_course_term on course_term ct  (cost=0.29..0.34 rows=1 width=34) (actual time=0.006..0.006 rows=1.00 loops=1)
+                                                  ->  Index Scan using pk_course_term on course_term ct  (cost=0.29..0.34 rows=1 width=34) (actual time=0.005..0.005 rows=1.00 loops=1)
                                                         Index Cond: (((course_code)::text = (offering.course_code)::text) AND (academic_year = offering.academic_year) AND (term = offering.term))
                                                         Index Searches: 1
                                                         Buffers: shared hit=3
-                                            ->  Index Scan using pk_course on course c  (cost=0.29..0.33 rows=1 width=31) (actual time=0.004..0.005 rows=1.00 loops=1)
+                                            ->  Index Scan using pk_course on course c  (cost=0.29..0.33 rows=1 width=31) (actual time=0.004..0.004 rows=1.00 loops=1)
                                                   Index Cond: ((course_code)::text = (offering.course_code)::text)
                                                   Filter: ((status)::text = 'Active'::text)
                                                   Index Searches: 1
                                                   Buffers: shared hit=3
-                                      ->  Index Scan using pk_internal_review on internal_review ir  (cost=0.29..8.30 rows=1 width=168) (actual time=0.004..0.004 rows=1.00 loops=1)
+                                      ->  Index Scan using pk_internal_review on internal_review ir  (cost=0.29..8.30 rows=1 width=168) (actual time=0.003..0.004 rows=1.00 loops=1)
                                             Index Cond: (remark_id = '548'::bigint)
                                             Index Searches: 1
                                             Buffers: shared hit=3
-                                ->  Index Scan using pk_app_user on app_user author  (cost=0.28..8.30 rows=1 width=25) (actual time=0.005..0.005 rows=1.00 loops=1)
+                                ->  Index Scan using pk_app_user on app_user author  (cost=0.28..8.30 rows=1 width=25) (actual time=0.004..0.004 rows=1.00 loops=1)
                                       Index Cond: (user_id = ir.author_id)
                                       Index Searches: 1
                                       Buffers: shared hit=3
@@ -48,45 +48,45 @@ Nested Loop  (cost=59.59..120.67 rows=1 width=806) (actual time=4.543..4.558 row
                                 Index Cond: (remark_id = '548'::bigint)
                                 Index Searches: 1
                                 Buffers: shared hit=2
-                    ->  Index Scan using pk_external_article on external_article article  (cost=0.28..8.29 rows=1 width=128) (actual time=0.001..0.001 rows=0.00 loops=1)
+                    ->  Index Scan using pk_external_article on external_article article  (cost=0.28..8.29 rows=1 width=128) (actual time=0.000..0.000 rows=0.00 loops=1)
                           Index Cond: (article_id = er.article_id)
                           Index Searches: 0
-              ->  Aggregate  (cost=12.62..12.63 rows=1 width=64) (actual time=0.133..0.135 rows=1.00 loops=1)
+              ->  Aggregate  (cost=12.62..12.63 rows=1 width=64) (actual time=0.023..0.024 rows=1.00 loops=1)
                     Buffers: shared hit=7
-                    ->  Nested Loop  (cost=0.57..12.61 rows=1 width=17) (actual time=0.011..0.128 rows=1.00 loops=1)
+                    ->  Nested Loop  (cost=0.57..12.61 rows=1 width=17) (actual time=0.009..0.019 rows=1.00 loops=1)
                           Buffers: shared hit=7
-                          ->  Index Only Scan using pk_offering_instructor on offering_instructor assignment  (cost=0.29..4.30 rows=1 width=8) (actual time=0.005..0.121 rows=1.00 loops=1)
+                          ->  Index Only Scan using pk_offering_instructor on offering_instructor assignment  (cost=0.29..4.30 rows=1 width=8) (actual time=0.004..0.013 rows=1.00 loops=1)
                                 Index Cond: (offering_id = offering.offering_id)
                                 Heap Fetches: 0
                                 Index Searches: 1
                                 Buffers: shared hit=4
-                          ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (actual time=0.005..0.005 rows=1.00 loops=1)
+                          ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (actual time=0.004..0.004 rows=1.00 loops=1)
                                 Index Cond: (instructor_id = assignment.instructor_id)
                                 Filter: ((status)::text = 'Active'::text)
                                 Index Searches: 1
                                 Buffers: shared hit=3
-        ->  Aggregate  (cost=4.33..4.34 rows=1 width=32) (actual time=0.045..0.046 rows=1.00 loops=1)
+        ->  Aggregate  (cost=4.33..4.34 rows=1 width=32) (actual time=0.008..0.008 rows=1.00 loops=1)
               Buffers: shared hit=4
-              ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.29..4.32 rows=2 width=10) (actual time=0.008..0.041 rows=4.00 loops=1)
+              ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.29..4.32 rows=2 width=10) (actual time=0.005..0.006 rows=4.00 loops=1)
                     Index Cond: (remark_id = r.remark_id)
                     Heap Fetches: 0
                     Index Searches: 1
                     Buffers: shared hit=4
-  ->  Aggregate  (cost=40.38..40.39 rows=1 width=40) (actual time=4.293..4.294 rows=1.00 loops=1)
+  ->  Aggregate  (cost=40.38..40.39 rows=1 width=40) (actual time=4.527..4.528 rows=1.00 loops=1)
         Buffers: shared hit=2380
-        ->  Sort  (cost=40.33..40.33 rows=3 width=84) (actual time=1.416..1.469 rows=708.00 loops=1)
+        ->  Sort  (cost=40.33..40.33 rows=3 width=84) (actual time=1.403..1.451 rows=708.00 loops=1)
               Sort Key: cm.created_at, cm.comment_id
               Sort Method: quicksort  Memory: 98kB
               Buffers: shared hit=2380
-              ->  Nested Loop  (cost=4.59..40.30 rows=3 width=84) (actual time=0.058..1.277 rows=708.00 loops=1)
+              ->  Nested Loop  (cost=4.59..40.30 rows=3 width=84) (actual time=0.050..1.263 rows=708.00 loops=1)
                     Buffers: shared hit=2380
-                    ->  Bitmap Heap Scan on comment cm  (cost=4.31..15.41 rows=3 width=67) (actual time=0.053..0.363 rows=708.00 loops=1)
+                    ->  Bitmap Heap Scan on comment cm  (cost=4.31..15.41 rows=3 width=67) (actual time=0.047..0.341 rows=708.00 loops=1)
                           Recheck Cond: (remark_id = r.remark_id)
                           Filter: ((status)::text = 'Visible'::text)
                           Rows Removed by Filter: 44
                           Heap Blocks: exact=254
                           Buffers: shared hit=256
-                          ->  Bitmap Index Scan on ix_comment_remark_id  (cost=0.00..4.31 rows=3 width=0) (actual time=0.025..0.025 rows=752.00 loops=1)
+                          ->  Bitmap Index Scan on ix_comment_remark_id  (cost=0.00..4.31 rows=3 width=0) (actual time=0.022..0.022 rows=752.00 loops=1)
                                 Index Cond: (remark_id = r.remark_id)
                                 Index Searches: 1
                                 Buffers: shared hit=2
@@ -95,18 +95,18 @@ Nested Loop  (cost=59.59..120.67 rows=1 width=806) (actual time=4.543..4.558 row
                           Index Searches: 708
                           Buffers: shared hit=2124
   SubPlan 1
-    ->  Index Only Scan using pk_remark_like on remark_like rl  (cost=0.42..8.44 rows=1 width=0) (actual time=0.010..0.010 rows=1.00 loops=1)
+    ->  Index Only Scan using pk_remark_like on remark_like rl  (cost=0.42..8.44 rows=1 width=0) (actual time=0.029..0.029 rows=1.00 loops=1)
           Index Cond: ((user_id = '2263'::bigint) AND (remark_id = r.remark_id))
           Heap Fetches: 0
           Index Searches: 1
           Buffers: shared hit=5
   SubPlan 3
-    ->  Index Only Scan using pk_bookmark on bookmark b  (cost=0.29..4.30 rows=1 width=0) (actual time=0.007..0.007 rows=1.00 loops=1)
+    ->  Index Only Scan using pk_bookmark on bookmark b  (cost=0.29..4.30 rows=1 width=0) (actual time=0.019..0.019 rows=1.00 loops=1)
           Index Cond: ((user_id = '2263'::bigint) AND (remark_id = r.remark_id))
           Heap Fetches: 0
           Index Searches: 1
           Buffers: shared hit=4
 Planning:
   Buffers: shared hit=146
-Planning Time: 3.735 ms
-Execution Time: 4.739 ms
+Planning Time: 2.714 ms
+Execution Time: 4.808 ms

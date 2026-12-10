@@ -1,41 +1,41 @@
-Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.024..72.053 rows=20.00 loops=1)
+Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.841..72.865 rows=20.00 loops=1)
   Sort Key: sc.priority, (CASE WHEN (sc.priority = 2) THEN sc.ai_summary_updated_at ELSE NULL::timestamp with time zone END), ((sc.course_code)::text)
   Sort Method: quicksort  Memory: 57kB
   Buffers: shared hit=95058
   CTE selected_courses
-    ->  Limit  (cost=1688917.56..1688917.61 rows=20 width=90) (actual time=68.494..68.510 rows=20.00 loops=1)
+    ->  Limit  (cost=1688917.56..1688917.61 rows=20 width=90) (actual time=70.428..70.440 rows=20.00 loops=1)
           Buffers: shared hit=93529
-          ->  Sort  (cost=1688917.56..1688937.67 rows=8046 width=90) (actual time=68.493..68.507 rows=20.00 loops=1)
+          ->  Sort  (cost=1688917.56..1688937.67 rows=8046 width=90) (actual time=70.426..70.436 rows=20.00 loops=1)
                 Sort Key: (CASE WHEN (c.ai_summary_updated_at IS NULL) THEN 0 WHEN (c.ai_summary IS NULL) THEN 1 ELSE 2 END), (CASE WHEN (CASE WHEN (c.ai_summary_updated_at IS NULL) THEN 0 WHEN (c.ai_summary IS NULL) THEN 1 ELSE 2 END = 2) THEN c.ai_summary_updated_at ELSE NULL::timestamp with time zone END), c.course_code
                 Sort Method: top-N heapsort  Memory: 26kB
                 Buffers: shared hit=93529
-                ->  Seq Scan on course c  (cost=0.00..1688703.46 rows=8046 width=90) (actual time=7.572..67.809 rows=3508.00 loops=1)
+                ->  Seq Scan on course c  (cost=0.00..1688703.46 rows=8046 width=90) (actual time=7.875..69.710 rows=3508.00 loops=1)
                       Filter: ((merged_into IS NULL) AND ((status)::text = 'Active'::text) AND ((((ai_summary_updated_at IS NULL) OR (ai_summary IS NULL)) AND ((ANY ((course_code)::text = (hashed SubPlan 2).col1)) OR (ANY ((course_code)::text = (hashed SubPlan 4).col1)))) OR EXISTS(SubPlan 5) OR EXISTS(SubPlan 6) OR EXISTS(SubPlan 7)))
                       Rows Removed by Filter: 4798
                       Buffers: shared hit=93529
                       SubPlan 2
-                        ->  Hash Join  (cost=635.31..974.94 rows=10675 width=32) (actual time=3.237..6.101 rows=10675.00 loops=1)
+                        ->  Hash Join  (cost=635.31..974.94 rows=10675 width=32) (actual time=3.301..6.397 rows=10675.00 loops=1)
                               Hash Cond: (r.offering_id = o_1.offering_id)
                               Buffers: shared hit=367
-                              ->  Seq Scan on remark r  (cost=0.00..311.60 rows=10675 width=8) (actual time=0.004..1.074 rows=10675.00 loops=1)
+                              ->  Seq Scan on remark r  (cost=0.00..311.60 rows=10675 width=8) (actual time=0.004..1.094 rows=10675.00 loops=1)
                                     Filter: ((status)::text = 'Published'::text)
                                     Rows Removed by Filter: 1773
                                     Buffers: shared hit=156
-                              ->  Hash  (cost=399.58..399.58 rows=18858 width=16) (actual time=3.223..3.224 rows=18858.00 loops=1)
+                              ->  Hash  (cost=399.58..399.58 rows=18858 width=16) (actual time=3.289..3.290 rows=18858.00 loops=1)
                                     Buckets: 32768  Batches: 1  Memory Usage: 1218kB
                                     Buffers: shared hit=211
-                                    ->  Seq Scan on course_offering o_1  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.003..1.508 rows=18858.00 loops=1)
+                                    ->  Seq Scan on course_offering o_1  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.003..1.492 rows=18858.00 loops=1)
                                           Buffers: shared hit=211
                       SubPlan 4
-                        ->  Hash Join  (cost=102.53..670.41 rows=2687 width=32) (actual time=1.607..3.350 rows=2687.00 loops=1)
+                        ->  Hash Join  (cost=102.53..670.41 rows=2687 width=32) (actual time=1.538..3.289 rows=2687.00 loops=1)
                               Hash Cond: (o_2.offering_id = g_1.offering_id)
                               Buffers: shared hit=245
-                              ->  Seq Scan on course_offering o_2  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.013..1.043 rows=18858.00 loops=1)
+                              ->  Seq Scan on course_offering o_2  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.007..1.044 rows=18858.00 loops=1)
                                     Buffers: shared hit=211
-                              ->  Hash  (cost=68.94..68.94 rows=2687 width=8) (actual time=0.593..0.594 rows=2687.00 loops=1)
+                              ->  Hash  (cost=68.94..68.94 rows=2687 width=8) (actual time=0.552..0.552 rows=2687.00 loops=1)
                                     Buckets: 4096  Batches: 1  Memory Usage: 137kB
                                     Buffers: shared hit=34
-                                    ->  Seq Scan on grade_report g_1  (cost=0.00..68.94 rows=2687 width=8) (actual time=0.005..0.325 rows=2687.00 loops=1)
+                                    ->  Seq Scan on grade_report g_1  (cost=0.00..68.94 rows=2687 width=8) (actual time=0.005..0.327 rows=2687.00 loops=1)
                                           Filter: ((status)::text = 'Published'::text)
                                           Rows Removed by Filter: 108
                                           Buffers: shared hit=34
@@ -104,9 +104,9 @@ Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.024..72.05
                                     Index Searches: 7918
                                     Buffers: shared hit=15836
   CTE published
-    ->  Nested Loop  (cost=0.57..242.67 rows=25 width=77) (actual time=0.013..0.223 rows=97.00 loops=1)
+    ->  Nested Loop  (cost=0.57..242.67 rows=25 width=77) (actual time=0.012..0.220 rows=97.00 loops=1)
           Buffers: shared hit=317
-          ->  Nested Loop  (cost=0.29..223.21 rows=45 width=20) (actual time=0.007..0.062 rows=74.00 loops=1)
+          ->  Nested Loop  (cost=0.29..223.21 rows=45 width=20) (actual time=0.007..0.061 rows=74.00 loops=1)
                 Buffers: shared hit=71
                 ->  CTE Scan on selected_courses sc_2  (cost=0.00..0.40 rows=20 width=38) (actual time=0.001..0.004 rows=20.00 loops=1)
                       Storage: Memory  Maximum Storage: 18kB
@@ -120,51 +120,51 @@ Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.024..72.05
                 Rows Removed by Filter: 0
                 Index Searches: 74
                 Buffers: shared hit=246
-  ->  Merge Left Join  (cost=660.50..776.09 rows=20 width=436) (actual time=70.841..72.016 rows=20.00 loops=1)
+  ->  Merge Left Join  (cost=660.50..776.09 rows=20 width=436) (actual time=72.005..72.836 rows=20.00 loops=1)
         Merge Cond: ((sc.course_code)::text = (latest_grade.course_code)::text)
         Buffers: shared hit=95058
-        ->  Merge Left Join  (cost=422.63..537.98 rows=20 width=536) (actual time=70.634..71.728 rows=20.00 loops=1)
+        ->  Merge Left Join  (cost=422.63..537.98 rows=20 width=536) (actual time=71.813..72.568 rows=20.00 loops=1)
               Merge Cond: ((sc.course_code)::text = (p_2.course_code)::text)
               Buffers: shared hit=94830
-              ->  Merge Left Join  (cost=214.64..220.81 rows=20 width=504) (actual time=70.128..70.291 rows=20.00 loops=1)
+              ->  Merge Left Join  (cost=214.64..220.81 rows=20 width=504) (actual time=71.354..71.499 rows=20.00 loops=1)
                     Merge Cond: ((sc.course_code)::text = (tag_frequency.course_code)::text)
                     Buffers: shared hit=94436
-                    ->  Merge Left Join  (cost=110.03..112.08 rows=20 width=472) (actual time=69.126..69.237 rows=20.00 loops=1)
+                    ->  Merge Left Join  (cost=110.03..112.08 rows=20 width=472) (actual time=71.044..71.143 rows=20.00 loops=1)
                           Merge Cond: ((sc.course_code)::text = (p.course_code)::text)
                           Buffers: shared hit=94144
-                          ->  Sort  (cost=7.66..7.71 rows=20 width=296) (actual time=68.575..68.580 rows=20.00 loops=1)
+                          ->  Sort  (cost=7.66..7.71 rows=20 width=296) (actual time=70.510..70.513 rows=20.00 loops=1)
                                 Sort Key: sc.course_code
                                 Sort Method: quicksort  Memory: 26kB
                                 Buffers: shared hit=93532
-                                ->  Hash Join  (cost=0.65..7.23 rows=20 width=296) (actual time=68.546..68.566 rows=20.00 loops=1)
+                                ->  Hash Join  (cost=0.65..7.23 rows=20 width=296) (actual time=70.482..70.502 rows=20.00 loops=1)
                                       Hash Cond: ((d.dept_code)::text = (sc.dept_code)::text)
                                       Buffers: shared hit=93532
-                                      ->  Seq Scan on department d  (cost=0.00..5.46 rows=246 width=31) (actual time=0.009..0.027 rows=246.00 loops=1)
+                                      ->  Seq Scan on department d  (cost=0.00..5.46 rows=246 width=31) (actual time=0.010..0.027 rows=246.00 loops=1)
                                             Buffers: shared hit=3
-                                      ->  Hash  (cost=0.40..0.40 rows=20 width=308) (actual time=68.510..68.511 rows=20.00 loops=1)
+                                      ->  Hash  (cost=0.40..0.40 rows=20 width=308) (actual time=70.444..70.444 rows=20.00 loops=1)
                                             Buckets: 1024  Batches: 1  Memory Usage: 10kB
                                             Buffers: shared hit=93529
-                                            ->  CTE Scan on selected_courses sc  (cost=0.00..0.40 rows=20 width=308) (actual time=68.498..68.504 rows=20.00 loops=1)
+                                            ->  CTE Scan on selected_courses sc  (cost=0.00..0.40 rows=20 width=308) (actual time=70.431..70.438 rows=20.00 loops=1)
                                                   Storage: Memory  Maximum Storage: 18kB
                                                   Buffers: shared hit=93529
-                          ->  GroupAggregate  (cost=102.37..104.06 rows=11 width=214) (actual time=0.547..0.643 rows=19.00 loops=1)
+                          ->  GroupAggregate  (cost=102.37..104.06 rows=11 width=214) (actual time=0.530..0.617 rows=19.00 loops=1)
                                 Group Key: p.course_code
                                 Buffers: shared hit=612
-                                ->  Sort  (cost=102.37..102.43 rows=25 width=62) (actual time=0.530..0.538 rows=97.00 loops=1)
+                                ->  Sort  (cost=102.37..102.43 rows=25 width=62) (actual time=0.513..0.520 rows=97.00 loops=1)
                                       Sort Key: p.course_code
                                       Sort Method: quicksort  Memory: 28kB
                                       Buffers: shared hit=612
-                                      ->  Nested Loop Left Join  (cost=1.10..101.79 rows=25 width=62) (actual time=0.355..0.506 rows=97.00 loops=1)
+                                      ->  Nested Loop Left Join  (cost=1.10..101.79 rows=25 width=62) (actual time=0.338..0.491 rows=97.00 loops=1)
                                             Buffers: shared hit=612
-                                            ->  Hash Right Join  (cost=0.81..10.22 rows=25 width=62) (actual time=0.347..0.359 rows=97.00 loops=1)
+                                            ->  Hash Right Join  (cost=0.81..10.22 rows=25 width=62) (actual time=0.332..0.344 rows=97.00 loops=1)
                                                   Hash Cond: (er.remark_id = p.remark_id)
                                                   Buffers: shared hit=320
-                                                  ->  Seq Scan on external_review er  (cost=0.00..7.48 rows=448 width=8) (actual time=0.006..0.045 rows=448.00 loops=1)
+                                                  ->  Seq Scan on external_review er  (cost=0.00..7.48 rows=448 width=8) (actual time=0.006..0.032 rows=448.00 loops=1)
                                                         Buffers: shared hit=3
-                                                  ->  Hash  (cost=0.50..0.50 rows=25 width=54) (actual time=0.269..0.269 rows=97.00 loops=1)
+                                                  ->  Hash  (cost=0.50..0.50 rows=25 width=54) (actual time=0.268..0.268 rows=97.00 loops=1)
                                                         Buckets: 1024  Batches: 1  Memory Usage: 14kB
                                                         Buffers: shared hit=317
-                                                        ->  CTE Scan on published p  (cost=0.00..0.50 rows=25 width=54) (actual time=0.015..0.257 rows=97.00 loops=1)
+                                                        ->  CTE Scan on published p  (cost=0.00..0.50 rows=25 width=54) (actual time=0.014..0.255 rows=97.00 loops=1)
                                                               Storage: Memory  Maximum Storage: 27kB
                                                               Buffers: shared hit=317
                                             ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..3.66 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=97)
@@ -172,60 +172,60 @@ Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.024..72.05
                                                   Heap Fetches: 0
                                                   Index Searches: 97
                                                   Buffers: shared hit=292
-                    ->  GroupAggregate  (cost=104.61..107.71 rows=62 width=70) (actual time=0.999..1.043 rows=16.00 loops=1)
+                    ->  GroupAggregate  (cost=104.61..107.71 rows=62 width=70) (actual time=0.308..0.348 rows=16.00 loops=1)
                           Group Key: tag_frequency.course_code
                           Buffers: shared hit=292
-                          ->  WindowAgg  (cost=104.61..106.01 rows=62 width=86) (actual time=0.987..1.019 rows=66.00 loops=1)
+                          ->  WindowAgg  (cost=104.61..106.01 rows=62 width=86) (actual time=0.298..0.326 rows=66.00 loops=1)
                                 Window: w1 AS (PARTITION BY tag_frequency.course_code ORDER BY tag_frequency.tag_count, tag_frequency.tag ROWS UNBOUNDED PRECEDING)
                                 Run Condition: (row_number() OVER w1 <= 10)
                                 Storage: Memory  Maximum Storage: 17kB
                                 Buffers: shared hit=292
-                                ->  Sort  (cost=104.61..104.77 rows=62 width=78) (actual time=0.982..0.989 rows=70.00 loops=1)
+                                ->  Sort  (cost=104.61..104.77 rows=62 width=78) (actual time=0.294..0.301 rows=70.00 loops=1)
                                       Sort Key: tag_frequency.course_code, tag_frequency.tag_count DESC, tag_frequency.tag
                                       Sort Method: quicksort  Memory: 28kB
                                       Buffers: shared hit=292
-                                      ->  Subquery Scan on tag_frequency  (cost=101.53..102.77 rows=62 width=78) (actual time=0.941..0.957 rows=70.00 loops=1)
+                                      ->  Subquery Scan on tag_frequency  (cost=101.53..102.77 rows=62 width=78) (actual time=0.258..0.274 rows=70.00 loops=1)
                                             Buffers: shared hit=292
-                                            ->  HashAggregate  (cost=101.53..102.15 rows=62 width=88) (actual time=0.940..0.949 rows=70.00 loops=1)
+                                            ->  HashAggregate  (cost=101.53..102.15 rows=62 width=88) (actual time=0.257..0.266 rows=70.00 loops=1)
                                                   Group Key: p_1.course_code, rt.tag
                                                   Batches: 1  Memory Usage: 32kB
                                                   Buffers: shared hit=292
-                                                  ->  Nested Loop  (cost=0.29..101.06 rows=62 width=48) (actual time=0.007..0.876 rows=182.00 loops=1)
+                                                  ->  Nested Loop  (cost=0.29..101.06 rows=62 width=48) (actual time=0.007..0.219 rows=182.00 loops=1)
                                                         Buffers: shared hit=292
-                                                        ->  CTE Scan on published p_1  (cost=0.00..0.50 rows=25 width=46) (actual time=0.000..0.016 rows=97.00 loops=1)
+                                                        ->  CTE Scan on published p_1  (cost=0.00..0.50 rows=25 width=46) (actual time=0.000..0.008 rows=97.00 loops=1)
                                                               Storage: Memory  Maximum Storage: 27kB
-                                                        ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.29..4.00 rows=2 width=18) (actual time=0.003..0.008 rows=1.88 loops=97)
+                                                        ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.29..4.00 rows=2 width=18) (actual time=0.002..0.002 rows=1.88 loops=97)
                                                               Index Cond: (remark_id = p_1.remark_id)
                                                               Heap Fetches: 0
                                                               Index Searches: 97
                                                               Buffers: shared hit=292
-              ->  GroupAggregate  (cost=207.98..316.87 rows=11 width=70) (actual time=0.503..1.424 rows=19.00 loops=1)
+              ->  GroupAggregate  (cost=207.98..316.87 rows=11 width=70) (actual time=0.457..1.057 rows=19.00 loops=1)
                     Group Key: p_2.course_code
                     Buffers: shared hit=394
-                    ->  Sort  (cost=207.98..208.05 rows=25 width=269) (actual time=0.401..0.409 rows=65.00 loops=1)
+                    ->  Sort  (cost=207.98..208.05 rows=25 width=269) (actual time=0.377..0.383 rows=65.00 loops=1)
                           Sort Key: p_2.course_code, p_2.published_at DESC, p_2.remark_id DESC
                           Sort Method: quicksort  Memory: 39kB
                           Buffers: shared hit=198
-                          ->  Nested Loop Left Join  (cost=2.77..207.40 rows=25 width=269) (actual time=0.212..0.368 rows=65.00 loops=1)
+                          ->  Nested Loop Left Join  (cost=2.77..207.40 rows=25 width=269) (actual time=0.204..0.344 rows=65.00 loops=1)
                                 Buffers: shared hit=198
-                                ->  Nested Loop Left Join  (cost=2.49..195.18 rows=25 width=233) (actual time=0.206..0.343 rows=65.00 loops=1)
+                                ->  Nested Loop Left Join  (cost=2.49..195.18 rows=25 width=233) (actual time=0.200..0.320 rows=65.00 loops=1)
                                       Buffers: shared hit=198
-                                      ->  Hash Right Join  (cost=2.21..11.62 rows=25 width=74) (actual time=0.197..0.213 rows=65.00 loops=1)
+                                      ->  Hash Right Join  (cost=2.21..11.62 rows=25 width=74) (actual time=0.192..0.203 rows=65.00 loops=1)
                                             Hash Cond: (er_1.remark_id = p_2.remark_id)
                                             Buffers: shared hit=3
-                                            ->  Seq Scan on external_review er_1  (cost=0.00..7.48 rows=448 width=16) (actual time=0.010..0.037 rows=448.00 loops=1)
+                                            ->  Seq Scan on external_review er_1  (cost=0.00..7.48 rows=448 width=16) (actual time=0.007..0.033 rows=448.00 loops=1)
                                                   Buffers: shared hit=3
-                                            ->  Hash  (cost=1.89..1.89 rows=25 width=66) (actual time=0.109..0.111 rows=65.00 loops=1)
+                                            ->  Hash  (cost=1.89..1.89 rows=25 width=66) (actual time=0.108..0.109 rows=65.00 loops=1)
                                                   Buckets: 1024  Batches: 1  Memory Usage: 13kB
-                                                  ->  Subquery Scan on p_2  (cost=1.10..1.89 rows=25 width=66) (actual time=0.066..0.099 rows=65.00 loops=1)
-                                                        ->  WindowAgg  (cost=1.10..1.64 rows=25 width=178) (actual time=0.065..0.091 rows=65.00 loops=1)
+                                                  ->  Subquery Scan on p_2  (cost=1.10..1.89 rows=25 width=66) (actual time=0.063..0.097 rows=65.00 loops=1)
+                                                        ->  WindowAgg  (cost=1.10..1.64 rows=25 width=178) (actual time=0.062..0.090 rows=65.00 loops=1)
                                                               Window: w1 AS (PARTITION BY p_3.course_code ORDER BY p_3.published_at, p_3.remark_id ROWS UNBOUNDED PRECEDING)
                                                               Run Condition: (row_number() OVER w1 <= 30)
                                                               Storage: Memory  Maximum Storage: 17kB
-                                                              ->  Sort  (cost=1.08..1.14 rows=25 width=66) (actual time=0.061..0.066 rows=97.00 loops=1)
+                                                              ->  Sort  (cost=1.08..1.14 rows=25 width=66) (actual time=0.059..0.064 rows=97.00 loops=1)
                                                                     Sort Key: p_3.course_code, p_3.published_at DESC, p_3.remark_id DESC
                                                                     Sort Method: quicksort  Memory: 30kB
-                                                                    ->  CTE Scan on published p_3  (cost=0.00..0.50 rows=25 width=66) (actual time=0.001..0.013 rows=97.00 loops=1)
+                                                                    ->  CTE Scan on published p_3  (cost=0.00..0.50 rows=25 width=66) (actual time=0.001..0.012 rows=97.00 loops=1)
                                                                           Storage: Memory  Maximum Storage: 27kB
                                       ->  Index Scan using pk_internal_review on internal_review ir_1  (cost=0.29..7.34 rows=1 width=159) (actual time=0.002..0.002 rows=1.00 loops=65)
                                             Index Cond: (remark_id = p_2.remark_id)
@@ -235,44 +235,44 @@ Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.024..72.05
                                       Index Cond: (article_id = er_1.article_id)
                                       Index Searches: 0
                     SubPlan 10
-                      ->  Aggregate  (cost=4.33..4.34 rows=1 width=32) (actual time=0.007..0.007 rows=1.00 loops=65)
+                      ->  Aggregate  (cost=4.33..4.34 rows=1 width=32) (actual time=0.003..0.003 rows=1.00 loops=65)
                             Buffers: shared hit=196
-                            ->  Index Only Scan using pk_remark_tag on remark_tag rt_1  (cost=0.29..4.32 rows=2 width=10) (actual time=0.003..0.006 rows=1.98 loops=65)
+                            ->  Index Only Scan using pk_remark_tag on remark_tag rt_1  (cost=0.29..4.32 rows=2 width=10) (actual time=0.002..0.002 rows=1.98 loops=65)
                                   Index Cond: (remark_id = p_2.remark_id)
                                   Heap Fetches: 0
                                   Index Searches: 65
                                   Buffers: shared hit=196
-        ->  GroupAggregate  (cost=237.88..237.94 rows=1 width=40) (actual time=0.204..0.275 rows=6.00 loops=1)
+        ->  GroupAggregate  (cost=237.88..237.94 rows=1 width=40) (actual time=0.188..0.257 rows=6.00 loops=1)
               Group Key: latest_grade.course_code
               Buffers: shared hit=228
-              ->  WindowAgg  (cost=237.88..237.90 rows=1 width=108) (actual time=0.181..0.189 rows=8.00 loops=1)
+              ->  WindowAgg  (cost=237.88..237.90 rows=1 width=108) (actual time=0.168..0.175 rows=8.00 loops=1)
                     Window: w1 AS (PARTITION BY latest_grade.course_code ORDER BY latest_grade.academic_year, latest_grade.term, latest_grade.offering_id ROWS UNBOUNDED PRECEDING)
                     Run Condition: (row_number() OVER w1 <= 8)
                     Storage: Memory  Maximum Storage: 17kB
                     Buffers: shared hit=228
-                    ->  Sort  (cost=237.88..237.88 rows=1 width=84) (actual time=0.177..0.180 rows=8.00 loops=1)
+                    ->  Sort  (cost=237.88..237.88 rows=1 width=84) (actual time=0.165..0.167 rows=8.00 loops=1)
                           Sort Key: latest_grade.course_code, latest_grade.academic_year DESC, latest_grade.term DESC, latest_grade.offering_id DESC
                           Sort Method: quicksort  Memory: 25kB
                           Buffers: shared hit=228
-                          ->  Subquery Scan on latest_grade  (cost=237.66..237.87 rows=1 width=84) (actual time=0.160..0.167 rows=8.00 loops=1)
+                          ->  Subquery Scan on latest_grade  (cost=237.66..237.87 rows=1 width=84) (actual time=0.150..0.156 rows=8.00 loops=1)
                                 Filter: (latest_grade.grade_rank = 1)
                                 Buffers: shared hit=228
-                                ->  WindowAgg  (cost=237.66..237.79 rows=6 width=108) (actual time=0.159..0.165 rows=8.00 loops=1)
+                                ->  WindowAgg  (cost=237.66..237.79 rows=6 width=108) (actual time=0.148..0.154 rows=8.00 loops=1)
                                       Window: w1 AS (PARTITION BY o.offering_id ORDER BY g.submitted_at, g.report_id ROWS UNBOUNDED PRECEDING)
                                       Run Condition: (row_number() OVER w1 <= 1)
                                       Storage: Memory  Maximum Storage: 17kB
                                       Buffers: shared hit=228
-                                      ->  Sort  (cost=237.66..237.67 rows=6 width=100) (actual time=0.155..0.156 rows=8.00 loops=1)
+                                      ->  Sort  (cost=237.66..237.67 rows=6 width=100) (actual time=0.144..0.146 rows=8.00 loops=1)
                                             Sort Key: o.offering_id, g.submitted_at DESC, g.report_id DESC
                                             Sort Method: quicksort  Memory: 25kB
                                             Buffers: shared hit=228
-                                            ->  Nested Loop  (cost=0.57..237.58 rows=6 width=100) (actual time=0.026..0.147 rows=8.00 loops=1)
+                                            ->  Nested Loop  (cost=0.57..237.58 rows=6 width=100) (actual time=0.017..0.137 rows=8.00 loops=1)
                                                   Buffers: shared hit=228
-                                                  ->  Nested Loop  (cost=0.29..223.21 rows=45 width=20) (actual time=0.012..0.066 rows=74.00 loops=1)
+                                                  ->  Nested Loop  (cost=0.29..223.21 rows=45 width=20) (actual time=0.007..0.060 rows=74.00 loops=1)
                                                         Buffers: shared hit=71
                                                         ->  CTE Scan on selected_courses sc_1  (cost=0.00..0.40 rows=20 width=38) (actual time=0.001..0.004 rows=20.00 loops=1)
                                                               Storage: Memory  Maximum Storage: 18kB
-                                                        ->  Index Scan using ix_course_offering_course_code on course_offering o  (cost=0.29..11.12 rows=2 width=20) (actual time=0.002..0.002 rows=3.70 loops=20)
+                                                        ->  Index Scan using ix_course_offering_course_code on course_offering o  (cost=0.29..11.12 rows=2 width=20) (actual time=0.001..0.002 rows=3.70 loops=20)
                                                               Index Cond: ((course_code)::text = (sc_1.course_code)::text)
                                                               Index Searches: 20
                                                               Buffers: shared hit=71
@@ -284,5 +284,5 @@ Sort  (cost=1689936.81..1689936.86 rows=20 width=436) (actual time=72.024..72.05
                                                         Buffers: shared hit=157
 Planning:
   Buffers: shared hit=204
-Planning Time: 4.398 ms
-Execution Time: 72.342 ms
+Planning Time: 3.959 ms
+Execution Time: 73.145 ms

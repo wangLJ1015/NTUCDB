@@ -1,113 +1,113 @@
-Limit  (cost=3502.43..3504.88 rows=21 width=264) (actual time=47.465..50.590 rows=21.00 loops=1)
+Limit  (cost=3502.43..3504.88 rows=21 width=264) (actual time=46.638..49.037 rows=21.00 loops=1)
   Buffers: shared hit=9798
-  ->  Gather Merge  (cost=3502.43..4938.58 rows=12331 width=264) (actual time=47.463..50.584 rows=21.00 loops=1)
+  ->  Gather Merge  (cost=3502.43..4938.58 rows=12331 width=264) (actual time=46.637..49.032 rows=21.00 loops=1)
         Workers Planned: 2
         Workers Launched: 2
         Buffers: shared hit=9798
-        ->  Sort  (cost=2502.41..2515.25 rows=5138 width=264) (actual time=23.201..23.211 rows=14.00 loops=3)
+        ->  Sort  (cost=2502.41..2515.25 rows=5138 width=264) (actual time=21.613..21.621 rows=14.00 loops=3)
               Sort Key: ml.action_at DESC, ('remark'::text) DESC, ml.log_id DESC
               Sort Method: top-N heapsort  Memory: 32kB
               Buffers: shared hit=9798
-              Worker 0:  Sort Method: quicksort  Memory: 25kB
-              Worker 1:  Sort Method: top-N heapsort  Memory: 32kB
-              ->  Parallel Append  (cost=320.09..2363.88 rows=5138 width=264) (actual time=11.644..22.277 rows=4110.00 loops=3)
+              Worker 0:  Sort Method: top-N heapsort  Memory: 32kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Parallel Append  (cost=320.09..2363.88 rows=5138 width=264) (actual time=9.159..20.745 rows=4110.00 loops=3)
                     Buffers: shared hit=9758
-                    ->  Hash Join  (cost=1850.10..2338.19 rows=11359 width=264) (actual time=24.969..39.039 rows=11359.00 loops=1)
+                    ->  Hash Join  (cost=1850.10..2338.19 rows=11359 width=264) (actual time=25.699..39.505 rows=11359.00 loops=1)
                           Hash Cond: ((o.course_code)::text = (c.course_code)::text)
                           Buffers: shared hit=634
-                          ->  Hash Join  (cost=1564.21..2022.47 rows=11359 width=87) (actual time=15.087..26.019 rows=11359.00 loops=1)
+                          ->  Hash Join  (cost=1564.21..2022.47 rows=11359 width=87) (actual time=11.858..22.480 rows=11359.00 loops=1)
                                 Hash Cond: (r.offering_id = o.offering_id)
                                 Buffers: shared hit=515
-                                ->  Hash Left Join  (cost=928.91..1357.34 rows=11359 width=87) (actual time=7.260..15.539 rows=11359.00 loops=1)
+                                ->  Hash Left Join  (cost=928.91..1357.34 rows=11359 width=87) (actual time=8.420..16.346 rows=11359.00 loops=1)
                                       Hash Cond: (r.remark_id = ir.remark_id)
                                       Buffers: shared hit=304
-                                      ->  Hash Join  (cost=437.58..836.18 rows=11359 width=87) (actual time=5.115..10.968 rows=11359.00 loops=1)
+                                      ->  Hash Join  (cost=437.58..836.18 rows=11359 width=87) (actual time=6.320..11.981 rows=11359.00 loops=1)
                                             Hash Cond: (ml.remark_id = r.remark_id)
                                             Buffers: shared hit=267
-                                            ->  Hash Join  (cost=1.50..370.28 rows=11359 width=71) (actual time=0.099..2.779 rows=11359.00 loops=1)
+                                            ->  Hash Join  (cost=1.50..370.28 rows=11359 width=71) (actual time=1.975..4.626 rows=11359.00 loops=1)
                                                   Hash Cond: (ml.admin_id = a.admin_id)
                                                   Buffers: shared hit=111
-                                                  ->  Seq Scan on moderation_log ml  (cost=0.00..212.59 rows=11359 width=61) (actual time=0.020..0.728 rows=11359.00 loops=1)
+                                                  ->  Seq Scan on moderation_log ml  (cost=0.00..212.59 rows=11359 width=61) (actual time=0.009..0.667 rows=11359.00 loops=1)
                                                         Buffers: shared hit=99
-                                                  ->  Hash  (cost=1.47..1.47 rows=2 width=18) (actual time=0.069..0.072 rows=2.00 loops=1)
+                                                  ->  Hash  (cost=1.47..1.47 rows=2 width=18) (actual time=1.956..1.958 rows=2.00 loops=1)
                                                         Buckets: 1024  Batches: 1  Memory Usage: 9kB
                                                         Buffers: shared hit=12
-                                                        ->  Merge Join  (cost=1.35..1.47 rows=2 width=18) (actual time=0.065..0.069 rows=2.00 loops=1)
+                                                        ->  Merge Join  (cost=1.35..1.47 rows=2 width=18) (actual time=1.950..1.953 rows=2.00 loops=1)
                                                               Merge Cond: (au.user_id = a.user_id)
                                                               Buffers: shared hit=12
-                                                              ->  Index Scan using pk_app_user on app_user au  (cost=0.28..127.33 rows=3003 width=18) (actual time=0.018..0.020 rows=4.00 loops=1)
+                                                              ->  Index Scan using pk_app_user on app_user au  (cost=0.28..127.33 rows=3003 width=18) (actual time=0.024..0.027 rows=4.00 loops=1)
                                                                     Index Searches: 1
                                                                     Buffers: shared hit=6
-                                                              ->  Sort  (cost=1.03..1.03 rows=2 width=16) (actual time=0.041..0.042 rows=2.00 loops=1)
+                                                              ->  Sort  (cost=1.03..1.03 rows=2 width=16) (actual time=1.917..1.918 rows=2.00 loops=1)
                                                                     Sort Key: a.user_id
                                                                     Buffers: shared hit=6
-                                                                    Worker 1:  Sort Method: quicksort  Memory: 25kB
-                                                                    ->  Seq Scan on admin a  (cost=0.00..1.02 rows=2 width=16) (actual time=0.005..0.005 rows=2.00 loops=1)
+                                                                    Worker 0:  Sort Method: quicksort  Memory: 25kB
+                                                                    ->  Seq Scan on admin a  (cost=0.00..1.02 rows=2 width=16) (actual time=0.011..0.012 rows=2.00 loops=1)
                                                                           Buffers: shared hit=1
-                                            ->  Hash  (cost=280.48..280.48 rows=12448 width=16) (actual time=4.970..4.971 rows=12448.00 loops=1)
+                                            ->  Hash  (cost=280.48..280.48 rows=12448 width=16) (actual time=4.302..4.302 rows=12448.00 loops=1)
                                                   Buckets: 16384  Batches: 1  Memory Usage: 712kB
                                                   Buffers: shared hit=156
-                                                  ->  Seq Scan on remark r  (cost=0.00..280.48 rows=12448 width=16) (actual time=0.007..3.690 rows=12448.00 loops=1)
+                                                  ->  Seq Scan on remark r  (cost=0.00..280.48 rows=12448 width=16) (actual time=0.007..3.041 rows=12448.00 loops=1)
                                                         Buffers: shared hit=156
-                                      ->  Hash  (cost=341.33..341.33 rows=12000 width=8) (actual time=2.086..2.087 rows=12000.00 loops=1)
+                                      ->  Hash  (cost=341.33..341.33 rows=12000 width=8) (actual time=2.057..2.058 rows=12000.00 loops=1)
                                             Buckets: 16384  Batches: 1  Memory Usage: 597kB
                                             Buffers: shared hit=37
-                                            ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..341.33 rows=12000 width=8) (actual time=0.033..0.971 rows=12000.00 loops=1)
+                                            ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..341.33 rows=12000 width=8) (actual time=0.024..0.926 rows=12000.00 loops=1)
                                                   Heap Fetches: 0
                                                   Index Searches: 1
                                                   Buffers: shared hit=37
-                                ->  Hash  (cost=399.58..399.58 rows=18858 width=16) (actual time=7.760..7.760 rows=18858.00 loops=1)
+                                ->  Hash  (cost=399.58..399.58 rows=18858 width=16) (actual time=3.331..3.332 rows=18858.00 loops=1)
                                       Buckets: 32768  Batches: 1  Memory Usage: 1151kB
                                       Buffers: shared hit=211
-                                      ->  Seq Scan on course_offering o  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.008..1.412 rows=18858.00 loops=1)
+                                      ->  Seq Scan on course_offering o  (cost=0.00..399.58 rows=18858 width=16) (actual time=0.016..1.382 rows=18858.00 loops=1)
                                             Buffers: shared hit=211
-                          ->  Hash  (cost=182.06..182.06 rows=8306 width=31) (actual time=1.746..1.746 rows=8306.00 loops=1)
+                          ->  Hash  (cost=182.06..182.06 rows=8306 width=31) (actual time=13.807..13.807 rows=8306.00 loops=1)
                                 Buckets: 16384  Batches: 1  Memory Usage: 651kB
                                 Buffers: shared hit=119
-                                ->  Seq Scan on course c  (cost=0.00..182.06 rows=8306 width=31) (actual time=0.098..0.754 rows=8306.00 loops=1)
+                                ->  Seq Scan on course c  (cost=0.00..182.06 rows=8306 width=31) (actual time=0.041..12.725 rows=8306.00 loops=1)
                                       Buffers: shared hit=119
-                    ->  Hash Join  (cost=320.09..1934.15 rows=971 width=264) (actual time=9.962..26.826 rows=971.00 loops=1)
+                    ->  Hash Join  (cost=320.09..1934.15 rows=971 width=264) (actual time=1.776..21.758 rows=971.00 loops=1)
                           Hash Cond: ((o_1.course_code)::text = (c_1.course_code)::text)
                           Buffers: shared hit=9124
-                          ->  Nested Loop  (cost=34.20..1645.72 rows=971 width=90) (actual time=0.286..16.753 rows=971.00 loops=1)
+                          ->  Nested Loop  (cost=34.20..1645.72 rows=971 width=90) (actual time=0.287..19.880 rows=971.00 loops=1)
                                 Buffers: shared hit=9025
-                                ->  Nested Loop Left Join  (cost=33.92..1266.88 rows=971 width=90) (actual time=0.280..15.392 rows=971.00 loops=1)
+                                ->  Nested Loop Left Join  (cost=33.92..1266.88 rows=971 width=90) (actual time=0.282..18.469 rows=971.00 loops=1)
                                       Buffers: shared hit=6112
-                                      ->  Nested Loop  (cost=33.63..956.62 rows=971 width=90) (actual time=0.275..14.050 rows=971.00 loops=1)
+                                      ->  Nested Loop  (cost=33.63..956.62 rows=971 width=90) (actual time=0.274..13.863 rows=971.00 loops=1)
                                             Buffers: shared hit=3198
-                                            ->  Hash Join  (cost=33.35..625.41 rows=971 width=74) (actual time=0.266..3.503 rows=971.00 loops=1)
+                                            ->  Hash Join  (cost=33.35..625.41 rows=971 width=74) (actual time=0.265..11.641 rows=971.00 loops=1)
                                                   Hash Cond: (cml.admin_id = a_1.admin_id)
                                                   Buffers: shared hit=285
-                                                  ->  Hash Join  (cost=31.85..610.56 rows=971 width=64) (actual time=0.226..3.294 rows=971.00 loops=1)
+                                                  ->  Hash Join  (cost=31.85..610.56 rows=971 width=64) (actual time=0.227..11.425 rows=971.00 loops=1)
                                                         Hash Cond: (cm.comment_id = cml.comment_id)
                                                         Buffers: shared hit=279
-                                                        ->  Seq Scan on comment cm  (cost=0.00..469.00 rows=20000 width=16) (actual time=0.004..1.149 rows=20000.00 loops=1)
+                                                        ->  Seq Scan on comment cm  (cost=0.00..469.00 rows=20000 width=16) (actual time=0.004..1.217 rows=20000.00 loops=1)
                                                               Buffers: shared hit=269
-                                                        ->  Hash  (cost=19.71..19.71 rows=971 width=56) (actual time=0.208..0.209 rows=971.00 loops=1)
+                                                        ->  Hash  (cost=19.71..19.71 rows=971 width=56) (actual time=0.209..0.209 rows=971.00 loops=1)
                                                               Buckets: 1024  Batches: 1  Memory Usage: 89kB
                                                               Buffers: shared hit=10
-                                                              ->  Seq Scan on comment_moderation_log cml  (cost=0.00..19.71 rows=971 width=56) (actual time=0.005..0.097 rows=971.00 loops=1)
+                                                              ->  Seq Scan on comment_moderation_log cml  (cost=0.00..19.71 rows=971 width=56) (actual time=0.006..0.097 rows=971.00 loops=1)
                                                                     Buffers: shared hit=10
-                                                  ->  Hash  (cost=1.47..1.47 rows=2 width=18) (actual time=0.037..0.039 rows=2.00 loops=1)
+                                                  ->  Hash  (cost=1.47..1.47 rows=2 width=18) (actual time=0.034..0.035 rows=2.00 loops=1)
                                                         Buckets: 1024  Batches: 1  Memory Usage: 9kB
                                                         Buffers: shared hit=6
-                                                        ->  Merge Join  (cost=1.35..1.47 rows=2 width=18) (actual time=0.032..0.036 rows=2.00 loops=1)
+                                                        ->  Merge Join  (cost=1.35..1.47 rows=2 width=18) (actual time=0.030..0.032 rows=2.00 loops=1)
                                                               Merge Cond: (au_1.user_id = a_1.user_id)
                                                               Buffers: shared hit=6
-                                                              ->  Index Scan using pk_app_user on app_user au_1  (cost=0.28..127.33 rows=3003 width=18) (actual time=0.015..0.017 rows=4.00 loops=1)
+                                                              ->  Index Scan using pk_app_user on app_user au_1  (cost=0.28..127.33 rows=3003 width=18) (actual time=0.014..0.016 rows=4.00 loops=1)
                                                                     Index Searches: 1
                                                                     Buffers: shared hit=5
-                                                              ->  Sort  (cost=1.03..1.03 rows=2 width=16) (actual time=0.012..0.013 rows=2.00 loops=1)
+                                                              ->  Sort  (cost=1.03..1.03 rows=2 width=16) (actual time=0.010..0.011 rows=2.00 loops=1)
                                                                     Sort Key: a_1.user_id
                                                                     Sort Method: quicksort  Memory: 25kB
                                                                     Buffers: shared hit=1
-                                                                    ->  Seq Scan on admin a_1  (cost=0.00..1.02 rows=2 width=16) (actual time=0.008..0.009 rows=2.00 loops=1)
+                                                                    ->  Seq Scan on admin a_1  (cost=0.00..1.02 rows=2 width=16) (actual time=0.006..0.006 rows=2.00 loops=1)
                                                                           Buffers: shared hit=1
-                                            ->  Index Scan using pk_remark on remark r_1  (cost=0.29..0.34 rows=1 width=16) (actual time=0.011..0.011 rows=1.00 loops=971)
+                                            ->  Index Scan using pk_remark on remark r_1  (cost=0.29..0.34 rows=1 width=16) (actual time=0.002..0.002 rows=1.00 loops=971)
                                                   Index Cond: (remark_id = cm.remark_id)
                                                   Index Searches: 971
                                                   Buffers: shared hit=2913
-                                      ->  Index Only Scan using pk_internal_review on internal_review ir_1  (cost=0.29..0.32 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=971)
+                                      ->  Index Only Scan using pk_internal_review on internal_review ir_1  (cost=0.29..0.32 rows=1 width=8) (actual time=0.004..0.004 rows=1.00 loops=971)
                                             Index Cond: (remark_id = r_1.remark_id)
                                             Heap Fetches: 0
                                             Index Searches: 971
@@ -116,12 +116,12 @@ Limit  (cost=3502.43..3504.88 rows=21 width=264) (actual time=47.465..50.590 row
                                       Index Cond: (offering_id = r_1.offering_id)
                                       Index Searches: 971
                                       Buffers: shared hit=2913
-                          ->  Hash  (cost=182.06..182.06 rows=8306 width=31) (actual time=9.663..9.664 rows=8306.00 loops=1)
+                          ->  Hash  (cost=182.06..182.06 rows=8306 width=31) (actual time=1.482..1.483 rows=8306.00 loops=1)
                                 Buckets: 16384  Batches: 1  Memory Usage: 651kB
                                 Buffers: shared hit=99
-                                ->  Seq Scan on course c_1  (cost=0.00..182.06 rows=8306 width=31) (actual time=0.005..0.676 rows=8306.00 loops=1)
+                                ->  Seq Scan on course c_1  (cost=0.00..182.06 rows=8306 width=31) (actual time=0.004..0.624 rows=8306.00 loops=1)
                                       Buffers: shared hit=99
 Planning:
   Buffers: shared hit=172
-Planning Time: 3.132 ms
-Execution Time: 50.743 ms
+Planning Time: 3.052 ms
+Execution Time: 49.164 ms

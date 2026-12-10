@@ -1,0 +1,18 @@
+Limit  (cost=0.00..5.57 rows=1 width=60) (actual time=0.370..0.371 rows=1.00 loops=1)
+  Buffers: shared hit=36
+  ->  Nested Loop Left Join  (cost=0.00..89.06 rows=16 width=60) (actual time=0.370..0.370 rows=1.00 loops=1)
+        Join Filter: (u.user_id = a.user_id)
+        Buffers: shared hit=36
+        ->  Seq Scan on app_user u  (cost=0.00..87.55 rows=16 width=52) (actual time=0.361..0.361 rows=1.00 loops=1)
+              Filter: (((username)::text = 'admin1'::text) OR (lower((email)::text) = 'admin1'::text))
+              Rows Removed by Filter: 3001
+              Buffers: shared hit=35
+        ->  Materialize  (cost=0.00..1.03 rows=2 width=16) (actual time=0.006..0.006 rows=1.00 loops=1)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=1
+              ->  Seq Scan on admin a  (cost=0.00..1.02 rows=2 width=16) (actual time=0.004..0.004 rows=1.00 loops=1)
+                    Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=18
+Planning Time: 0.524 ms
+Execution Time: 0.398 ms

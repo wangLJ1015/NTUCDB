@@ -1,59 +1,59 @@
-Limit  (cost=8586.30..9624.50 rows=21 width=671) (actual time=13.576..15.024 rows=21.00 loops=1)
+Limit  (cost=8586.30..9624.50 rows=21 width=671) (actual time=13.806..14.830 rows=21.00 loops=1)
   Buffers: shared hit=7801
-  ->  Result  (cost=8586.30..47889.49 rows=795 width=671) (actual time=13.575..15.020 rows=21.00 loops=1)
+  ->  Result  (cost=8586.30..47889.49 rows=795 width=671) (actual time=13.805..14.826 rows=21.00 loops=1)
         Buffers: shared hit=7801
-        ->  Sort  (cost=8586.30..8588.29 rows=795 width=565) (actual time=13.151..13.164 rows=21.00 loops=1)
+        ->  Sort  (cost=8586.30..8588.29 rows=795 width=565) (actual time=13.493..13.503 rows=21.00 loops=1)
               Sort Key: r.updated_at, r.remark_id
               Sort Method: top-N heapsort  Memory: 44kB
               Buffers: shared hit=7498
-              ->  Nested Loop Left Join  (cost=874.21..8564.87 rows=795 width=565) (actual time=4.339..12.839 rows=795.00 loops=1)
+              ->  Nested Loop Left Join  (cost=874.21..8564.87 rows=795 width=565) (actual time=4.323..13.178 rows=795.00 loops=1)
                     Buffers: shared hit=7498
-                    ->  Nested Loop  (cost=865.89..1916.68 rows=795 width=444) (actual time=4.314..11.258 rows=795.00 loops=1)
+                    ->  Nested Loop  (cost=865.89..1916.68 rows=795 width=444) (actual time=4.309..11.622 rows=795.00 loops=1)
                           Buffers: shared hit=5908
-                          ->  Nested Loop  (cost=865.61..1654.44 rows=795 width=429) (actual time=4.308..9.955 rows=795.00 loops=1)
+                          ->  Nested Loop  (cost=865.61..1654.44 rows=795 width=429) (actual time=4.302..10.295 rows=795.00 loops=1)
                                 Buffers: shared hit=3523
-                                ->  Hash Right Join  (cost=865.32..1385.53 rows=795 width=399) (actual time=4.295..8.437 rows=795.00 loops=1)
+                                ->  Hash Right Join  (cost=865.32..1385.53 rows=795 width=399) (actual time=4.291..8.515 rows=795.00 loops=1)
                                       Hash Cond: (ir.remark_id = r.remark_id)
                                       Buffers: shared hit=1138
-                                      ->  Hash Left Join  (cost=102.57..570.11 rows=12000 width=185) (actual time=0.564..3.634 rows=12000.00 loops=1)
+                                      ->  Hash Left Join  (cost=102.57..570.11 rows=12000 width=185) (actual time=0.551..3.678 rows=12000.00 loops=1)
                                             Hash Cond: (ir.author_id = u.user_id)
                                             Buffers: shared hit=351
-                                            ->  Seq Scan on internal_review ir  (cost=0.00..436.00 rows=12000 width=168) (actual time=0.006..0.808 rows=12000.00 loops=1)
+                                            ->  Seq Scan on internal_review ir  (cost=0.00..436.00 rows=12000 width=168) (actual time=0.003..0.770 rows=12000.00 loops=1)
                                                   Buffers: shared hit=316
-                                            ->  Hash  (cost=65.03..65.03 rows=3003 width=25) (actual time=0.552..0.553 rows=3003.00 loops=1)
+                                            ->  Hash  (cost=65.03..65.03 rows=3003 width=25) (actual time=0.544..0.544 rows=3003.00 loops=1)
                                                   Buckets: 4096  Batches: 1  Memory Usage: 220kB
                                                   Buffers: shared hit=35
-                                                  ->  Seq Scan on app_user u  (cost=0.00..65.03 rows=3003 width=25) (actual time=0.006..0.247 rows=3003.00 loops=1)
+                                                  ->  Seq Scan on app_user u  (cost=0.00..65.03 rows=3003 width=25) (actual time=0.005..0.253 rows=3003.00 loops=1)
                                                         Buffers: shared hit=35
-                                      ->  Hash  (cost=752.82..752.82 rows=795 width=214) (actual time=3.706..3.710 rows=795.00 loops=1)
+                                      ->  Hash  (cost=752.82..752.82 rows=795 width=214) (actual time=3.716..3.720 rows=795.00 loops=1)
                                             Buckets: 1024  Batches: 1  Memory Usage: 104kB
                                             Buffers: shared hit=787
-                                            ->  Hash Left Join  (cost=397.39..752.82 rows=795 width=214) (actual time=1.171..3.549 rows=795.00 loops=1)
+                                            ->  Hash Left Join  (cost=397.39..752.82 rows=795 width=214) (actual time=1.157..3.555 rows=795.00 loops=1)
                                                   Hash Cond: (er.article_id = ea.article_id)
                                                   Buffers: shared hit=787
-                                                  ->  Hash Left Join  (cost=363.35..716.68 rows=795 width=94) (actual time=0.968..3.242 rows=795.00 loops=1)
+                                                  ->  Hash Left Join  (cost=363.35..716.68 rows=795 width=94) (actual time=0.964..3.259 rows=795.00 loops=1)
                                                         Hash Cond: (r.remark_id = er.remark_id)
                                                         Buffers: shared hit=769
-                                                        ->  Merge Join  (cost=350.27..701.51 rows=795 width=86) (actual time=0.899..3.060 rows=795.00 loops=1)
+                                                        ->  Merge Join  (cost=350.27..701.51 rows=795 width=86) (actual time=0.894..3.073 rows=795.00 loops=1)
                                                               Merge Cond: (o.offering_id = r.offering_id)
                                                               Buffers: shared hit=766
-                                                              ->  Index Scan using pk_course_offering on course_offering o  (cost=0.29..726.42 rows=18858 width=29) (actual time=0.015..1.403 rows=8242.00 loops=1)
+                                                              ->  Index Scan using pk_course_offering on course_offering o  (cost=0.29..726.42 rows=18858 width=29) (actual time=0.015..1.427 rows=8242.00 loops=1)
                                                                     Index Searches: 1
                                                                     Buffers: shared hit=610
-                                                              ->  Sort  (cost=349.90..351.89 rows=795 width=65) (actual time=0.877..0.933 rows=795.00 loops=1)
+                                                              ->  Sort  (cost=349.90..351.89 rows=795 width=65) (actual time=0.873..0.948 rows=795.00 loops=1)
                                                                     Sort Key: r.offering_id
                                                                     Sort Method: quicksort  Memory: 93kB
                                                                     Buffers: shared hit=156
-                                                                    ->  Seq Scan on remark r  (cost=0.00..311.60 rows=795 width=65) (actual time=0.038..0.718 rows=795.00 loops=1)
+                                                                    ->  Seq Scan on remark r  (cost=0.00..311.60 rows=795 width=65) (actual time=0.038..0.711 rows=795.00 loops=1)
                                                                           Filter: ((status)::text = 'Pending'::text)
                                                                           Rows Removed by Filter: 11653
                                                                           Buffers: shared hit=156
-                                                        ->  Hash  (cost=7.48..7.48 rows=448 width=16) (actual time=0.066..0.066 rows=448.00 loops=1)
+                                                        ->  Hash  (cost=7.48..7.48 rows=448 width=16) (actual time=0.067..0.067 rows=448.00 loops=1)
                                                               Buckets: 1024  Batches: 1  Memory Usage: 29kB
                                                               Buffers: shared hit=3
-                                                              ->  Seq Scan on external_review er  (cost=0.00..7.48 rows=448 width=16) (actual time=0.006..0.031 rows=448.00 loops=1)
+                                                              ->  Seq Scan on external_review er  (cost=0.00..7.48 rows=448 width=16) (actual time=0.006..0.032 rows=448.00 loops=1)
                                                                     Buffers: shared hit=3
-                                                  ->  Hash  (cost=25.13..25.13 rows=713 width=128) (actual time=0.201..0.201 rows=713.00 loops=1)
+                                                  ->  Hash  (cost=25.13..25.13 rows=713 width=128) (actual time=0.190..0.191 rows=713.00 loops=1)
                                                         Buckets: 1024  Batches: 1  Memory Usage: 123kB
                                                         Buffers: shared hit=18
                                                         ->  Seq Scan on external_article ea  (cost=0.00..25.13 rows=713 width=128) (actual time=0.005..0.081 rows=713.00 loops=1)
@@ -77,31 +77,31 @@ Limit  (cost=8586.30..9624.50 rows=21 width=671) (actual time=13.576..15.024 row
                                       Index Searches: 795
                                       Buffers: shared hit=1590
         SubPlan 1
-          ->  Index Only Scan using pk_offering_instructor on offering_instructor oi  (cost=0.29..4.30 rows=1 width=8) (actual time=0.003..0.032 rows=1.00 loops=21)
+          ->  Index Only Scan using pk_offering_instructor on offering_instructor oi  (cost=0.29..4.30 rows=1 width=8) (actual time=0.002..0.024 rows=1.00 loops=21)
                 Index Cond: (offering_id = o.offering_id)
                 Heap Fetches: 0
                 Index Searches: 21
                 Buffers: shared hit=64
         SubPlan 2
-          ->  Nested Loop  (cost=0.57..12.61 rows=1 width=40) (actual time=0.007..0.028 rows=1.00 loops=21)
+          ->  Nested Loop  (cost=0.57..12.61 rows=1 width=40) (actual time=0.005..0.024 rows=1.00 loops=21)
                 Buffers: shared hit=127
-                ->  Index Only Scan using pk_offering_instructor on offering_instructor oi_1  (cost=0.29..4.30 rows=1 width=8) (actual time=0.003..0.025 rows=1.00 loops=21)
+                ->  Index Only Scan using pk_offering_instructor on offering_instructor oi_1  (cost=0.29..4.30 rows=1 width=8) (actual time=0.002..0.021 rows=1.00 loops=21)
                       Index Cond: (offering_id = o.offering_id)
                       Heap Fetches: 0
                       Index Searches: 21
                       Buffers: shared hit=64
-                ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (actual time=0.003..0.003 rows=1.00 loops=21)
+                ->  Index Scan using pk_instructor on instructor i  (cost=0.28..8.30 rows=1 width=17) (actual time=0.002..0.002 rows=1.00 loops=21)
                       Index Cond: (instructor_id = oi_1.instructor_id)
                       Index Searches: 21
                       Buffers: shared hit=63
         SubPlan 3
-          ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.29..4.32 rows=2 width=42) (actual time=0.014..0.014 rows=0.00 loops=21)
+          ->  Index Only Scan using pk_remark_tag on remark_tag rt  (cost=0.29..4.32 rows=2 width=42) (actual time=0.003..0.003 rows=0.00 loops=21)
                 Index Cond: (remark_id = r.remark_id)
                 Heap Fetches: 0
                 Index Searches: 21
                 Buffers: shared hit=63
         SubPlan 4
-          ->  Aggregate  (cost=15.41..15.42 rows=1 width=8) (actual time=0.004..0.004 rows=1.00 loops=21)
+          ->  Aggregate  (cost=15.41..15.42 rows=1 width=8) (actual time=0.003..0.003 rows=1.00 loops=21)
                 Buffers: shared hit=42
                 ->  Bitmap Heap Scan on comment cm  (cost=4.31..15.41 rows=3 width=0) (actual time=0.003..0.003 rows=0.00 loops=21)
                       Recheck Cond: (remark_id = r.remark_id)
@@ -112,18 +112,18 @@ Limit  (cost=8586.30..9624.50 rows=21 width=671) (actual time=13.576..15.024 row
                             Index Searches: 21
                             Buffers: shared hit=42
         SubPlan 6
-          ->  Index Only Scan using pk_remark_like on remark_like rl  (cost=0.42..8.82 rows=23 width=8) (actual time=0.045..0.045 rows=0.00 loops=1)
+          ->  Index Only Scan using pk_remark_like on remark_like rl  (cost=0.42..8.82 rows=23 width=8) (actual time=0.038..0.038 rows=0.00 loops=1)
                 Index Cond: (user_id = '2'::smallint)
                 Heap Fetches: 0
                 Index Searches: 1
                 Buffers: shared hit=4
         SubPlan 8
-          ->  Index Only Scan using pk_bookmark on bookmark b  (cost=0.29..4.36 rows=4 width=8) (actual time=0.044..0.044 rows=0.00 loops=1)
+          ->  Index Only Scan using pk_bookmark on bookmark b  (cost=0.29..4.36 rows=4 width=8) (actual time=0.035..0.036 rows=0.00 loops=1)
                 Index Cond: (user_id = '2'::smallint)
                 Heap Fetches: 0
                 Index Searches: 1
                 Buffers: shared hit=3
 Planning:
   Buffers: shared hit=152
-Planning Time: 6.917 ms
-Execution Time: 15.216 ms
+Planning Time: 5.550 ms
+Execution Time: 15.061 ms

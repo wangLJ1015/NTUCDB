@@ -1,0 +1,110 @@
+Nested Loop Left Join  (cost=1585.54..1599.77 rows=1 width=542) (actual time=2.749..2.779 rows=1.00 loops=1)
+  Buffers: shared hit=4975
+  CTE forward_chain
+    ->  Recursive Union  (cost=0.29..804.06 rows=101 width=78) (actual time=0.004..0.009 rows=1.00 loops=1)
+          Storage: Memory  Maximum Storage: 33kB
+          Buffers: shared hit=3
+          ->  Index Scan using pk_course on course c_1  (cost=0.29..8.30 rows=1 width=78) (actual time=0.003..0.004 rows=1.00 loops=1)
+                Index Cond: ((course_code)::text = 'EnvE7001'::text)
+                Index Searches: 1
+                Buffers: shared hit=3
+          ->  Nested Loop  (cost=0.29..79.47 rows=10 width=78) (actual time=0.003..0.003 rows=0.00 loops=1)
+                ->  WorkTable Scan on forward_chain fc  (cost=0.00..0.20 rows=10 width=70) (actual time=0.001..0.001 rows=1.00 loops=1)
+                ->  Index Scan using pk_course on course parent  (cost=0.29..7.92 rows=1 width=46) (actual time=0.001..0.001 rows=0.00 loops=1)
+                      Index Cond: ((course_code)::text = (fc.merged_into)::text)
+                      Filter: ((course_code)::text <> ALL (fc.visited))
+                      Index Searches: 0
+  CTE reverse_chain
+    ->  Recursive Union  (cost=0.29..722.94 rows=11 width=63) (actual time=0.002..0.008 rows=1.00 loops=1)
+          Storage: Memory  Maximum Storage: 33kB
+          Buffers: shared hit=5
+          ->  Index Scan using pk_course on course c_2  (cost=0.29..8.30 rows=1 width=63) (actual time=0.002..0.003 rows=1.00 loops=1)
+                Index Cond: ((course_code)::text = 'EnvE7001'::text)
+                Index Searches: 1
+                Buffers: shared hit=3
+          ->  Nested Loop  (cost=0.29..71.45 rows=1 width=63) (actual time=0.004..0.005 rows=0.00 loops=1)
+                Buffers: shared hit=2
+                ->  WorkTable Scan on reverse_chain rc  (cost=0.00..0.20 rows=10 width=70) (actual time=0.000..0.001 rows=1.00 loops=1)
+                ->  Index Scan using ix_course_merged_into on course child  (cost=0.29..7.11 rows=1 width=69) (actual time=0.003..0.003 rows=0.00 loops=1)
+                      Index Cond: ((merged_into)::text = (rc.course_code)::text)
+                      Filter: ((course_code)::text <> ALL (rc.visited))
+                      Index Searches: 1
+                      Buffers: shared hit=2
+  ->  Nested Loop  (cost=58.26..66.45 rows=1 width=414) (actual time=2.739..2.767 rows=1.00 loops=1)
+        Buffers: shared hit=4972
+        ->  Nested Loop  (cost=8.87..17.03 rows=1 width=238) (actual time=0.064..0.091 rows=1.00 loops=1)
+              Buffers: shared hit=14
+              ->  Nested Loop Left Join  (cost=8.31..16.46 rows=1 width=174) (actual time=0.047..0.072 rows=1.00 loops=1)
+                    Buffers: shared hit=9
+                    ->  Hash Join  (cost=8.31..14.43 rows=1 width=136) (actual time=0.041..0.062 rows=1.00 loops=1)
+                          Hash Cond: ((d.dept_code)::text = (c.dept_code)::text)
+                          Buffers: shared hit=6
+                          ->  Seq Scan on department d  (cost=0.00..5.46 rows=246 width=46) (actual time=0.009..0.025 rows=246.00 loops=1)
+                                Buffers: shared hit=3
+                          ->  Hash  (cost=8.30..8.30 rows=1 width=95) (actual time=0.011..0.012 rows=1.00 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                Buffers: shared hit=3
+                                ->  Index Scan using pk_course on course c  (cost=0.29..8.30 rows=1 width=95) (actual time=0.008..0.009 rows=1.00 loops=1)
+                                      Index Cond: ((course_code)::text = 'EnvE7001'::text)
+                                      Index Searches: 1
+                                      Buffers: shared hit=3
+                    ->  CTE Scan on forward_chain  (cost=0.00..2.02 rows=1 width=38) (actual time=0.005..0.009 rows=1.00 loops=1)
+                          Filter: (merged_into IS NULL)
+                          Storage: Memory  Maximum Storage: 17kB
+                          Buffers: shared hit=3
+              ->  Aggregate  (cost=0.55..0.56 rows=1 width=64) (actual time=0.017..0.017 rows=1.00 loops=1)
+                    Buffers: shared hit=5
+                    ->  Sort  (cost=0.41..0.44 rows=11 width=256) (actual time=0.013..0.013 rows=1.00 loops=1)
+                          Sort Key: reverse_chain.course_code
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=5
+                          ->  CTE Scan on reverse_chain  (cost=0.00..0.22 rows=11 width=256) (actual time=0.003..0.008 rows=1.00 loops=1)
+                                Storage: Memory  Maximum Storage: 17kB
+                                Buffers: shared hit=5
+        ->  Aggregate  (cost=49.39..49.41 rows=1 width=176) (actual time=2.674..2.675 rows=1.00 loops=1)
+              Buffers: shared hit=4958
+              ->  Nested Loop Left Join  (cost=9.18..49.33 rows=1 width=24) (actual time=0.051..2.247 rows=800.00 loops=1)
+                    Buffers: shared hit=4958
+                    ->  Nested Loop Left Join  (cost=8.90..49.03 rows=1 width=24) (actual time=0.047..1.454 rows=800.00 loops=1)
+                          Buffers: shared hit=2558
+                          ->  Nested Loop  (cost=8.62..48.71 rows=1 width=16) (actual time=0.042..0.407 rows=800.00 loops=1)
+                                Buffers: shared hit=157
+                                ->  Bitmap Heap Scan on course_offering o  (cost=4.30..11.74 rows=2 width=8) (actual time=0.011..0.012 rows=2.00 loops=1)
+                                      Recheck Cond: ((course_code)::text = 'EnvE7001'::text)
+                                      Heap Blocks: exact=2
+                                      Buffers: shared hit=4
+                                      ->  Bitmap Index Scan on ix_course_offering_course_code  (cost=0.00..4.30 rows=2 width=0) (actual time=0.005..0.005 rows=2.00 loops=1)
+                                            Index Cond: ((course_code)::text = 'EnvE7001'::text)
+                                            Index Searches: 1
+                                            Buffers: shared hit=2
+                                ->  Bitmap Heap Scan on remark r  (cost=4.32..18.45 rows=3 width=24) (actual time=0.017..0.160 rows=400.00 loops=2)
+                                      Recheck Cond: (offering_id = o.offering_id)
+                                      Filter: ((status)::text = 'Published'::text)
+                                      Rows Removed by Filter: 58
+                                      Heap Blocks: exact=149
+                                      Buffers: shared hit=153
+                                      ->  Bitmap Index Scan on ix_remark_offering_id  (cost=0.00..4.32 rows=4 width=0) (actual time=0.010..0.010 rows=457.50 loops=2)
+                                            Index Cond: (offering_id = o.offering_id)
+                                            Index Searches: 2
+                                            Buffers: shared hit=4
+                          ->  Index Only Scan using pk_internal_review on internal_review ir  (cost=0.29..0.32 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=800)
+                                Index Cond: (remark_id = r.remark_id)
+                                Heap Fetches: 0
+                                Index Searches: 800
+                                Buffers: shared hit=2401
+                    ->  Index Only Scan using pk_external_review on external_review er  (cost=0.27..0.29 rows=1 width=8) (actual time=0.001..0.001 rows=0.00 loops=800)
+                          Index Cond: (remark_id = r.remark_id)
+                          Heap Fetches: 0
+                          Index Searches: 800
+                          Buffers: shared hit=2400
+  ->  Limit  (cost=0.29..6.31 rows=1 width=4) (actual time=0.007..0.008 rows=1.00 loops=1)
+        Buffers: shared hit=3
+        ->  Index Scan Backward using uq_course_offering_course_year_term_class on course_offering  (cost=0.29..12.33 rows=2 width=4) (actual time=0.007..0.007 rows=1.00 loops=1)
+              Index Cond: ((course_code)::text = 'EnvE7001'::text)
+              Filter: ((status)::text = 'Active'::text)
+              Index Searches: 1
+              Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=48
+Planning Time: 2.604 ms
+Execution Time: 2.902 ms
