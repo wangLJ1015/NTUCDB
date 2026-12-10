@@ -264,7 +264,7 @@ curl "http://localhost:8000/api/departments"
 
    結果寫在 `.perf/results/`。要整理成表格時執行 `uv run --project backend python scripts/perf.py export --config <設定> --export-dir docs/report/perf/<子目錄>`：只匯出指定的設定，不同 commit 量的結果不能一起匯出。
 
-- 新增的筆數（使用者 50,000、評價 150,000，按讚補到恰好 3,000,000 筆等）與分布都由種子與 `as_of` 決定。要得到和正式數據**逐列相同**的資料，起點也必須是 12/7 的 MVP 資料（`performance.md` 1.2 節）。`backups/` 是 12/9 從 production 匯出的，各表筆數和 12/7 開出 `perf` branch 時相同，12/10 量測時 production 的 `pg_database_size`（40,255,488 bytes）也和當時相同（`performance.md` 8.1 節），所以很可能是同一份資料，但沒有逐列比對。12/7 的資料保留在 Neon 的 `perf` branch，到課程評分結束為止（藍圖 3.0.33）。
+- 新增的筆數（使用者 50,000、評價 150,000，按讚補到恰好 3,000,000 筆等）與分布都由種子與 `as_of` 決定。要得到和正式數據**逐列相同**的資料，起點也必須是 12/7 的 MVP 資料（`performance.md` 1.2 節）。`backups/` 是 12/10 從 production 匯出的，各表筆數和 12/7 開出 `perf` branch 時相同；12/10 套用 I1 之前量測時，production 的 `pg_database_size`（40,255,488 bytes）也和當時相同（`performance.md` 8.1 節），所以資料很可能是同一份，但沒有逐列比對。這份備份已含 I1，`perf.py measure` 的每組設定會先拿掉候選索引再建立該組的索引，所以不影響量測。12/7 的資料保留在 Neon 的 `perf` branch，到課程評分結束為止（藍圖 3.0.33）。
 - 時間會因機器而不同，所以比較的是同一台機器上各組設定之間的差異，以及讀到的頁數與執行計畫（`performance.md` 第 2 節）。
 - 完成後以 `docker compose exec postgres dropdb -U postgres ntucdb_perf` 刪除，並刪除 `.env.perf`。
 

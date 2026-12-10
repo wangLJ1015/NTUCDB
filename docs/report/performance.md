@@ -35,7 +35,7 @@
 uv run --project backend python scripts/perf.py load --env-file .env.perf --as-of "2026-12-07 07:08:15.680950+00:00"
 ```
 
-這些條件是依程式邏輯整理的；重新產生一份 300 萬筆的資料來比對，需要另一個 branch 與一倍的儲存量，這次沒有做。P12 的繳交備份（`backups/`，12/9 匯出）與 12/10 量測時的 production，各表筆數與 `pg_database_size` 都和上表的 `before` 相同（8.1 節），可以作為重現的起點；README 寫了在本機 Docker 重現的步驟。
+這些條件是依程式邏輯整理的；重新產生一份 300 萬筆的資料來比對，需要另一個 branch 與一倍的儲存量，這次沒有做。P12 的繳交備份（`backups/`，12/10 套用 0005 後匯出）各表筆數和上表的 `before` 相同，12/10 套用 I1 之前量測時 production 的 `pg_database_size` 也相同（8.1 節），可以作為重現的起點；README 寫了在本機 Docker 重現的步驟。
 
 寫入花了 208 秒，加上 `VACUUM ANALYZE` 共 211 秒。新增的筆數（`load.json`）：
 

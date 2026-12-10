@@ -71,7 +71,9 @@
 | 示例 8 | `scripts/concurrency_demo.py` 以 getpass 詢問密碼並在每個情境暫停等待 Enter，沒有在這次驗證中執行；T-01～T-05 由 API 測試以多執行緒驗證（下一列） |
 | 測試 | 在這份 clone 中執行 README「測試」一節的指令：後端與 scripts 1,793 個測試全部通過（Docker 的 `ntucdb_test`，109 秒），前端 84 個測試全部通過 |
 
-J30 仍由 MC-Chiang-777 在沒有裝過本專案的電腦上、不使用 agent 再做一次（下一節）。
+這次驗證用的是 12/9 的第一版備份。12/10 依藍圖 3.0.38 對 production 套用 migration 0005 並重新產生 `backups/` 之後，實作者只重做了備份的部分：以 Docker Compose 從新備份重新還原，`verify` 的筆數與 SHA-256 一致，還原後的 47 個索引和 `migrate.py` 套用 0001～0005 建出來的完全相同（`backups/README.md`「驗證」）。
+
+以上都是實作者自己的紀錄。依 3.0.38 P12-r1-2，J30 由 MC-Chiang-777 以 P12 合併後 `main` 的最終版本，在沒有裝過本專案的電腦上、不使用 agent 照 README 安裝，並把 `submission_backup.py verify` 的輸出附在 J30 的 Issue，由 wangLJ1015 據此確認 P12 關卡的這兩項（下一節）。
 
 ## 4 繳交前的人工步驟
 
