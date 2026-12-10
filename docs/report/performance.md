@@ -93,6 +93,8 @@ uv run --project backend python scripts/perf.py load --env-file .env.perf --as-o
 - console 的數字比資料庫內的 `pg_database_size`（下表，量測結束後 498.7 MB）大約 20 MB，因為 console 另外計入 WAL 等歷史資料。判定額度以 console 為準。
 - 保留 `perf` 時合計約 830 MB，仍在 1 GB 內（藍圖 3.0.33）。評分結束後刪除 `perf`，合計會回到約 310 MB；評分結束前若逼近 1 GB，依 1.1 節先刪除 `perf`。
 
+**P12 的再確認（2026-12-10）**：wangLJ1015 在 Neon console 讀取所有 branch 的儲存量**合計為 709 MB**，由協調者轉交。這次只讀了合計值，各 branch 的明細沒有重新讀取，所以上表仍是 12/7 的明細，無法從 709 MB 分出 `perf` 等各 branch 的大小。合計仍在專案共用的 1 GB 內（藍圖 3.0.33）。709 MB 比 12/7 的約略合計（約 827 MB）少，但因為沒有明細，這次不推論是哪個 branch 變小。
+
 **量測期間 `perf` 的大小**。下表是資料庫內的 `pg_database_size`；量測期間每組設定記錄三個時間點（建立索引後、寫入量測的交易中 `ROLLBACK` 前、量完），完整數字見 `perf/results.md` 的「儲存量」（該表四捨五入到 0.1 MB）。
 
 | 時間點 | bytes | MB（10⁶） | MiB（2²⁰） |
