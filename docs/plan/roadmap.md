@@ -626,6 +626,19 @@ P12 在 production 上的 MVP 量測（`performance.md` 第 8 節）中，唯一
 | P12 | 合併後 P12 併入 `main`，由 wangLJ1015 重跑 `perf_mvp.py measure`，`performance.md` 第 6.3、7.7、8 節依新的結果更新，之後再跑 P12 的關卡 |
 | 組員 | SuperYoruko、MC-Chiang-777 在 PR 上審閱，並在 12/16 現場展示時能說明自己查詢的新寫法為什麼比較快（J28 的完成條件）；合併不等審閱，有意見時之後在自己的 `sql/` 分支修改（H-01 照舊） |
 
+### 3.0.38 P12 第一輪檢查的裁決（12/10）
+
+P12 第一輪檢查（`docs/reviews/P12-r1.md`，commit `69963fa`）結果為 PASS，另有 5 項建議。協調者查證建議 1 屬實：繳交的備份中沒有 `ix_remark_published_offering_scores`，MVP 的執行計畫也沒有用到它，production 從未套用 `0005_perf_indexes.sql`。wangLJ1015 考量 12/10～12/11 要完成書面報告與網站部署，裁決採簡化做法：
+
+| 項目 | 結果 |
+|---|---|
+| P12-r1-1 production 沒有 I1 | 修正，不重量。wangLJ1015 以 `scripts/migrate.py --env-file .env.prod` 對 production 套用 migration（0001～0004 可重複執行，只會新增 0005 的索引），再以 `submission_backup.py create --replace` 重新產生 `backups/`。實作者更新 `backups/manifest.json` 與 `backups/README.md`，並在 `performance.md` 第 8 節與 `submission_checklist.md` 寫明：MVP 量測時 production 尚未套用 I1，12/10 量測後才補上；21 個查詢在沒有 I1 時已全部達標，所以不重量 |
+| P12-r1-2 安裝與還原只有自我陳述 | 由 J30 補上：MC-Chiang-777 以 P12 合併後 `main` 的最終版本照 README 安裝，並把 `submission_backup.py verify` 的輸出（筆數一致、SHA-256 相符）附在 J30 的 Issue；wangLJ1015 據此確認 P12 關卡的這兩項 |
+| P12-r1-3 MongoDB 的 healthcheck 可能提早回報 | 不修。助教接下來還要安裝套件與啟動後端，碰到這幾秒空檔的機會很小 |
+| P12-r1-4 U06 的案例沒有成績 | 不修。`performance.md` 已照實寫明這個案例回傳 0 列 |
+| P12-r1-5 `performance.md` 開頭的敘述過時 | 不修。不影響 P11 正式數據的有效性 |
+| 關卡與第二輪檢查 | 這一輪只改備份檔與文件，程式碼不變，比照 3.0.28、3.0.32 不跑本機關卡與第二輪檢查；由 P12 的 PR 在 CI 跑的關卡（`phase/` 分支）確認 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
