@@ -1,0 +1,46 @@
+{
+  "created_at": "2026-12-09T08:25:27+00:00",
+  "source_env_file": ".env.prod",
+  "postgres": {
+    "file": "ntucdb_pg.sql.gz",
+    "bytes": 3296305,
+    "sha256": "9998ca43011671a938a17cd991cc3ca57c294486595fecb86cc78f1e14e40d49",
+    "server_version": "18.7 (1a43115)",
+    "pg_dump_version": "18.6",
+    "tables": {
+      "admin": 2,
+      "app_user": 3003,
+      "bookmark": 15000,
+      "comment": 20000,
+      "comment_moderation_log": 971,
+      "course": 8306,
+      "course_offering": 18858,
+      "course_term": 11388,
+      "department": 246,
+      "external_article": 713,
+      "external_review": 448,
+      "grade_report": 2795,
+      "instructor": 3100,
+      "internal_review": 12000,
+      "moderation_log": 11359,
+      "offering_instructor": 18858,
+      "remark": 12448,
+      "remark_like": 80000,
+      "remark_tag": 22020
+    },
+    "redacted_passwords": 2,
+    "redacted_emails": 0
+  },
+  "mongodb": {
+    "file": "ntucdb_mongo.archive.gz",
+    "bytes": 36184515,
+    "sha256": "84c610d174075bca800ec9877edfc6b2c4e05428b49555086aaff9bc4c7548b5",
+    "tool": "mongodump（本機）",
+    "database": "ntucdb",
+    "collections": {
+      "course_view_events": 300018,
+      "interaction_events": 122820,
+      "search_events": 200000
+    }
+  }
+}
