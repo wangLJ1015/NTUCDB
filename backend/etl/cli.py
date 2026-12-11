@@ -7,6 +7,7 @@
     uv run --project backend python scripts/etl.py articles --since 2020-08-01
     uv run --project backend python scripts/etl.py synthetic
     uv run --project backend python scripts/etl.py grades
+    uv run --project backend python scripts/etl.py grades --no-synthetic --cache-only
     uv run --project backend python scripts/etl.py profile --semester 115-1
     uv run --project backend python scripts/etl.py report
     uv run --project backend python scripts/etl.py annotation-sheet
@@ -107,11 +108,12 @@ def _settings(args: argparse.Namespace):
     return load_settings(resolve_env_file(args.env_file))
 
 
-def _nol():
+def _nol(*, offline: bool = False):
+    """台大課程網的查詢；`offline=True` 時只讀 `data/cache/nol/` 的快取，不連網。"""
     from etl.fetch import Fetcher
     from etl.nol import NolClient
 
-    return NolClient(Fetcher(delay=1.5), CACHE_DIR / "nol")
+    return NolClient(Fetcher(delay=1.5, offline=offline), CACHE_DIR / "nol")
 
 
 def analyze(conn: psycopg.Connection, step: str) -> None:
@@ -260,14 +262,18 @@ def cmd_synthetic(args: argparse.Namespace) -> None:
 
 
 def cmd_grades(args: argparse.Namespace) -> None:
-    """成績表單統計 → GRADE_REPORT（藍圖 3.0.7 P4-17）；要在 synthetic 之後執行。"""
+    """成績表單統計 → GRADE_REPORT（藍圖 3.0.7 P4-17）；要在 synthetic 之後執行。
+
+    `--no-synthetic`（藍圖 3.0.40）：投稿者一律是 system，第一份直接公開、其餘留在 Pending，
+    不需要合成使用者。`--cache-only`：課程網的查詢只讀快取。
+    """
     from etl.grades import import_grades, read_forms, summary, write_outcomes
 
     directory = Path(args.grades_dir) if args.grades_dir else GRADES_DIR
     rows = read_forms(directory)
     if not rows:
         raise SystemExit(f"{directory} 沒有成績表單的 CSV")
-    nol = _nol()
+    nol = _nol(offline=getattr(args, "cache_only", False))
     as_of = datetime.fromisoformat(args.as_of).replace(tzinfo=UTC) if args.as_of else None
     with _connect(args) as conn:
         if as_of is None:
@@ -280,6 +286,7 @@ def cmd_grades(args: argparse.Namespace) -> None:
             departments=nol.departments(),
             programs=nol.programs(),
             as_of=as_of,
+            synthetic=not getattr(args, "no_synthetic", False),
         )
         conn.commit()
         analyze(conn, "grades")
@@ -361,6 +368,12 @@ def main(argv: list[str] | None = None) -> int:
     p = add("grades", cmd_grades)
     p.add_argument("--as-of", help="截止時間（預設為資料庫的 now()）")
     p.add_argument("--grades-dir", help="成績表單 CSV 的目錄（預設為 data/grades）")
+    p.add_argument(
+        "--no-synthetic",
+        action="store_true",
+        help="不產生合成資料：投稿者一律是 system，第一份直接公開、其餘留在 Pending（3.0.40）",
+    )
+    p.add_argument("--cache-only", action="store_true", help="課程網的查詢只讀快取，不連網")
     add("report", cmd_report)
     add("annotation-sheet", cmd_annotation_sheet)
     add("annotation-score", cmd_annotation_score).add_argument("files", nargs="+")

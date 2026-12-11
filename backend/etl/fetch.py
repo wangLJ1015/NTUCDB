@@ -2,6 +2,9 @@
 
 快取只用在公開的課程資料（台大課程網的查詢結果頁）。PTT 文章的內文不得落地
 （AGENTS.md H-14），所以抓 PTT 時不傳 `cache_path`，內文只留在記憶體中。
+
+`offline=True` 時只讀快取，快取沒有的頁面直接丟出 `FetchError`，不連網（藍圖 3.0.40：
+`public` branch 重新匯入成績時，課程網的查詢只讀 `data/cache/nol/`）。
 """
 
 from __future__ import annotations
@@ -20,8 +23,16 @@ class FetchError(RuntimeError):
 
 
 class Fetcher:
-    def __init__(self, *, delay: float = 1.5, retries: int = 3, timeout: float = 60) -> None:
+    def __init__(
+        self,
+        *,
+        delay: float = 1.5,
+        retries: int = 3,
+        timeout: float = 60,
+        offline: bool = False,
+    ) -> None:
         self.delay = delay
+        self.offline = offline
         self.retries = retries
         self.timeout = timeout
         self._last = 0.0
@@ -42,6 +53,8 @@ class Fetcher:
     ) -> str:
         if cache_path is not None and cache_path.is_file():
             return cache_path.read_text(encoding="utf-8")
+        if self.offline:
+            raise FetchError(f"只讀快取，但快取中沒有這個頁面：{url}（{cache_path}）")
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
         last_error: Exception | None = None
         for attempt in range(self.retries):

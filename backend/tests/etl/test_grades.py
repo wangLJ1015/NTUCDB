@@ -183,3 +183,36 @@ def test_reviewer_is_never_the_submitter() -> None:
     reports = [report(i, SITE_OPEN + timedelta(days=i), submitter=2) for i in range(1, 40)]
     assign_statuses(reports, published_at={}, admins=ADMINS, as_of=AS_OF, rng=random.Random(5))
     assert {r.reviewer_id for r in reports if r.reviewer_id is not None} == {2}
+
+
+def test_without_review_the_rest_stay_pending() -> None:
+    """藍圖 3.0.40 不產生合成資料的模式：第一份直接公開，其餘留在 Pending，不審核也不用亂數。"""
+    base = SITE_OPEN + timedelta(days=30)
+    reports = [report(i, base + timedelta(days=i)) for i in range(1, 20)] + [report(0, None)]
+    other = Report(FormRow("x.csv", 99, base, "課", ["師"], None, "112-2"), (112, 2, "60001"))
+    reports.append(other)
+
+    class NoRandom(random.Random):
+        def random(self) -> float:  # pragma: no cover - 不應該被呼叫
+            raise AssertionError("不審核時不用亂數")
+
+    assign_statuses(reports, published_at={}, admins=[], as_of=AS_OF, rng=NoRandom(), review=False)
+    first = min((r for r in reports if r is not other), key=lambda r: r.row.submitted_at)
+    assert first.status == "Published" and other.status == "Published"
+    assert {r.status for r in reports if r not in (first, other)} == {"Pending"}
+    assert {(r.reviewer_id, r.reviewed_at) for r in reports} == {(None, None)}
+
+
+def test_offline_fetcher_reads_only_the_cache(tmp_path) -> None:
+    """藍圖 3.0.40：只讀快取時，快取有的頁面照常讀取，沒有的直接失敗、不連網。"""
+    from etl.fetch import Fetcher, FetchError
+
+    cached = tmp_path / "page.html"
+    cached.write_text("快取的頁面", encoding="utf-8")
+    fetcher = Fetcher(offline=True)
+    assert fetcher.get("https://example.invalid/a", cache_path=cached) == "快取的頁面"
+    with pytest.raises(FetchError, match="只讀快取"):
+        fetcher.get("https://example.invalid/b", cache_path=tmp_path / "missing.html")
+    with pytest.raises(FetchError, match="只讀快取"):
+        fetcher.get("https://example.invalid/c")
+    assert fetcher.requests == 0
