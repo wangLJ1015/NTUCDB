@@ -22,6 +22,11 @@
    `APPROVE_SHARE` 核准、其餘退回）。審核時間在網站開放之後且不早於送出時間，審核者不是投稿者
    （R-13）。
 
+不產生合成資料的模式（`synthetic=False`，`etl.py grades --no-synthetic`；藍圖 3.0.40，給不含
+合成資料的 `public` branch）只改第 4、5 點：投稿者一律是 `system`，`submitted_at` 照舊；每個
+班次依送出時間的第一份照 BR-38 直接公開（沒有審核者），其餘留在 Pending，不產生審核者、審核
+時間與退回，也不用到合成使用者與 Admin。其餘步驟（解析、對應、重複）兩種模式相同。
+
 整個步驟在一個交易中寫入：回填班次 → 以 `FOR NO KEY UPDATE` 鎖住班次並確認為 Active（AL-05、
 BR-59，T-03 的鎖）→ 讀取該班次已有的成績（重複與 Published 的判斷）→ 新增成績。
 """
@@ -336,12 +341,14 @@ def assign_statuses(
     admins: list[tuple[int, int]],
     as_of: datetime,
     rng: random.Random,
+    review: bool = True,
 ) -> None:
     """依送出時間決定狀態：送出時該班次還沒有 Published 的直接公開（G1a），其餘待審（G1b），
     再由 Admin 以固定比例核准（G2）或退回（G3）。
 
     `published_at` 是資料庫中各班次已公開成績的公開時間（重跑或已有站內投稿時），
-    `admins` 是 (admin_id, user_id)。
+    `admins` 是 (admin_id, user_id)。`review=False`（不產生合成資料的模式，藍圖 3.0.40）時
+    待審的一律留在 Pending，不審核。
     """
     by_offering: dict[tuple[int, int, str], list[Report]] = defaultdict(list)
     for report in reports:
@@ -353,6 +360,9 @@ def assign_statuses(
             if not any(t <= submitted for t in published):
                 report.status = "Published"
                 published.append(submitted)
+                continue
+            if not review:
+                report.status = "Pending"
                 continue
             roll = rng.random()
             if roll < PENDING_SHARE:
@@ -436,8 +446,13 @@ def import_grades(
     programs: dict[str, str] | None = None,
     as_of: datetime,
     seed: int = SEED,
+    synthetic: bool = True,
 ) -> GradeResult:
-    """在目前的交易中寫入；呼叫端負責提交。"""
+    """在目前的交易中寫入；呼叫端負責提交。
+
+    `synthetic=False` 是不產生合成資料的模式（藍圖 3.0.40）：投稿者一律是 `system`，
+    第一份直接公開、其餘留在 Pending。
+    """
     rng = random.Random(seed)
     result = GradeResult(rows=list(rows))
     for row in result.rows:
@@ -523,6 +538,13 @@ def import_grades(
 
     # ---- 投稿者 ------------------------------------------------------------
     system_id = conn.execute(SYSTEM_USER).fetchone()[0]
+    if not synthetic:
+        for report in reports:
+            report.submitter_id = system_id
+        assign_statuses(
+            reports, published_at=published_at, admins=[], as_of=as_of, rng=rng, review=False
+        )
+        return _insert(conn, result, reports, ids, system_id)
     users = conn.execute(SYNTHETIC_USERS, {"prefix": USER_PREFIX + "%"}).fetchall()
     joined = [created for _, created in users]
     for report in sorted(reports, key=lambda r: (r.row.submitted_at, r.row.line)):
@@ -542,8 +564,16 @@ def import_grades(
     if len(admins) < 2:
         raise RuntimeError("至少要有兩位 Admin（種子資料 admin1、admin2）")
     assign_statuses(reports, published_at=published_at, admins=admins, as_of=as_of, rng=rng)
+    return _insert(conn, result, reports, ids, system_id)
 
-    # ---- 寫入 --------------------------------------------------------------
+
+def _insert(
+    conn: psycopg.Connection,
+    result: GradeResult,
+    reports: list[Report],
+    ids: dict[tuple[int, int, str], int],
+    system_id: int,
+) -> GradeResult:
     params = []
     for report in sorted(reports, key=lambda r: (r.row.submitted_at, r.row.source, r.row.line)):
         row = report.row

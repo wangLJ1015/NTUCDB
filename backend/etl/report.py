@@ -214,19 +214,27 @@ def article_name_ranks(conn: psycopg.Connection) -> dict:
     return {"counts": counts, "shares_bigram_or_none": bigram_only}
 
 
-def collect(conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_SEMESTERS) -> dict:
-    counts = {t: conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
-    sizes = {
-        t: conn.execute("SELECT pg_total_relation_size(%(t)s::regclass)", {"t": t}).fetchone()[0]
-        for t in TABLES
-    }
+def run_checks(
+    conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_SEMESTERS
+) -> dict[str, int]:
+    """執行 CHECKS，回傳各項違反的列數。不提交也不回滾，可以在進行中的交易內使用
+    （`scripts/public_branch.py` 在提交前檢查，藍圖 3.0.40）。"""
     full = [tuple(int(x) for x in s.split("-")) for s in full_semesters]
     params = {
         "years": [y for y, _ in full],
         "terms": [t for _, t in full],
         "site_open": SITE_OPEN,
     }
-    checks = {name: conn.execute(sql, params).fetchone()[0] for name, sql in CHECKS.items()}
+    return {name: conn.execute(sql, params).fetchone()[0] for name, sql in CHECKS.items()}
+
+
+def collect(conn: psycopg.Connection, *, full_semesters: tuple[str, ...] = FULL_SEMESTERS) -> dict:
+    counts = {t: conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+    sizes = {
+        t: conn.execute("SELECT pg_total_relation_size(%(t)s::regclass)", {"t": t}).fetchone()[0]
+        for t in TABLES
+    }
+    checks = run_checks(conn, full_semesters=full_semesters)
     semesters = conn.execute(
         "SELECT academic_year, term, count(*) FROM course_offering "
         "GROUP BY academic_year, term ORDER BY academic_year, term"
