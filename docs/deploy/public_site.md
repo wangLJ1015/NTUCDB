@@ -8,7 +8,7 @@
 ```
 瀏覽器 ──► https://<專案>.vercel.app（Vercel Hobby）
             ├─ 靜態檔：frontend 的 vite build 結果
-            └─ /api/*  ──external rewrite──►  https://ntucdb-api.onrender.com/api/*
+            └─ /api/*  ──external rewrite──►  https://ntucdb.onrender.com/api/*
                                                 （Render 免費 Web Service，單一 instance、單一行程）
                                                  ├─ Neon：public branch（pooled 端點、ntucdb_api 角色）
                                                  └─ MongoDB Atlas：資料庫 ntucdb_public
@@ -93,7 +93,7 @@ New → Web Service，連到 GitHub repo，方案選 Free。
 
 | 項目 | 值 |
 |---|---|
-| Name | `ntucdb-api`（網址 `https://ntucdb-api.onrender.com`；名稱被占用時見下方說明） |
+| Name | `ntucdb`（網址 `https://ntucdb.onrender.com`） |
 | Branch | `main` |
 | Root Directory | 留空（專案根目錄） |
 | Runtime | Python 3 |
@@ -119,7 +119,7 @@ New → Web Service，連到 GitHub repo，方案選 Free。
 
 Atlas 的 Network Access 要允許 Render 連線：Render 免費方案的出口 IP 不固定時（V8），只能開放 `0.0.0.0/0`，安全性靠帳號密碼。Neon 免費方案沒有 IP 白名單。
 
-**Render 網址不是 `ntucdb-api.onrender.com` 時**：Render 會在名稱後面加上隨機字尾。開一個 PR（`Refs #146`）把 [`frontend/vercel.json`](../../frontend/vercel.json) 中 `destination` 的主機名稱改成實際的網址。
+**Render 網址改變時**（例如重建服務或改名，名稱被占用時 Render 會加上隨機字尾）：開一個 PR（`Refs #146`）把 [`frontend/vercel.json`](../../frontend/vercel.json) 中 `destination` 的主機名稱改成實際的網址。
 
 ## 5 Vercel（前端）
 
@@ -135,7 +135,7 @@ New Project，匯入 GitHub repo，方案 Hobby。
 
 ## 6 保持喚醒
 
-Render 免費方案 15 分鐘沒有對外流量就休眠，喚醒約 1 分鐘。用 [cron-job.org](https://cron-job.org) 每 10 分鐘以 `GET` 打一次 `https://ntucdb-api.onrender.com/docs`。
+Render 免費方案 15 分鐘沒有對外流量就休眠，喚醒約 1 分鐘。用 [cron-job.org](https://cron-job.org) 每 10 分鐘以 `GET` 打一次 `https://ntucdb.onrender.com/docs`。
 
 - **不要打 `/api/health`**：它會 ping PostgreSQL 與 MongoDB，讓 Neon 一直醒著；運算約需 186 CU-hours／月，超過免費方案的 100 CU-hours，而這份額度由整個 Neon 專案的所有 branch 共用（開發、`test`、關卡），用完網站和測試會一起停擺（F8）。
 - repo 不新增排程 workflow。
