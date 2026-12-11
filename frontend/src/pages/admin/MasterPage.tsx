@@ -10,6 +10,7 @@ import { keys } from "../../api/keys";
 import type { CourseDetail, DepartmentItem, InstructorItem, OfferingItem, Term } from "../../api/types";
 import { Async, Skeleton } from "../../components/Async";
 import { ConfirmAction } from "../../components/ConfirmAction";
+import { DeptCombobox } from "../../components/DeptCombobox";
 import { FormDialog } from "../../components/FormDialog";
 import { Checkbox, SelectField, TextField } from "../../components/forms";
 import { Flag } from "../../components/ledger";
@@ -34,14 +35,15 @@ function useDepartments(includeDeleted: boolean) {
 function DeptSelect({ value, onChange, error, allowEmpty }: { value: string; onChange: (v: string) => void; error?: string; allowEmpty?: boolean }) {
   const depts = useDepartments(false);
   return (
-    <SelectField label="系所" value={value} onChange={(e) => onChange(e.target.value)} error={error}>
-      <option value="">{allowEmpty ? "沒有所屬系所" : "請選擇"}</option>
-      {depts.data?.items.map((d) => (
-        <option key={d.dept_code} value={d.dept_code}>
-          {d.dept_name}（{d.dept_code}）
-        </option>
-      ))}
-    </SelectField>
+    <DeptCombobox
+      label="系所"
+      emptyLabel={allowEmpty ? "沒有所屬系所" : "請選擇"}
+      departments={depts.data?.items}
+      value={value}
+      onChange={onChange}
+      error={error}
+      showCode
+    />
   );
 }
 

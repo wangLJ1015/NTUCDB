@@ -9,6 +9,7 @@ import { keys } from "../api/keys";
 import type { CourseSearchItem, CourseSort } from "../api/types";
 import { Async, Skeleton } from "../components/Async";
 import { Expand } from "../components/ClampText";
+import { DeptCombobox } from "../components/DeptCombobox";
 import { SelectField, TextField } from "../components/forms";
 import { Flag, ScoreBoard } from "../components/ledger";
 import { Pager, useUrlParams } from "../components/Pager";
@@ -225,16 +226,13 @@ export function SearchPage() {
 
   const filterPanel = (
     <div className="filters">
-      <SelectField label="系所" value={dept} onChange={(e) => update({ dept: e.target.value })}>
-        <option value="">全部系所</option>
-        {departments.data?.items
-          .filter((d) => d.status === "Active")
-          .map((d) => (
-            <option key={d.dept_code} value={d.dept_code}>
-              {d.dept_name}
-            </option>
-          ))}
-      </SelectField>
+      <DeptCombobox
+        label="系所"
+        emptyLabel="全部系所"
+        departments={departments.data?.items.filter((d) => d.status === "Active")}
+        value={dept}
+        onChange={(code) => update({ dept: code })}
+      />
       <InstructorFilter id={instructor} name={instructorName} onChange={(id, name) => update({ instructor: id, instructor_name: name })} />
       <SelectField label="開課學期" value={term} onChange={(e) => update({ term: e.target.value })}>
         <option value="">不限</option>

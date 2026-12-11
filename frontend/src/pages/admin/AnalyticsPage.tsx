@@ -9,12 +9,13 @@ import { api } from "../../api/endpoints";
 import { keys } from "../../api/keys";
 import type { AnalyticsId, AnalyticsResult, Term } from "../../api/types";
 import { Async, Skeleton } from "../../components/Async";
+import { DeptCombobox } from "../../components/DeptCombobox";
 import { SelectField, TextField } from "../../components/forms";
 import { useUrlParams } from "../../components/Pager";
 import { formatDate, formatDateTime, formatDecimal, formatInt, formatTerm, taipeiDateInput } from "../../lib/format";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 
-type Param = { name: string; label: string; type: "int" | "text" | "date" | "select"; options?: [string, string][]; optional?: boolean; def: string };
+type Param = { name: string; label: string; type: "int" | "text" | "date" | "select" | "dept"; options?: [string, string][]; optional?: boolean; def: string };
 interface Report {
   title: string;
   description: string;
@@ -62,7 +63,7 @@ const REPORTS: Record<AnalyticsId, Report> = {
     description: "評價說甜、但實際 A 以上比例相對低的課程，或反過來的課程。口碑落差為正表示評價偏甜。",
     params: [
       { name: "min_remarks", label: "至少幾篇已公開評價", type: "int", def: "3" },
-      { name: "dept_code", label: "系所代碼（選填）", type: "text", optional: true, def: "" },
+      { name: "dept_code", label: "系所（選填）", type: "dept", optional: true, def: "" },
       { name: "direction", label: "方向", type: "select", options: [["both", "兩者（依絕對值）"], ["over", "評價偏甜"], ["under", "評價偏嚴"]], def: "both" },
       { name: "limit", label: "列出幾門課", type: "int", def: "20" },
     ],
@@ -93,7 +94,7 @@ const REPORTS: Record<AnalyticsId, Report> = {
       "用來判斷某位教師的舊評價是否仍代表現況（例如教法改變後品質分數明顯上升或下降），不作為教師排名。列出每位教師每學期的品質平均、與前一學期的差、三學期移動平均與累積平均。",
     params: [
       { name: "instructor_id", label: "教師代號（選填）", type: "int", optional: true, def: "" },
-      { name: "dept_code", label: "系所代碼（選填）", type: "text", optional: true, def: "" },
+      { name: "dept_code", label: "系所（選填）", type: "dept", optional: true, def: "" },
       { name: "min_remarks", label: "每學期至少幾篇評價", type: "int", def: "3" },
       { name: "limit", label: "列出幾位教師", type: "int", def: "10" },
     ],
@@ -289,6 +290,8 @@ function toApiParams(report: Report, values: Record<string, string>): Record<str
 
 function ParamForm({ report, current, onApply }: { report: Report; current: Record<string, string>; onApply: (v: Record<string, string>) => void }) {
   const [draft, setDraft] = useState(current);
+  const hasDept = report.params.some((p) => p.type === "dept");
+  const departments = useQuery({ queryKey: keys.departments.list({}), queryFn: () => api.departments(), enabled: hasDept });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     onApply(draft);
@@ -296,7 +299,17 @@ function ParamForm({ report, current, onApply }: { report: Report; current: Reco
   return (
     <form className="filter-row" onSubmit={onSubmit}>
       {report.params.map((p) =>
-        p.type === "select" ? (
+        p.type === "dept" ? (
+          <DeptCombobox
+            key={p.name}
+            label={p.label}
+            emptyLabel="全部系所"
+            departments={departments.data?.items}
+            value={draft[p.name]}
+            onChange={(code) => setDraft({ ...draft, [p.name]: code })}
+            showCode
+          />
+        ) : p.type === "select" ? (
           <SelectField key={p.name} label={p.label} value={draft[p.name]} onChange={(e) => setDraft({ ...draft, [p.name]: e.target.value })}>
             {p.options!.map(([v, label]) => (
               <option key={v} value={v}>
