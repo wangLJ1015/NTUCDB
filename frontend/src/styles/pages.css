@@ -773,6 +773,53 @@
   display: grid;
 }
 
+/* 系所的打字篩選清單：跟著輸入框往下排（不浮在上面），篩選面板與對話框收合時不會被裁切 */
+.combobox__list {
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-s);
+}
+
+.combobox__option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--hit);
+  padding: var(--space-1) var(--space-3);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-color);
+}
+
+.combobox__option[aria-selected="true"] {
+  font-weight: var(--fw-bold);
+}
+
+.combobox__option--active {
+  background-color: var(--tint-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .combobox__option:hover {
+    background-color: var(--tint);
+  }
+
+  .combobox__option--active:hover {
+    background-color: var(--tint-strong);
+  }
+}
+
+.combobox__empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
 .tags-filter,
 .inline-form {
   display: flex;

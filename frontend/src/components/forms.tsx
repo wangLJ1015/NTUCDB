@@ -14,7 +14,7 @@ interface FieldShellProps {
   className?: string;
 }
 
-function FieldShell({ label, error, hint, children, className }: FieldShellProps) {
+export function FieldShell({ label, error, hint, children, className }: FieldShellProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
