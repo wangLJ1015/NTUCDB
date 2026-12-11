@@ -12,7 +12,10 @@
 % ctex 的預設自動標籤用字需配合繁體中文正文。
 \ctexset{
     figurename = 圖,
-    tablename = 表
+    tablename = 表,
+    subsection = {beforeskip = 12pt, afterskip = 4pt},
+    subsubsection = {beforeskip = 8pt, afterskip = 3pt},
+    paragraph = {beforeskip = 7pt}
 }
 
 
@@ -45,3 +48,39 @@
     linkcolor=black,
     urlcolor=blue
 }
+
+% 局部程式碼樣式。中文標題留在 xeCJK 正文中。
+\usepackage{xcolor}
+\makeatletter
+\newenvironment{reportfigure}{%
+  \par\smallskip\noindent\begin{minipage}{\linewidth}\def\@captype{figure}}
+  {\end{minipage}\par\smallskip}
+\newenvironment{reporttable}{%
+  \par\smallskip\noindent\begin{minipage}{\linewidth}\def\@captype{table}}
+  {\end{minipage}\par\smallskip}
+\makeatother
+\newcounter{reportcode}
+\newcommand{\reportcodetitle}[1]{%
+  \par\ifdim\dimexpr\pagegoal-\pagetotal\relax<4\baselineskip\newpage\fi
+  \refstepcounter{reportcode}\smallskip
+  \noindent\textbf{程式碼 \thereportcode\quad #1}\par\nobreak}
+\newif\ifreportlistings
+\IfFileExists{listings.sty}{\reportlistingstrue}{}
+\ifreportlistings
+  \usepackage{listings}
+  \lstdefinestyle{reportcode}{
+    basicstyle=\ttfamily\small\linespread{1.03}\selectfont,
+    keywordstyle=\color{blue!55!black},
+    frame=l, framesep=3pt, xleftmargin=5pt, breaklines=true,
+    columns=fullflexible, keepspaces=true, showstringspaces=false,
+    aboveskip=2pt, belowskip=3pt
+  }
+  \lstnewenvironment{reportcode}[2]{\reportcodetitle{#2}%
+    \lstset{style=reportcode,language=#1}}{}
+\else
+  \newenvironment{reportcode}[2]{\reportcodetitle{#2}%
+    \noindent\rule{\linewidth}{.35pt}\par\nobreak
+    \setlength{\topsep}{1pt}\setlength{\partopsep}{0pt}%
+    \setlength{\parskip}{0pt}\small\verbatim}
+    {\endverbatim}
+\fi

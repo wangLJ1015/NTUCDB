@@ -5,7 +5,7 @@
 系統使用 PostgreSQL 儲存課程、評價、成績分布及管理紀錄等
 關聯式資料，並使用 MongoDB 記錄使用者行為，以支援後續分析。
 
-\subsection{ER Diagram}
+\subsection{實體關聯圖}
 
 NTUCDB 的關聯式資料庫共包含 19 張資料表。
 為了清楚呈現不同功能之間的資料關係，
@@ -20,26 +20,25 @@ NTUCDB 的關聯式資料庫共包含 19 張資料表。
     \centering
     \includegraphics[
         width=0.95\textwidth,
-        height=0.42\textheight,
+        height=0.30\textheight,
         keepaspectratio
     ]{fig1_erd_course_offering.png}
     \caption{課程與開課班次 ER Diagram}
     \label{fig:erd-course}
 \end{figure}
 
-本系統區分 COURSE、COURSE\_TERM 與 COURSE\_OFFERING，
+本系統區分 \texttt{COURSE}、\texttt{COURSE\_TERM} 與 \texttt{COURSE\_OFFERING}，
 分別表示課程主檔、特定學期的課程資訊，以及實際開設的班次。
 
-一門課程可跨多個學期開設，
-每個課程學期又可對應多個開課班次。
-其中 COURSE\_TERM 以課號、學年及學期作為複合主鍵，
+一門課可跨學期開設，每個課程學期也可對應多個班次。
+其中 \texttt{COURSE\_TERM} 以課號、學年及學期作為複合主鍵，
 用來保存不同學期可能有所差異的課程名稱。
 
-COURSE\_OFFERING 則記錄流水號、班別、上課時間、
+\texttt{COURSE\_OFFERING} 則記錄流水號、班別、上課時間、
 地點及開課狀態。
 一個班次可由多位教師授課，
 一位教師也可以教授多個班次，
-因此使用 OFFERING\_INSTRUCTOR 表示兩者的多對多關係。
+因此使用 \texttt{OFFERING\_INSTRUCTOR} 表示兩者的多對多關係。
 
 \subsubsection{課程評價}
 
@@ -49,58 +48,57 @@ COURSE\_OFFERING 則記錄流水號、班別、上課時間、
     \centering
     \includegraphics[
         width=0.95\textwidth,
-        height=0.40\textheight,
+        height=0.29\textheight,
         keepaspectratio
     ]{fig2_erd_remark.png}
     \caption{課程評價 ER Diagram}
     \label{fig:erd-remark}
 \end{figure}
 
-系統使用 REMARK 作為評價的共同主體，
+系統使用 \texttt{REMARK} 作為評價的共同主體，
 儲存開課班次、四項評分、評價狀態、
 按讚數與時間資訊。
 
-每篇評價都必須對應一個特定的 COURSE\_OFFERING，
+每篇評價都必須對應一個特定的 \texttt{COURSE\_OFFERING}，
 使不同學期、不同班次的修課心得可以明確區分。
 
-REMARK 採用互斥且完全的特化設計，
-分為 INTERNAL\_REVIEW 與 EXTERNAL\_REVIEW。
+\texttt{REMARK} 採用互斥且完全的特化設計，
+分為 \texttt{INTERNAL\_REVIEW} 與 \texttt{EXTERNAL\_REVIEW}。
 
 站內評價保存投稿者、文字內容及匿名設定；
-站外評價則透過 EXTERNAL\_ARTICLE
+站外評價則透過 \texttt{EXTERNAL\_ARTICLE}
 連結原始文章的網址與中繼資料。
 
-系統不將站外文章全文保存於關聯式資料庫，
-而是保留原始連結及可供查詢的結構化資訊。
+站外評價保留原始連結與可供查詢的結構化欄位。
 
 此外，一篇評價可具有多個標籤，
-因此使用 REMARK\_TAG 表示多值標籤關係。
+因此使用 \texttt{REMARK\_TAG} 表示多值標籤關係。
 
 \subsubsection{使用者與互動功能}
 
 圖~\ref{fig:erd-user} 展示使用者、管理者及互動紀錄。
 
-\begin{figure}[htbp]
+\begin{reportfigure}
     \centering
     \includegraphics[
         width=0.95\textwidth,
-        height=0.42\textheight,
+        height=0.29\textheight,
         keepaspectratio
     ]{fig3_erd_user_interaction.png}
     \caption{使用者與互動功能 ER Diagram}
     \label{fig:erd-user}
-\end{figure}
+\end{reportfigure}
 
-系統以 USER 表示一般使用者，
-並透過 ADMIN 表示具有額外管理權限的使用者。
+系統以 \texttt{USER} 表示一般使用者，
+並透過 \texttt{ADMIN} 表示具有額外管理權限的使用者。
 
 使用者可對評價進行按讚、收藏與留言，
 其中按讚與收藏分別透過
-REMARK\_LIKE 與 BOOKMARK 表示多對多關係。
+\texttt{REMARK\_LIKE} 與 \texttt{BOOKMARK} 表示多對多關係。
 
 為了保留管理行為的可追溯性，
-系統使用 MODERATION\_LOG 記錄評價審核操作，
-並使用 COMMENT\_MODERATION\_LOG
+系統使用 \texttt{MODERATION\_LOG} 記錄評價審核操作，
+並使用 \texttt{COMMENT\_MODERATION\_LOG}
 記錄留言的隱藏與恢復操作。
 
 管理紀錄保留操作的管理者、動作、
@@ -114,17 +112,17 @@ REMARK\_LIKE 與 BOOKMARK 表示多對多關係。
     \centering
     \includegraphics[
         width=0.90\textwidth,
-        height=0.30\textheight,
+        height=0.22\textheight,
         keepaspectratio
     ]{fig4_erd_grade_report.png}
     \caption{成績分布資料 ER Diagram}
     \label{fig:erd-grade}
 \end{figure}
 
-GRADE\_REPORT 儲存特定開課班次的成績分布，
+\texttt{GRADE\_REPORT} 儲存特定開課班次的成績分布，
 包含班級人數及十個成績等第的比例。
 
-每份成績資料對應一個 COURSE\_OFFERING，
+每份成績資料對應一個 \texttt{COURSE\_OFFERING}，
 並記錄投稿使用者、審核管理者與審核狀態。
 
 依 BR-38，同一班次可有多份成績資料。非 Admin 投稿時，
@@ -135,143 +133,215 @@ Admin 可審核他人投稿，也可將有誤的公開資料改為
 \texttt{Rejected}，並記錄審核者與時間。
 Admin 不得核准或退回自己的投稿，包含投稿後才取得 Admin 身分者。
 
-\subsection{Relational Database Schema Diagram}
+\subsection{關聯式資料庫綱要}
 
-前述四張 ER Diagram 對應到
-圖~\ref{fig:relational-schema} 的 Relational Schema Diagram。
+圖~\ref{fig:relational-schema} 列出 19 張表的主要欄位及全部主、外鍵。
+複合外鍵依欄位順序對應目標表的 PK，外鍵更新統一為 CASCADE。
+完整欄位見表~\ref{tab:data-dictionary}。
 
-\begin{figure}[htbp]
+\begin{reportfigure}
     \centering
-    \includegraphics[
-        width=0.98\textwidth,
-        height=0.72\textheight,
-        keepaspectratio
-    ]{fig5_relational_schema.png}
-    \caption{NTUCDB Relational Database Schema Diagram}
+    \includegraphics[page=1,width=\linewidth]{relational-schema-fields.pdf}
+    \caption{NTUCDB 關聯式綱要。外鍵刪除規則：R 為 RESTRICT、C 為 CASCADE、N 為 SET NULL。}
     \label{fig:relational-schema}
-\end{figure}
+\end{reportfigure}
+\begin{reportfigure}
+    \centering
+    \includegraphics[page=2,width=\linewidth]{relational-schema-fields.pdf}\par
+    \small 圖~\ref{fig:relational-schema}（續）
+\end{reportfigure}
 
-\subsection{Data Dictionary}
+\subsection{資料字典}
 
-表~\ref{tab:data-dictionary} 彙整 19 張表的主鍵與用途。完整欄位、
-外部鍵及約束見\href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330/docs/spec/data_dictionary.md}{專案資料字典}。
+ER 圖的 \texttt{USER} 在 PostgreSQL 實作為 \texttt{app\_user}，以避開保留字。
+表~\ref{tab:data-dictionary} 列出全部欄位。PK 為主鍵，FK 為外鍵，UQ 為唯一；
+未標「可空」即為必填。父表同名欄位為 FK 預設目標，例外見下文。
+值域以具名 CHECK 實作；各表的代理主鍵採 IDENTITY，評價子表沿用父鍵。
 
-\begin{longtable}{
-    >{\raggedright\arraybackslash}p{0.30\textwidth}
-    >{\raggedright\arraybackslash}p{0.24\textwidth}
-    >{\raggedright\arraybackslash}p{0.37\textwidth}
-}
-\caption{NTUCDB Data Dictionary 摘要}
-\label{tab:data-dictionary}\\
-\toprule
-\textbf{資料表} & \textbf{主鍵（PK）} & \textbf{主要用途} \\
-\midrule
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTpre}{1pt}
+\setlength{\LTpost}{1pt}
+\renewcommand{\arraystretch}{0.89}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}p{.16\linewidth}
+ >{\raggedright\arraybackslash}p{.25\linewidth}
+ >{\raggedright\arraybackslash}p{.27\linewidth}@{}}
+\caption{NTUCDB 資料字典}\label{tab:data-dictionary}\\
+\toprule 欄位 & 型態 & 鍵／空值 & 值域或限制\\ \midrule
 \endfirsthead
-
-\toprule
-\textbf{資料表} & \textbf{主鍵（PK）} & \textbf{主要用途} \\
-\midrule
+\toprule 欄位 & 型態 & 鍵／空值 & 值域或限制\\ \midrule
 \endhead
-
 \bottomrule
-\endfoot
-
-\texttt{app\_user}
-& \texttt{user\_id}
-& 使用者帳號、密碼雜湊及帳號狀態 \\
-
-\texttt{admin}
-& \texttt{admin\_id}
-& 管理者身分與使用者關聯 \\
-
-\texttt{department}
-& \texttt{dept\_code}
-& 系所名稱、學院及狀態 \\
-
-\texttt{instructor}
-& \texttt{instructor\_id}
-& 教師及所屬系所資料 \\
-
-\texttt{course}
-& \texttt{course\_code}
-& 課程主檔、學分及 AI 摘要 \\
-
-\texttt{course\_term}
-& 課號、學年、學期
-& 特定學期的課程名稱 \\
-
-\texttt{course\_offering}
-& \texttt{offering\_id}
-& 開課班次、時間及地點 \\
-
-\texttt{offering\_instructor}
-& 班次 ID、教師 ID
-& 班次與教師的多對多關係 \\
-
-\texttt{remark}
-& \texttt{remark\_id}
-& 課程評價、評分及狀態 \\
-
-\texttt{remark\_tag}
-& 評價 ID、標籤
-& 評價的多值標籤 \\
-
-\texttt{internal\_review}
-& \texttt{remark\_id}
-& 站內評價內容與投稿者 \\
-
-\texttt{external\_article}
-& \texttt{article\_id}
-& 站外文章連結與中繼資料 \\
-
-\texttt{external\_review}
-& \texttt{remark\_id}
-& 站外評價與文章的關聯 \\
-
-\texttt{comment}
-& \texttt{comment\_id}
-& 評價留言及狀態 \\
-
-\texttt{bookmark}
-& 使用者 ID、評價 ID
-& 使用者收藏關係 \\
-
-\texttt{remark\_like}
-& 使用者 ID、評價 ID
-& 使用者按讚關係 \\
-
-\texttt{moderation\_log}
-& \texttt{log\_id}
-& 評價審核歷史 \\
-
-\texttt{comment\_moderation\_log}
-& \texttt{log\_id}
-& 留言管理歷史 \\
-
-\texttt{grade\_report}
-& \texttt{report\_id}
-& 成績分布投稿與審核 \\
-
+\endlastfoot
+\multicolumn{4}{@{}l}{\textbf{\texttt{app\_user}}} \\*
+\texttt{user\_id} & \texttt{bigint} & PK &  \\
+\texttt{username} & \texttt{varchar(30)} & UQ &  \\
+\texttt{email} & \texttt{varchar(100)} & UQ &  \\
+\texttt{password\_hash} & \texttt{varchar(255)} &  &  \\
+\texttt{account\_status} & \texttt{varchar(10)} &  & Active, Suspended, Deleted \\
+\texttt{created\_at} & \texttt{timestamptz} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{admin}}} \\*
+\texttt{admin\_id} & \texttt{bigint} & PK &  \\
+\texttt{user\_id} & \texttt{bigint} & FK app\_user、UQ &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{department}}} \\*
+\texttt{dept\_code} & \texttt{varchar(10)} & PK &  \\
+\texttt{dept\_name} & \texttt{varchar(50)} & UQ &  \\
+\texttt{college\_name} & \texttt{varchar(50)} &  &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Active, Deleted \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{instructor}}} \\*
+\texttt{instructor\_id} & \texttt{bigint} & PK &  \\
+\texttt{instructor\_name} & \texttt{varchar(50)} &  &  \\
+\texttt{dept\_code} & \texttt{varchar(10)} & FK department、可空 &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Active, Deleted \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{course}}} \\*
+\texttt{course\_code} & \texttt{varchar(10)} & PK &  \\
+\texttt{course\_identifier} & \texttt{varchar(12)} & UQ &  \\
+\texttt{course\_name} & \texttt{varchar(100)} &  &  \\
+\texttt{credits} & \texttt{smallint} &  & \(\ge\) 0 \\
+\texttt{dept\_code} & \texttt{varchar(10)} & FK department &  \\
+\texttt{merged\_into} & \texttt{varchar(10)} & FK course、可空、\(\ne\) course\_code &  \\
+\texttt{ai\_summary} & \texttt{text} & 可空 &  \\
+\texttt{ai\_summary\_updated\_at} & \texttt{timestamptz} & 可空 &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Active, Deleted \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{course\_term}}} \\*
+\texttt{course\_code} & \texttt{varchar(10)} & PK、FK course &  \\
+\texttt{academic\_year} & \texttt{smallint} & PK &  \\
+\texttt{term} & \texttt{smallint} & PK & 1, 2, 3 \\
+\texttt{course\_name} & \texttt{varchar(100)} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{course\_offering}}} \\*
+\texttt{offering\_id} & \texttt{bigint} & PK &  \\
+\texttt{course\_code} & \texttt{varchar(10)} & FK course\_term、UQ2 &  \\
+\texttt{academic\_year} & \texttt{smallint} & FK course\_term、UQ2、UQ1 &  \\
+\texttt{term} & \texttt{smallint} & FK course\_term、UQ2、UQ1 & 1, 2, 3 \\
+\texttt{serial\_no} & \texttt{varchar(10)} & UQ1 &  \\
+\texttt{class\_code} & \texttt{varchar(10)} & 可空、UQ2 &  \\
+\texttt{schedule\_text} & \texttt{varchar(100)} & 可空 &  \\
+\texttt{location\_text} & \texttt{varchar(50)} & 可空 &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Active, Cancelled \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{offering\_instructor}}} \\*
+\texttt{offering\_id} & \texttt{bigint} & PK、FK course\_offering &  \\
+\texttt{instructor\_id} & \texttt{bigint} & PK、FK instructor &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{remark}}} \\*
+\texttt{remark\_id} & \texttt{bigint} & PK &  \\
+\texttt{offering\_id} & \texttt{bigint} & FK course\_offering &  \\
+\texttt{quality\_score} & \texttt{smallint} &  & 1–5 \\
+\texttt{coolness\_score} & \texttt{smallint} &  & 1–5 \\
+\texttt{sweetness\_score} & \texttt{smallint} &  & 1–5 \\
+\texttt{substance\_score} & \texttt{smallint} &  & 1–5 \\
+\texttt{score\_source} & \texttt{varchar(10)} &  & User, AI, Admin \\
+\texttt{status} & \texttt{varchar(10)} &  & Pending, Published, Rejected, Hidden, Deleted \\
+\texttt{like\_count} & \texttt{int} &  & \(\ge\) 0 \\
+\texttt{created\_at} & \texttt{timestamptz} &  &  \\
+\texttt{updated\_at} & \texttt{timestamptz} &  &  \\
+\texttt{published\_at} & \texttt{timestamptz} & 可空 &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{remark\_tag}}} \\*
+\texttt{remark\_id} & \texttt{bigint} & PK、FK remark &  \\
+\texttt{tag} & \texttt{varchar(30)} & PK &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{internal\_review}}} \\*
+\texttt{remark\_id} & \texttt{bigint} & PK、FK remark &  \\
+\texttt{author\_id} & \texttt{bigint} & FK app\_user &  \\
+\texttt{content} & \texttt{text} &  &  \\
+\texttt{is\_anonymous} & \texttt{boolean} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{external\_article}}} \\*
+\texttt{article\_id} & \texttt{bigint} & PK &  \\
+\texttt{platform} & \texttt{varchar(20)} &  & PTT, Dcard \\
+\texttt{original\_url} & \texttt{varchar(500)} & UQ &  \\
+\texttt{title} & \texttt{varchar(200)} &  &  \\
+\texttt{posted\_at} & \texttt{timestamptz} & 可空 &  \\
+\texttt{crawled\_at} & \texttt{timestamptz} &  &  \\
+\texttt{is\_multi\_course} & \texttt{boolean} &  &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Active, Broken, Removed \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{external\_review}}} \\*
+\texttt{remark\_id} & \texttt{bigint} & PK、FK remark &  \\
+\texttt{article\_id} & \texttt{bigint} & FK external\_article &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{comment}}} \\*
+\texttt{comment\_id} & \texttt{bigint} & PK &  \\
+\texttt{remark\_id} & \texttt{bigint} & FK remark &  \\
+\texttt{user\_id} & \texttt{bigint} & FK app\_user &  \\
+\texttt{content} & \texttt{varchar(1000)} &  &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Visible, Hidden, Deleted \\
+\texttt{created\_at} & \texttt{timestamptz} &  &  \\
+\texttt{updated\_at} & \texttt{timestamptz} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{bookmark}}} \\*
+\texttt{user\_id} & \texttt{bigint} & PK、FK app\_user &  \\
+\texttt{remark\_id} & \texttt{bigint} & PK、FK remark &  \\
+\texttt{created\_at} & \texttt{timestamptz} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{remark\_like}}} \\*
+\texttt{user\_id} & \texttt{bigint} & PK、FK app\_user &  \\
+\texttt{remark\_id} & \texttt{bigint} & PK、FK remark &  \\
+\texttt{created\_at} & \texttt{timestamptz} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{moderation\_log}}} \\*
+\texttt{log\_id} & \texttt{bigint} & PK &  \\
+\texttt{remark\_id} & \texttt{bigint} & FK remark &  \\
+\texttt{admin\_id} & \texttt{bigint} & FK admin &  \\
+\texttt{action} & \texttt{varchar(15)} &  & Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move \\
+\texttt{reason} & \texttt{varchar(200)} & 可空 &  \\
+\texttt{action\_at} & \texttt{timestamptz} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{comment\_moderation\_log}}} \\*
+\texttt{log\_id} & \texttt{bigint} & PK &  \\
+\texttt{comment\_id} & \texttt{bigint} & FK comment &  \\
+\texttt{admin\_id} & \texttt{bigint} & FK admin &  \\
+\texttt{action} & \texttt{varchar(10)} &  & Hide, Restore \\
+\texttt{reason} & \texttt{varchar(200)} & 可空 &  \\
+\texttt{action\_at} & \texttt{timestamptz} &  &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
+\multicolumn{4}{@{}l}{\textbf{\texttt{grade\_report}}} \\*
+\texttt{report\_id} & \texttt{bigint} & PK &  \\
+\texttt{class\_size} & \texttt{int} & 可空 & \(>0\) \\
+\multicolumn{2}{@{}l}{\texttt{pct\_a\_plus, pct\_a, pct\_a\_minus}} & 可空 & 各為 \texttt{numeric(5,2)}，0–100 \\
+\multicolumn{2}{@{}l}{\texttt{pct\_b\_plus, pct\_b, pct\_b\_minus}} & 可空 & 同上 \\
+\multicolumn{2}{@{}l}{\texttt{pct\_c\_plus, pct\_c, pct\_c\_minus}} & 可空 & 同上 \\
+\texttt{pct\_f} & \texttt{numeric(5,2)} & 可空 & 0–100 \\
+\texttt{offering\_id} & \texttt{bigint} & FK course\_offering &  \\
+\texttt{submitter\_id} & \texttt{bigint} & FK app\_user &  \\
+\texttt{reviewer\_id} & \texttt{bigint} & FK admin、可空 &  \\
+\texttt{status} & \texttt{varchar(10)} &  & Pending, Published, Rejected \\
+\texttt{submitted\_at} & \texttt{timestamptz} &  &  \\
+\texttt{reviewed\_at} & \texttt{timestamptz} & 可空 &  \\
+\specialrule{.2pt}{.4pt}{.4pt}
 \end{longtable}
+}
+同表多個 PK 欄合成一個主鍵。班次的 UQ1 為學年、學期與流水號，
+UQ2 為課號、學年、學期與分班代碼，後者視 NULL 為相同。
+班次以課號、學年與學期組成外鍵參照 \texttt{course\_term}。
+\texttt{merged\_into} 參照課程主鍵；\texttt{author\_id}、
+\texttt{submitter\_id} 參照使用者主鍵，\texttt{reviewer\_id} 參照 Admin 主鍵。
+十個成績比例至少一項有值，合計不得超過 102。Trigger 檢查評價互斥且完全特化、
+同站外文章與班次的未刪除評價唯一，以及課程整併不得成環。
 
-資料完整性主要透過 Primary Key、
-Foreign Key、UNIQUE、CHECK 及 Trigger 維護。
+\subsection{ER 模型轉為關聯表與刪除策略}
 
-例如，\texttt{course\_offering} 使用
-(\texttt{course\_code}, \texttt{academic\_year},
-\texttt{term}) 作為複合外部鍵，
-確保班次對應的課程學期存在。
+\texttt{admin} 使用代理鍵 \texttt{admin\_id}，並以唯一的 \texttt{user\_id}
+參照使用者。兩種評價子表由 \texttt{remark\_id} 同時作 PK 與 FK。
+收藏、按讚與授課的多對多關係分別拆入 \texttt{bookmark}、
+\texttt{remark\_like}、\texttt{offering\_instructor}，多值標籤拆入
+\texttt{remark\_tag}，複合成績比例拆為十個欄位。
 
-此外，系統使用 Trigger 檢查跨表業務規則，
-包括站內與站外評價的互斥且完全特化、
-站外文章與班次的有效評價唯一性，
-以及課程整併關係不得形成循環。
+主檔、帳號、評價、留言、站外文章及成績以狀態保留歷史；課程學期列保留，
+管理紀錄只新增。只有收藏、按讚、標籤及授課關係可由業務操作移除。
+外鍵刪除預設 RESTRICT；教師的系所外鍵為 SET NULL。
+CASCADE 限於 \texttt{admin.user\_id}、\texttt{offering\_instructor.offering\_id}、
+\texttt{remark\_tag.remark\_id}、兩種評價子表的 \texttt{remark\_id}，
+以及收藏與按讚表的兩個外鍵，因從屬列須依附其父列。外鍵更新均為 CASCADE。
 
-主檔、評價與留言採軟刪除，以保留歷史。收藏、按讚、標籤及授課教師等
-關係可實際刪除，部分從屬關係由 \texttt{ON DELETE CASCADE} 管理。
-
-
-\subsection{Normalization}
+\subsection{正規化分析}
 
 \subsubsection{COURSE\_TERM 的分解}
 
@@ -281,13 +351,13 @@ Foreign Key、UNIQUE、CHECK 及 Trigger 維護。
 
 \[
 \{
-\text{course\_code},
-\text{academic\_year},
-\text{term}
+\texttt{course\_code},
+\texttt{academic\_year},
+\texttt{term}
 \}
 \rightarrow
 \{
-\text{course\_name}
+\texttt{course\_name}
 \}
 \]
 
@@ -309,81 +379,37 @@ Foreign Key、UNIQUE、CHECK 及 Trigger 維護。
 重複儲存課名的問題，
 但查詢當期課名時需要額外的 JOIN。
 
-\subsubsection{管理紀錄的分解}
+\subsubsection{管理紀錄分解與正規式}
 
-早期設計曾考慮在 \texttt{MODERATION\_LOG}
-同時儲存留言 ID 與評價 ID。
+混合管理紀錄若同時存 \texttt{comment\_id} 和 \texttt{remark\_id}，
+前者決定後者而非超鍵，造成遞移相依。分拆後各紀錄表只存自身管理對象，
+留言所屬評價可由 \texttt{comment} 查得。
+依候選鍵與業務相依分析，19 張表的非平凡函數相依皆由超鍵決定，
+標籤、授課教師各自成表以避免獨立多值相依，故達 BCNF 與 4NF。
 
-由於一則留言只屬於一篇評價，
-存在以下函數相依：
+\subsubsection{衍生資料的取捨}
 
-\[
-\text{comment\_id}
-\rightarrow
-\text{remark\_id}
-\]
+排序使用 \texttt{remark.like\_count}，交易內同步更新按讚關係與計數。
+課程表保留最新課名以減少連接，並保存生成摘要以減少外部模型呼叫。
+這些跨表衍生資料由交易或版本化工作同步，未改變單表內的函數相依。
 
-然而，在混合管理紀錄表中，
-\texttt{comment\_id} 並非超鍵，
-因此會造成不符合 3NF 的相依關係。
+\subsection{前端與用戶端／伺服器整合}
 
-最終設計將評價審核紀錄保留於
-\texttt{MODERATION\_LOG}，
-並另建 \texttt{COMMENT\_MODERATION\_LOG}
-儲存留言管理紀錄。
+React SPA 使用 TypeScript 與 Vite，透過 REST API 與 FastAPI 交換 JSON。
+雙前端共用同一後端，其通訊架構如圖~\ref{fig:system-architecture}。
 
-留言所屬的評價可透過 \texttt{COMMENT} 查得，
-不需要在管理紀錄中重複保存。
-
-\subsubsection{BCNF 與 4NF}
-
-分解後，每張資料表的非平凡函數相依
-皆由超鍵決定，因此符合 BCNF。
-
-對於多值資料，系統另外建立
-\texttt{REMARK\_TAG} 與
-\texttt{OFFERING\_INSTRUCTOR}，
-分別表示評價標籤與班次授課教師。
-
-這避免將互相獨立的多值屬性
-直接儲存在同一張資料表中。
-依照業務規則分析，
-最終 19 張資料表亦符合 4NF。
-
-\subsubsection{刻意保留的衍生資料}
-
-為了查詢效率及外部服務成本，系統保留部分跨表衍生資料。
-
-例如，\texttt{REMARK.like\_count}
-可由 \texttt{REMARK\_LIKE} 計算，
-但若每次排序評價時都重新統計，
-會增加查詢成本。
-
-因此我們保留計數欄位，
-並在同一資料庫交易中
-同步更新按讚關係與計數，
-以維持一致性。
-
-此外，\texttt{COURSE.course\_name}
-保留最新學期的課名，
-避免一般課程查詢必須額外連接歷史課名表。
-
-\texttt{COURSE.ai\_summary}
-則儲存由其他資料生成的 AI 摘要，
-避免每次查詢都重新呼叫外部模型。
-
-上述欄位屬於跨表衍生資料的冗餘，
-並非單表內違反 BCNF 的函數相依。
-系統透過交易同步、時間版本及背景更新
-管理其一致性與更新成本。
-
-
-\subsection{Frontend Design and Client/Server Integration}
-
-NTUCDB 採用前後端分離架構。
-前端使用 React、TypeScript 與 Vite，
-後端使用 Python FastAPI，
-透過 REST API 交換 JSON 資料。
+\begin{figure}[!htbp]
+\centering\small
+\fbox{\begin{tabular}{@{}c@{}}
+使用者端：React SPA（5173）\quad React SPA（5174）\\
+\(\updownarrow\)\quad HTTP／JSON（\texttt{/api}）與 SSE\\
+伺服器端：FastAPI（單一行程）\\
+\(\downarrow\)\quad psycopg 3 \qquad\qquad \(\downarrow\)\quad pymongo\\
+Neon PostgreSQL（交易）\qquad MongoDB Atlas（事件）
+\end{tabular}}
+\caption{前後端與兩種資料庫的通訊架構}
+\label{fig:system-architecture}
+\end{figure}
 
 \subsubsection{前端頁面與權限設計}
 
@@ -394,12 +420,13 @@ NTUCDB 採用前後端分離架構。
 但實際的操作權限仍由後端 API 驗證，
 避免僅依賴介面隱藏按鈕作為安全機制。
 
-\noindent\textbf{訪客}搜尋課程、套用篩選條件，再從結果開啟課程詳情
-（共用搜尋介面見圖~\ref{fig:u01-search}）。\par
-\noindent\textbf{會員}選擇開課班次，填寫評分與評價內容，送出後進入待審
-（圖~\ref{fig:review-submitted}）。\par
-\noindent\textbf{Admin}依課號篩選待審評價，檢視並核准，再到管理紀錄查詢該次操作
-（圖~\ref{fig:w14-review}）。
+\begin{enumerate}
+\setlength{\itemsep}{0pt}
+\item \textbf{訪客：}搜尋「密碼學」，套用 114 學年度下學期與「分組報告」標籤，
+再由結果開啟課程詳情（圖~\ref{fig:u01-search}）。
+\item \textbf{會員：}選開課班次、填評分與內文，送出後進入待審（圖~\ref{fig:review-submitted}）。
+\item \textbf{Admin：}依課號篩選待審、檢視並核准，再查管理紀錄（圖~\ref{fig:w14-review}）。
+\end{enumerate}
 
 \subsubsection{API 與資料庫整合}
 
@@ -415,6 +442,20 @@ NTUCDB 採用前後端分離架構。
 HttpOnly Cookie，並在後續請求中驗證身分。
 API 另使用標準化錯誤回應，
 區分權限不足、資料驗證失敗與併行衝突。
+
+\begin{table}[!htbp]
+\centering\small
+\caption{主要 API 與操作}
+\label{tab:primary-api}
+\begin{tabular}{@{}lp{.66\linewidth}@{}}
+\toprule 操作 & HTTP 方法與路徑\\\midrule
+搜尋／詳情 & \texttt{GET /api/courses}；\texttt{GET /api/courses/\{course\_code\}}\\
+發表／按讚 & \texttt{POST /api/remarks}；\texttt{PUT /api/remarks/\{remark\_id\}/like}\\
+審核評價 & \texttt{POST /api/admin/remarks/\{remark\_id\}/approve} 或 \texttt{/reject}\\
+分析 & \texttt{GET /api/admin/analytics/\{query\_id\}}\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsubsection{前端資料同步}
 
@@ -432,17 +473,22 @@ API 另使用標準化錯誤回應，
 \href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330/docs/report/concurrency_demo.md#L208}{展示紀錄}。
 
 
-\subsection{NoSQL Database Design}
+\subsection{NoSQL 資料庫設計}
 
 除了 PostgreSQL，本系統使用 MongoDB Atlas
 儲存使用者搜尋、課程瀏覽與互動歷史。
 
-這些資料具有大量新增、結構彈性高，
-且不需要跨表交易的特性，
-因此與關聯式交易資料分開儲存，
-避免頻繁的行為紀錄增加 PostgreSQL 負載。
+採用文件模型有三項理由。事件以追加為主，與核心資料的交易分流；
+搜尋條件可存為巢狀文件，各事件僅帶所需欄位；時間索引與聚合支援區間統計。
+以下用 \texttt{course\_view\_events} 的欄位示意文件形狀，值以型態表示。
+\begin{reportcode}{}{課程瀏覽事件結構示意}
+{ "_id": ObjectId, "schema_version": 1, "ts": Date,
+  "visitor_id": string, "is_registered": bool,
+  "course_code": string, "referrer": string,
+  "search_event_id": optional ObjectId }
+\end{reportcode}
 
-\subsubsection{MongoDB Collections}
+\subsubsection{MongoDB 集合}
 
 系統建立三個主要 Collection，
 其功能如表~\ref{tab:mongodb} 所示。
@@ -450,7 +496,7 @@ API 另使用標準化錯誤回應，
 \begin{table}[htbp]
 \centering
 \small
-\caption{MongoDB Collections}
+\caption{MongoDB 集合}
 \label{tab:mongodb}
 \begin{tabular}{
     >{\raggedright\arraybackslash}p{0.34\textwidth}
@@ -495,24 +541,6 @@ MongoDB 主要記錄歷史行為，
 
 \subsubsection{分析查詢與索引}
 
-MongoDB 使用 Aggregation Pipeline
-執行行為資料分析。
-
-N01 查詢根據 \texttt{search\_events}
-統計零結果搜尋詞及不同訪客數，
-協助管理者發現搜尋功能的不足。
-
-N02 則利用 \texttt{course\_view\_events}
-計算課程瀏覽量，再結合 PostgreSQL
-中的評價數量，
-找出高瀏覽但評價較少的課程。
-
-為支援時間範圍篩選與分組，
-系統在事件時間、正規化搜尋詞、
-課程代號等欄位建立索引。
-
-行為資料以匿名識別碼記錄，
-不直接儲存使用者帳號、電子郵件或 IP。
-但互動事件仍可能與關聯式資料進行間接比對，
-因此分析功能不進行跨資料庫的使用者身分反推。
-
+N01 由搜尋事件找零結果詞，N02 由瀏覽事件聚合後再與 PostgreSQL 評價整合。
+索引涵蓋時間、正規化詞與課號。文件只記匿名訪客識別碼；
+互動事件仍可能透過評價與時間間接比對，系統的分析功能不做身分反推。

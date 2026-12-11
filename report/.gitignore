@@ -13,3 +13,5 @@
 
 # Generated PDF (build locally)
 *.pdf
+!figures/relational-schema-keys.pdf
+!figures/relational-schema-fields.pdf
