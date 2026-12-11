@@ -649,6 +649,30 @@ P12 第一輪檢查（`docs/reviews/P12-r1.md`，commit `69963fa`）結果為 PA
 | P12-r2-2 備份完整還原與筆數一致仍只有實作者的紀錄 | 照 3.0.38 P12-r1-2，由 J30 以 P12 合併後的 `main` 附上 `submission_backup.py verify` 的輸出，wangLJ1015 據此確認 P12 關卡的這兩項 |
 | 人工關卡 | wangLJ1015 確認 P12 的人工關卡，PR #144 以 squash merge 合併 |
 
+### 3.0.40 公開部署與不含合成資料的 `public` branch（12/11）
+
+wangLJ1015 要把網站公開部署在固定網址上常駐，條件是免費、不用組員的電腦當伺服器、盡量不改現有規格與程式。評估與影響部署方式的現有設計（F1～F13）、待驗證項目（V1～V9）見 Issue #146。另外，公開網站的資料庫**不得含有任何合成資料**。production 的合成資料是 12/16 現場展示、報告數字（`data_provenance.md`、`performance.md` 第 8 節）與繳交的 `backups/` 的基礎，所以 production 不動，另開一個 branch 給公開網站，在那條 branch 上去掉合成資料。wangLJ1015 裁決如下：
+
+| 項目 | 結果 |
+|---|---|
+| 定位 | 課程沒有要求公開部署。不在 `tasks.md` 新增任務，以 Issue #146 追蹤，PR 寫 `Closes #146`（H-10）。12/16 現場展示仍照 `concurrency_demo.md` 用本機的後端，兩個前端連同一個後端；公開網址只作輔助 |
+| 架構 | 前端放 Vercel（Hobby），新增 `frontend/vercel.json`：`/api/*` 以 external rewrite 轉到 Render，其餘路徑回 `index.html`。後端放 Render 的免費 Web Service，只跑一個 instance、一個行程，不加 `--workers`（F1，SSE 在行程內廣播），Python 3.12。瀏覽器只看到 Vercel 一個網域，cookie 與 `Origin` 檢查照舊（F3～F5），不改現有程式 |
+| PostgreSQL | 從 production（Neon `main`）另開 `public` branch，API 仍走 pooled 端點、用只有 DML 權限的 API 角色（3.0.12 P5-5，branch 建立時繼承）。production、繳交的 `backups/` 與報告中的數字都不動 |
+| MongoDB | 公開網站用新的資料庫 `ntucdb_public`，以 `scripts/mongo_setup.py` 建立集合、validator 與索引，不寫入合成資料；只記錄公開網站的真實事件 |
+| 刪除的合成資料 | `public` branch 上刪除全部合成資料：`syn_` 使用者，以及他們的站內評價（`remark`、`internal_review`、`remark_tag`）、按讚、收藏、留言、`moderation_log`、`comment_moderation_log`。依 `data_provenance.md` 第 1 節，站外評價（PTT 文章＋ AI 判讀）是真實資料，保留；刪除後依 `REMARK_LIKE` 重算 `like_count` |
+| 硬刪除的範圍（H-06 的例外） | 擴大 3.0.7 P4-18：只限 `public` branch，由下方的整理腳本執行；其他 branch 照舊只能依 P4-18 刪除合成資料 |
+| 成績 | 刪除 `public` branch 上全部 2,795 份 `grade_report`，再以 `data/grades/` 的三份 Dcard 表單統計 CSV 重新匯入。不從 `backups/` 取：備份中的成績列和 production 相同，帶著合成的投稿者與審核結果（`data_provenance.md` 6.2 節）。重新匯入時課程網的教師查詢只讀 `data/cache/nol/` 的快取 |
+| 成績的投稿者與狀態 | `etl.py grades` 新增不產生合成資料的模式：投稿者一律是 `system`，`submitted_at` 照舊用表單時間（沒有時間的用原本的固定時間）；每個班次依送出時間的第一份照 BR-38 直接公開（沒有審核者），其餘留在 Pending，不產生審核者、審核時間與退回。BR-47 本身沒有日期限制；「網站開放（`SITE_OPEN`）之後由合成使用者投稿」是 P4 為了配合合成資料的做法（3.0.7 P4-17），`public` branch 沒有合成資料，所以不適用。預設模式（production、開發 branch 的重現）不變 |
+| AI 摘要 | `COURSE.ai_summary` 是依合成的站內評價生成的，`public` branch 上全部依 `transactions.md` 第 5 節的失效方式清空（`ai_summary` 設為空值、`ai_summary_updated_at` 設為執行時間）。之後要重新生成時，由 wangLJ1015 決定何時對 `public` branch 執行摘要批次（會用到 Gemini 額度） |
+| 驗收 | ① 重新匯入的（班次, 十個比例）多重集合必須和刪除前完全相同（2,795 份）；② `etl.py report` 的檢查全部為 0；③ 合成資料相關的表與 `syn_` 使用者都是 0 筆；④ 刪除與重新匯入在同一個交易中，任何一步失敗就全部回滾 |
+| 執行方式 | 比照 3.0.35：實作者不讀取 `.env` 系列檔案。整理腳本由實作者撰寫與測試（只對 test branch），wangLJ1015 以另一份不進版控的 `.env.public` 對 `public` branch 執行。腳本必須拒絕目標和 `.env`、`.env.prod`、test 資料庫或環境變數中的資料庫相同（比照 3.0.30 的 `perf.py`），並要求明確的確認參數 |
+| 帳號 | 刪除後只剩 `system`、`admin1`、`admin2`。上線前由 wangLJ1015 以 `scripts/set_password.py` 為兩位 Admin 設定強密碼 |
+| 後端設定 | Render 上 `APP_ENV=production`、`FRONTEND_ORIGINS` 設為 Vercel 的網址、`AI_JOBS_ENABLED=false`，不設 `GEMINI_API_KEY` 與 `NTUCDB_ENV_FILE`；連線字串與 `JWT_SECRET` 只填在平台後台（H-05） |
+| 保持喚醒 | 以 cron-job.org 每 10 分鐘打一次 Render 的 `/docs`，不打 `/api/health`（F8：會叫醒 Neon，共用的 CU-hours 會超過額度）。repo 不新增排程 workflow |
+| 已知限制 | 登入失敗的限流以（帳號, IP）計算（`backend/app/api/accounts.py` 的 `client_ip`）。在 Render 的代理後面，所有請求的 IP 看起來相同，限流等於只依帳號計算：任何人連續輸錯 Admin 的密碼，就能讓 Admin 15 分鐘無法登入。公開網站只作輔助，接受這個限制，不改程式 |
+| 文件 | 實作者寫一份部署與 `public` branch 的操作說明（平台設定、執行整理腳本的步驟與驗收方式）。README 等 J30（#32）結束後才補公開網址，避免干擾照 README 安裝的測試 |
+| 執行者與驗收流程 | 由實作者 session 在獨立的分支與 PR（`deploy/public-site`，`Closes #146`）處理。沒有對應的階段，不跑 `scripts/gate.py`；PR 的 CI 必須通過，資料的正確性以上面的驗收確認，部署後由 wangLJ1015 實測 #146 的 V1～V4 |
+
 ### 3.1 會影響階段規劃的決策
 
 | 編號 | 問題 | 建議 | 取捨 |
