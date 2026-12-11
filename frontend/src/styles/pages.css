@@ -795,6 +795,11 @@
   margin-top: var(--space-5);
 }
 
+/* grid 的子元素預設撐滿整格：兩側都要指定對齊，上一頁與下一頁才會一樣是按鈕本身的大小 */
+.pager > :first-child {
+  justify-self: start;
+}
+
 .pager > :last-child {
   justify-self: end;
 }
