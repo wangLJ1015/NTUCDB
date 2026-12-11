@@ -127,9 +127,13 @@ GRADE\_REPORT 儲存特定開課班次的成績分布，
 每份成績資料對應一個 COURSE\_OFFERING，
 並記錄投稿使用者、審核管理者與審核狀態。
 
-系統允許多位使用者投稿成績資料，
-再由管理者進行審核，
-避免直接以未驗證的投稿作為公開統計依據。
+依 BR-38，同一班次可有多份成績資料。非 Admin 投稿時，
+若該班次尚無已公開的成績，投稿直接公開，審核欄位留空；
+已有公開成績時則列為待審。Admin 投稿一律直接公開，
+\texttt{reviewer\_id} 記為本人，審核時間等於送出時間。
+Admin 可審核他人投稿，也可將有誤的公開資料改為
+\texttt{Rejected}，並記錄審核者與時間。
+Admin 不得核准或退回自己的投稿，包含投稿後才取得 Admin 身分者。
 
 \subsection{Relational Database Schema Diagram}
 
@@ -147,36 +151,10 @@ GRADE\_REPORT 儲存特定開課班次的成績分布，
     \label{fig:relational-schema}
 \end{figure}
 
-本系統共有 19 張關聯式資料表，
-使用 Primary Key、Foreign Key、
-Unique 與 Check Constraint 維持資料一致性。
-
-例如，COURSE\_OFFERING 透過
-(course\_code, academic\_year, term)
-的複合外部鍵參照 COURSE\_TERM，
-以確保班次對應的課程學期確實存在。
-
-對於需要保留歷史紀錄的資料，
-例如課程、評價、留言及管理操作，
-系統主要使用狀態欄位表示刪除或下架，
-而不是直接移除資料。
-
-只有部分依附於主資料的關係，
-例如按讚、收藏及評價標籤，
-允許以實際刪除或 ON DELETE CASCADE
-維護其生命週期。
-
-跨表的完整性需求則由資料庫 Trigger 輔助驗證，
-例如站內與站外評價的互斥且完全特化，
-以及同篇站外文章對同一班次的有效評價唯一性。
-
-
 \subsection{Data Dictionary}
 
-本系統的 PostgreSQL 資料庫包含 19 張資料表。
-表~\ref{tab:data-dictionary} 彙整各表的主鍵與主要用途。
-完整欄位型態、外部鍵及約束定義，
-另記錄於專案的 \texttt{docs/spec/data\_dictionary.md}。
+表~\ref{tab:data-dictionary} 彙整 19 張表的主鍵與用途。完整欄位、
+外部鍵及約束見\href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330/docs/spec/data_dictionary.md}{專案資料字典}。
 
 \begin{longtable}{
     >{\raggedright\arraybackslash}p{0.30\textwidth}
@@ -289,20 +267,11 @@ Foreign Key、UNIQUE、CHECK 及 Trigger 維護。
 站外文章與班次的有效評價唯一性，
 以及課程整併關係不得形成循環。
 
-為保留歷史資料，多數主檔與交易資料
-採用狀態欄位進行軟刪除；
-只有收藏、按讚、標籤及授課教師等
-描述目前關係的資料允許刪除。
+主檔、評價與留言採軟刪除，以保留歷史。收藏、按讚、標籤及授課教師等
+關係可實際刪除，部分從屬關係由 \texttt{ON DELETE CASCADE} 管理。
 
 
 \subsection{Normalization}
-
-本系統依據候選鍵、函數相依（Functional Dependency）
-與多值相依（Multivalued Dependency）進行正規化分析。
-
-根據資料字典與設計文件，19 張資料表
-皆符合 BCNF 與 4NF。
-以下說明主要的正規化決策與效能取捨。
 
 \subsubsection{COURSE\_TERM 的分解}
 
@@ -383,9 +352,7 @@ Foreign Key、UNIQUE、CHECK 及 Trigger 維護。
 
 \subsubsection{刻意保留的衍生資料}
 
-雖然系統已達到 BCNF 與 4NF，
-為了查詢效率及外部服務成本，
-仍保留部分跨表衍生資料。
+為了查詢效率及外部服務成本，系統保留部分跨表衍生資料。
 
 例如，\texttt{REMARK.like\_count}
 可由 \texttt{REMARK\_LIKE} 計算，
@@ -423,14 +390,16 @@ NTUCDB 採用前後端分離架構。
 前端使用 React Router 管理頁面，
 並依使用者身分區分訪客、註冊使用者與 Admin。
 
-訪客可使用課程搜尋、課程詳情及公開評價頁面；
-登入使用者可發表評價、留言、收藏及投稿成績；
-Admin 則可進入後臺進行審核、主檔維護、
-課程整併與資料分析。
-
 前端以路由守衛限制頁面存取，
 但實際的操作權限仍由後端 API 驗證，
 避免僅依賴介面隱藏按鈕作為安全機制。
+
+\noindent\textbf{訪客}搜尋課程、套用篩選條件，再從結果開啟課程詳情
+（共用搜尋介面見圖~\ref{fig:u01-search}）。\par
+\noindent\textbf{會員}選擇開課班次，填寫評分與評價內容，送出後進入待審
+（圖~\ref{fig:review-submitted}）。\par
+\noindent\textbf{Admin}依課號篩選待審評價，檢視並核准，再到管理紀錄查詢該次操作
+（圖~\ref{fig:w14-review}）。
 
 \subsubsection{API 與資料庫整合}
 
@@ -458,8 +427,9 @@ API 另使用標準化錯誤回應，
 其他前端收到通知時，
 使對應查詢快取失效並重新取得資料。
 
-此機制能讓不同瀏覽器的畫面保持同步，
-且避免將尚未提交的交易結果顯示給使用者。
+12 月 7 日的展示以 5173、5174 兩個前端連到同一後端，
+使用獨立瀏覽器工作階段，驗證審核提交後另一端經 SSE 更新待審佇列。
+\href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330/docs/report/concurrency_demo.md#L208}{展示紀錄}。
 
 
 \subsection{NoSQL Database Design}
