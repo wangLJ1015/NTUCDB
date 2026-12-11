@@ -1,0 +1,380 @@
+
+\section{系統實作}
+
+\subsection{資料來源與建置}
+
+NTUCDB 使用真實課程與公開評價資料，
+搭配可重現的合成資料完成資料庫建置。
+
+\subsubsection{資料來源與 ETL}
+
+課程、教師、系所及班次資料取自臺大課程網，
+包含 115-1、114-2 兩個完整學期，
+以及評價或成績資料引用的歷史班次。
+
+站外文章來自 PTT NTUcourse 版，
+僅保存原始網址、標題與發文時間等中繼資料。
+系統透過 Gemini 從適合的文章抽取四項評分與標籤，
+不將文章全文永久保存於資料庫。
+
+成績分布取自 Dcard 文章提供的 Google 表單統計，
+匯入前需確認課名、教師及學期
+能唯一對應到開課班次。
+
+使用者、站內評價、留言、收藏、按讚
+及管理紀錄則由固定亂數種子產生，
+用於驗證系統功能及模擬使用情境。
+
+資料匯入使用 Python ETL，
+依序執行課程建置、文章處理、
+合成資料生成、成績匯入及一致性檢查。
+
+\subsubsection{關聯式資料量}
+
+表~\ref{tab:pg-counts} 列出 2026 年 11 月 20 日匯入 114-2 與成績資料後的快照。
+資料來源見 \texttt{docs/report/data\_provenance.md} 第 8 節。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{PostgreSQL 19 張資料表筆數}
+\label{tab:pg-counts}
+\begin{tabular}{lr@{\qquad}lr}
+\toprule
+\textbf{資料表} & \textbf{筆數} & \textbf{資料表} & \textbf{筆數} \\
+\midrule
+\texttt{app\_user} & 3,003 & \texttt{internal\_review} & 12,000 \\
+\texttt{admin} & 2 & \texttt{external\_article} & 713 \\
+\texttt{department} & 246 & \texttt{external\_review} & 448 \\
+\texttt{instructor} & 3,100 & \texttt{comment} & 20,000 \\
+\texttt{course} & 8,306 & \texttt{bookmark} & 15,000 \\
+\texttt{course\_term} & 11,388 & \texttt{remark\_like} & 80,000 \\
+\texttt{course\_offering} & 18,858 & \texttt{moderation\_log} & 11,359 \\
+\texttt{offering\_instructor} & 18,858 & \texttt{comment\_moderation\_log} & 971 \\
+\texttt{remark} & 12,448 & \texttt{grade\_report} & 2,795 \\
+\texttt{remark\_tag} & 22,020 & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+其中 12,448 份評價包括 12,000 份合成站內評價，
+以及 448 份由 PTT 文章抽取的站外評價。
+
+PostgreSQL 整體儲存量約為 43.9 MB。
+資料量超過一萬筆的資料表包含
+開課班次、評價、留言及按讚等，
+滿足大量資料的測試需求。
+
+\subsubsection{MongoDB 資料量}
+
+MongoDB 的行為資料以固定種子生成，
+並於 2026 年 12 月 3 日寫入 Atlas。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{MongoDB 行為資料建置結果}
+\label{tab:mongo-counts}
+\begin{tabular}{lr}
+\toprule
+\textbf{Collection} & \textbf{筆數} \\
+\midrule
+\texttt{search\_events} & 200,000 \\
+\texttt{course\_view\_events} & 300,000 \\
+\texttt{interaction\_events} & 122,808 \\
+\midrule
+合計 & 622,808 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+此合成快照壓縮後約 60.9 MB，索引約 57.5 MB，三個集合的 Schema 驗證皆通過。
+12 月 10 日的\href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330/backups/manifest.json}{繳交備份}
+另含後端記錄的事件，瀏覽與互動集合分別有 300,018 與 122,820 筆，搜尋仍為 200,000 筆。
+
+\newcommand{\reportSource}[2]{%
+  \href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330c8238e5c829ac16169e0167f9c13a0bf7/#1}{#2}}
+\subsection{重要功能及對應的 SQL／NoSQL 指令}
+
+以下以 U01、U06 與三項寫入作為主要操作案例，另保留 U02、U04、W-12，以及五項分析。
+各操作的 HTTP 方法、路徑與參數見
+\reportSource{docs/spec/api_spec.md}{API 規格}。
+讀取案例引用 2026 年 12 月 10 日的
+\reportSource{docs/report/perf/mvp/results.md}{P12 唯讀量測}與
+\reportSource{docs/report/perf/mvp/results.json}{原始參數及列數}。
+列數是查詢直接回傳的筆數；分頁查詢可多取一列以判斷是否有下一頁。
+U01、X01、X02 已在 PR \#142 換用改寫版；本文的程式與量測資料
+引用交付快照 \texttt{5fad330}。長查詢保留足以說明行為的核心片段，
+程式碼標題標明節錄，並附可供查核的完整來源。\footnote{查詢檔位於 \texttt{backend/app/sql/queries/}，例如 \texttt{U01.sql}；寫入實作位於 \texttt{backend/app/writes/}，檔名列於各案例。}
+W-14 引用開發環境的操作紀錄。合約測試案例使用固定測試資料。
+
+\subsubsection{前臺及管理功能}
+
+\paragraph{U01 課程搜尋}
+API-10，搜尋同時有「涼課」「甜課」標籤且平均分數至少 3.5 的課程。
+核心條件以陣列包含運算檢查指定的標籤。
+\begin{reportcode}{SQL}{U01 多標籤篩選（節錄）}
+OR tag_hits @> %(tags)s::text[]
+\end{reportcode}
+量測案例 \texttt{U01-tags} 的第一頁查詢回傳 21 列。
+來源：\reportSource{backend/app/sql/queries/U01.sql}{\texttt{U01.sql}}。
+
+正式部署網站的訪客範例另以「密碼學」、114 學年度下學期及「分組報告」篩選，
+畫面列出兩門課程（圖~\ref{fig:u01-search}）。
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=.89\linewidth]{screenshot_visitor_search_v2.png}
+    \caption{未登入訪客的篩選結果：EE5060 密碼學、CSIE5037 現代密碼學的理論基礎。}
+    \label{fig:u01-search}
+\end{figure}
+
+\begin{samepage}
+\paragraph{U02 課程詳情}
+API-11，輸入課號 \texttt{EnvE7001}。遞迴查詢沿課程整併鏈尋找最終課程。
+\begin{reportcode}{SQL}{U02 追蹤整併鏈（節錄）}
+FROM forward_chain fc
+JOIN course parent
+  ON parent.course_code = fc.merged_into
+WHERE NOT parent.course_code::text = ANY(fc.visited)
+\end{reportcode}
+量測回傳 1 列課程詳情。
+來源：\reportSource{backend/app/sql/queries/U02.sql}{\texttt{U02.sql}}。
+\end{samepage}
+
+\paragraph{U04 評價列表}
+API-13，查詢 \texttt{LAW5562} 依發表時間排序的第一頁公開評價。
+\begin{reportcode}{SQL}{U04 排序與分頁（節錄）}
+ORDER BY sort_likes DESC, sort_score DESC, published_at DESC, remark_id DESC
+LIMIT %(limit)s::int
+OFFSET %(offset)s::int
+\end{reportcode}
+當 \texttt{sort=newest}，前兩個排序欄位皆為 NULL，因此依發表時間及評價 ID 降冪。
+量測案例 \texttt{U04-typical-newest} 回傳 12 列。
+來源：\reportSource{backend/app/sql/queries/U04.sql}{\texttt{U04.sql}}。
+
+\paragraph{U06 班次成績分布}
+API-14，查詢 \texttt{EnvE7001} 所有班次的公開成績。
+同一班次依投稿時間及投稿 ID 取最新一份作預設顯示。
+\begin{reportcode}{SQL}{U06 班次最新成績判定（節錄）}
+ROW_NUMBER() OVER (
+    PARTITION BY offering.offering_id
+    ORDER BY gr.submitted_at DESC, gr.report_id DESC
+) = 1 AS is_latest
+\end{reportcode}
+合約測試以 \texttt{CS1010} 為例：兩個班次共四份公開投稿，每班各一份標記為最新。
+P12 的 \texttt{EnvE7001} 無成績投稿，實測回傳 0 列。
+來源：\reportSource{backend/app/sql/queries/U06.sql}{\texttt{U06.sql}}、
+\reportSource{backend/tests/queries/test_u06.py}{合約測試}。
+
+\paragraph{W-14 審核評價}
+API-30／31，兩位 Admin 帶同一份待審評價的版本時間，
+分別送出核准與退回。交易先鎖評價，再依狀態與版本更新。
+\begin{reportcode}{SQL}{W-14 條件式更新評價}
+UPDATE remark
+SET status = %(to_status)s,
+    published_at = CASE WHEN %(publish)s THEN now() ELSE published_at END
+WHERE remark_id = %(remark_id)s AND status = 'Pending'
+  AND updated_at = %(expected_updated_at)s
+RETURNING remark_id, status, published_at
+\end{reportcode}
+12 月 7 日開發環境的 T-02 展示紀錄判定通過。
+一方回傳 200，另一方回傳 409，
+最終狀態與成功操作一致，管理紀錄新增 1 筆。
+來源：\reportSource{backend/app/writes/remarks.py}{\texttt{remarks.py}}、
+\reportSource{docs/report/concurrency_demo.md}{展示紀錄}。
+
+一般會員送出 IM3008 評價後，系統提示等待審核（圖~\ref{fig:review-submitted}）。
+圖~\ref{fig:w14-review} 為審核前的待審評價。管理紀錄另顯示
+\texttt{admin1} 於 2026 年 12 月 11 日 11:46 核准 IM3008 評價 12449。
+
+\begin{reportfigure}
+    \centering
+    \includegraphics[width=.66\linewidth,trim=310.83bp 205.22bp 313.83bp 71.41bp,clip]{screenshot_review_submitted.png}
+    \caption{會員送出 IM3008 評價後，畫面提示目前為待審，通過審核後才公開。}
+    \label{fig:review-submitted}
+\end{reportfigure}
+
+\begin{reportfigure}
+    \centering
+    \includegraphics[width=.68\linewidth,trim=118.81bp 107.41bp 600bp 247bp,clip]{screenshot_admin_pending.png}
+    \caption{IM3008 待審評價及核准操作。}
+    \label{fig:w14-review}
+\end{reportfigure}
+
+\paragraph{W-04 發表站內評價}
+API-16，會員在圖~\ref{fig:review-submitted} 的 IM3008 班次送出四項分數與內文。
+交易先對有效班次取共用鎖，再建立待審主列及子列。核准後才另排背景工作擷取並寫入標籤。
+匿名投稿測試驗證回傳 201、保留作者且公開時間為空。
+\par\noindent\begin{minipage}{\linewidth}
+\begin{reportcode}{SQL}{W-04 建立待審主列與子列（簡化參數）}
+INSERT INTO remark (offering_id, quality_score, coolness_score,
+    sweetness_score, substance_score, score_source, status,
+    like_count, created_at, updated_at, published_at)
+VALUES (:offering, :quality, :coolness, :sweetness, :substance,
+    'User', 'Pending', 0, now(), now(), NULL) RETURNING remark_id;
+INSERT INTO internal_review (remark_id, author_id, content, is_anonymous)
+VALUES (:returned_id, :author, :content, :anonymous);
+\end{reportcode}
+\end{minipage}\par
+來源：\reportSource{backend/app/writes/remarks.py\#L295}{投稿交易}、
+\reportSource{backend/app/api/admin.py}{核准入口}、
+\reportSource{backend/tests/api/test_remarks.py\#L19}{API 測試}。
+
+\paragraph{W-07 按讚}
+API-19，登入者指定一份公開評價。同一交易只有實際插入一列時才把評價的
+\texttt{like\_count} 加一；API 測試重複按讚仍只有一筆關係。
+\begin{reportcode}{SQL}{W-07 插入關係後更新計數（簡化 SQL）}
+INSERT INTO remark_like (user_id, remark_id, created_at)
+VALUES (%(user_id)s, %(remark_id)s, now())
+ON CONFLICT DO NOTHING RETURNING remark_id;
+-- Only when INSERT returned a row (delta = 1):
+UPDATE remark SET like_count = like_count + 1 WHERE remark_id = %(remark_id)s;
+\end{reportcode}
+來源：\reportSource{backend/app/writes/remarks.py}{\texttt{remarks.py}}，
+\reportSource{backend/tests/api/test_remarks.py}{API 測試}。
+
+\paragraph{W-12 投稿成績}
+API-26，輸入班次、人數及等第分布。交易鎖定班次並檢查為有效後，
+Admin 投稿直接公開並記錄審核者及時間；一般會員僅在同班無公開資料時直接公開，其餘待審。
+測試以 40 人、A 比例 30.5\% 驗證首份回 201 公開、次份待審。
+\begin{reportcode}{SQL}{W-12 鎖班次、檢查及寫入（簡化欄位與參數）}
+SELECT status, course_code FROM course_offering
+WHERE offering_id = :offering FOR NO KEY UPDATE;
+-- Active offering; check existing publications for non-admins:
+SELECT EXISTS (SELECT 1 FROM grade_report
+    WHERE offering_id = :offering AND status = 'Published');
+-- Application sets status and moderation fields before inserting:
+INSERT INTO grade_report (offering_id, submitter_id, class_size,
+    pct_a, status, reviewer_id, submitted_at, reviewed_at)
+VALUES (:offering,:user,:size,:pct_a,:status,:reviewer,now(),
+    CASE WHEN :reviewer IS NULL THEN NULL ELSE now() END);
+\end{reportcode}
+來源：\reportSource{backend/app/writes/grades.py}{\texttt{grades.py}}，
+\reportSource{backend/tests/api/test_grades.py}{API 測試}。
+
+\subsubsection{資料分析功能}
+
+以下五項皆由後臺的 API-60 接收查詢代號和參數。
+
+\paragraph{X01 甜度與高分比例落差}
+至少 3 篇評價，比較兩個方向的排名落差，最多取 20 門。
+先找各班次最新公開成績，再計算高分比例。
+\par\noindent\begin{minipage}{\linewidth}
+\begin{reportcode}{SQL}{X01 各班次高分比例（節錄）}
+SELECT DISTINCT ON (gr.offering_id)
+    gr.offering_id,
+    COALESCE(gr.pct_a_plus, 0)
+        + COALESCE(gr.pct_a, 0)
+        + COALESCE(gr.pct_a_minus, 0) AS offering_high_grade_pct
+FROM grade_report AS gr
+WHERE gr.status = 'Published'
+ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
+\end{reportcode}
+\end{minipage}\par
+量測回傳 20 列有甜度與高分比例比較的課程。
+來源：\reportSource{backend/app/sql/queries/X01.sql}{\texttt{X01.sql}}。
+
+表~\ref{tab:x01-gap} 的落差為甜度百分位減去 A 以上比例百分位。正值表示口碑相對偏甜，可提醒選課者並邀請補評價。
+
+\begin{table}[!htbp]
+\centering\small
+\caption{X01 口碑落差的實際輸出節錄}
+\label{tab:x01-gap}
+\begin{tabular}{@{}lrrr@{}}
+\toprule 課號 & 甜度百分位 & A 以上比例百分位 & 落差（百分位）\\\midrule
+\texttt{LING5410} & 0 & 88 & $-88$\\
+\texttt{AGEC5038} & 8 & 94 & $-86$\\
+\texttt{EE5112} & 83 & 0 & $+83$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{X03 系所評價覆蓋率}
+查詢 113 至 114 學年度、全部學院，按系所統計有公開評價的課程。
+\begin{reportcode}{SQL}{X03 系所覆蓋率聚合（節錄）}
+COUNT(*) AS course_count,
+COUNT(*) FILTER (WHERE cs.remark_count > 0) AS covered_course_count,
+\end{reportcode}
+量測回傳 237 列系所統計。覆蓋率是有公開評價的課程數除以符合期間條件的課程數，
+業務經營者可優先向覆蓋率較低的系所推廣投稿。
+來源：\reportSource{backend/app/sql/queries/X03.sql}{\texttt{X03.sql}}。
+
+\paragraph{X05 標籤共現}
+取全部評價類型、至少共現 2 次的前 20 組。
+Lift 以共現次數和母體大小為分子、兩標籤個別的出現次數乘積為分母。
+\begin{reportcode}{SQL}{X05 Lift 計算（節錄）}
+round(
+    (pair.pair_count::numeric * pop.population_size)
+    / (a.tag_count::numeric * b.tag_count),
+    4
+) AS lift,
+\end{reportcode}
+量測回傳 20 組標籤配對。Lift 大於 1 表示共現多於獨立出現時的預期，
+可據此檢視標籤分類及推薦規則。
+來源：\reportSource{backend/app/sql/queries/X05.sql}{\texttt{X05.sql}}。
+
+\paragraph{N01 零結果搜尋詞}
+使用後臺預設日期範圍，取至少 3 次零結果的前 20 個詞。
+MongoDB 只保留最近一次搜尋仍無結果的詞，依零結果的不同訪客數、
+零結果次數由多到少，再依正規化搜尋詞升冪排序。
+\begin{reportcode}{}{N01 零結果計數（節錄）}
+"$sum": {
+  "$cond": [{ "$eq": ["$result_count", 0] }, 1, 0]
+}
+\end{reportcode}
+量測回傳 20 列搜尋詞統計。經常無結果的詞可優先交叉核對課程主檔，
+判斷是否缺課程資料、舊課名對照或同義詞。
+來源：\reportSource{backend/app/sql/queries/N01.mongo.jsonc}{\texttt{N01.mongo.jsonc}}。
+
+\paragraph{N02 高瀏覽但評價少的課程}
+使用相同日期範圍，先依訪客數取前 100 個課號。
+PR \#140 採用兩段 \texttt{\$group}，先按課號與訪客計數，
+再按課號加總，避免累積大型訪客陣列。
+\begin{reportcode}{}{N02 MongoDB 查詢}
+[
+  {"$match":{"ts":{"$gte":"%(since)s","$lt":"%(until)s"}}},
+  {"$group":{
+    "_id":{"course_code":"$course_code","visitor_id":"$visitor_id"},
+    "views":{"$sum":1}}},
+  {"$group":{"_id":"$_id.course_code","view_count":{"$sum":"$views"},
+             "distinct_visitors":{"$sum":1}}},
+  {"$project":{"_id":0,"course_code":"$_id","view_count":1,
+               "distinct_visitors":1}},
+  {"$sort":{"distinct_visitors":-1,"course_code":1}},
+  {"$limit":"%(top_n)s"}
+]
+\end{reportcode}
+MongoDB 實際回傳 100 列，例如 \texttt{NURSE7057} 有 1,439 次瀏覽
+與 1,165 位不同訪客。API 把結果拆為課號、瀏覽量與訪客數陣列交給
+PostgreSQL，按最終課號合併，再篩選公開評價至多 5 篇的課程。
+SQL 回傳 20 列。整併前不同課號的訪客可能重複，相加為人數的上限估計。
+來源：\reportSource{backend/app/sql/queries/N02.mongo.jsonc}{\texttt{N02.mongo.jsonc}}、
+\reportSource{backend/app/sql/queries/N02.sql}{\texttt{N02.sql}}。
+
+表~\ref{tab:n02-results} 使用另一日期區間的後臺結果。NURSE7057 瀏覽多且沒有公開評價，可列為優先邀請投稿的課程。
+
+\begin{table}[!htbp]
+\centering\small
+\caption{N02 另一日期區間的後臺結果節錄}
+\label{tab:n02-results}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule 課號 & 不同訪客 & 瀏覽 & 公開評價 & 近期評價 & 訪客／篇 & 名次\\\midrule
+\texttt{NURSE7057} & 1,106 & 1,355 & 0 & 0 & -- & 1\\
+\texttt{ClinMD7049} & 672 & 746 & 1 & 1 & 672 & 2\\
+\texttt{CSIE5045} & 649 & 912 & 2 & 1 & 324.5 & 3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{執行與資料驗證}
+
+合約測試以固定資料驗證參數、回傳欄位、排序與邊界情況，例如 U01
+的多條件搜尋、B02 的待處理文章判斷及 N02 的舊課號歸併。
+
+根據資料建置紀錄，\texttt{scripts/etl.py report} 的前 18 項
+PostgreSQL 一致性檢查於 2026 年 11 月 20 日匯入後執行，涵蓋按讚計數、
+互動時間、成績審核、授課教師及歷史班次的引用關係。
+12 月 1 日加入第 19 項後在開發分支重跑，19 項皆為 0 筆違反。
+
+ETL 重跑會辨識並略過既有課程、文章與成績，避免重複匯入。

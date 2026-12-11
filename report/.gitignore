@@ -1,0 +1,17 @@
+
+# LaTeX compilation files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.xdv
+*.bbl
+*.blg
+
+# Generated PDF (build locally)
+*.pdf
+!figures/relational-schema-keys.pdf
+!figures/relational-schema-fields.pdf

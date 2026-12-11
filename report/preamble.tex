@@ -1,0 +1,86 @@
+
+% 繁體中文字型
+
+% 接近助教範例的中文字型
+\setCJKmainfont[
+    AutoFakeBold=2,
+    AutoFakeSlant=0.2
+]{MingLiU}
+\setCJKsansfont{MingLiU}
+\setCJKmonofont{MingLiU}
+
+% ctex 的預設自動標籤用字需配合繁體中文正文。
+\ctexset{
+    figurename = 圖,
+    tablename = 表,
+    subsection = {beforeskip = 12pt, afterskip = 4pt},
+    subsubsection = {beforeskip = 8pt, afterskip = 3pt},
+    paragraph = {beforeskip = 7pt}
+}
+
+
+% 版面
+\usepackage{fullpage}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{amsmath}
+
+
+
+% 圖表路徑
+% 暫時使用專案既有的資料庫設計圖，如果之後要畫新圖在調整
+\graphicspath{{../docs/figures/}{figures/}}
+
+
+% 依照助教範例
+\renewcommand{\baselinestretch}{1.15}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{22pt}
+\setlength{\emergencystretch}{5em}
+
+
+% 超連結
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue
+}
+
+% 局部程式碼樣式。中文標題留在 xeCJK 正文中。
+\usepackage{xcolor}
+\makeatletter
+\newenvironment{reportfigure}{%
+  \par\smallskip\noindent\begin{minipage}{\linewidth}\def\@captype{figure}}
+  {\end{minipage}\par\smallskip}
+\newenvironment{reporttable}{%
+  \par\smallskip\noindent\begin{minipage}{\linewidth}\def\@captype{table}}
+  {\end{minipage}\par\smallskip}
+\makeatother
+\newcounter{reportcode}
+\newcommand{\reportcodetitle}[1]{%
+  \par\ifdim\dimexpr\pagegoal-\pagetotal\relax<4\baselineskip\newpage\fi
+  \refstepcounter{reportcode}\smallskip
+  \noindent\textbf{程式碼 \thereportcode\quad #1}\par\nobreak}
+\newif\ifreportlistings
+\IfFileExists{listings.sty}{\reportlistingstrue}{}
+\ifreportlistings
+  \usepackage{listings}
+  \lstdefinestyle{reportcode}{
+    basicstyle=\ttfamily\small\linespread{1.03}\selectfont,
+    keywordstyle=\color{blue!55!black},
+    frame=l, framesep=3pt, xleftmargin=5pt, breaklines=true,
+    columns=fullflexible, keepspaces=true, showstringspaces=false,
+    aboveskip=2pt, belowskip=3pt
+  }
+  \lstnewenvironment{reportcode}[2]{\reportcodetitle{#2}%
+    \lstset{style=reportcode,language=#1}}{}
+\else
+  \newenvironment{reportcode}[2]{\reportcodetitle{#2}%
+    \noindent\rule{\linewidth}{.35pt}\par\nobreak
+    \setlength{\topsep}{1pt}\setlength{\partopsep}{0pt}%
+    \setlength{\parskip}{0pt}\small\verbatim}
+    {\endverbatim}
+\fi
