@@ -1,19 +1,11 @@
 
-\section{效能優化與併行控制}
+\section{效能優化與併行控制}\label{sec:perf}
 
 \subsection{索引設計與效能}
 
-本系統使用獨立的 Neon PostgreSQL 18.7
-\texttt{perf} branch 進行效能測試，
-是獨立擴量的量測環境。P12 的 MVP 則指繳交系統在日常資料量下的測試。
-
-測試資料包含 162,448 筆評價、
-265,452 筆評價標籤，以及
-3,000,000 筆按讚紀錄。
-
-量測使用 \texttt{EXPLAIN (ANALYZE, BUFFERS)}，
-比較原始索引設定與三組候選索引。
-使用者查詢執行 20 次並取 p95\footnote{最近秩法：將 20 次依時間排序後取第 19 個值，至少 95\% 的樣本不超過此值。}，
+本系統使用獨立的 Neon PostgreSQL 18.7 \texttt{perf} branch 進行效能測試，
+這是另外擴量的量測環境，包含 162,448 筆評價、265,452 筆評價標籤及 3,000,000 筆按讚紀錄。
+量測使用 \texttt{EXPLAIN (ANALYZE, BUFFERS)}，比較原始索引設定與三組候選索引。使用者查詢執行 20 次並取 p95\footnote{最近秩法：將 20 次依時間排序後取第 19 個值，至少 95\% 的樣本不超過此值。}，
 分析查詢執行 7 次取中位數，
 量測前皆先暖機並執行 \texttt{VACUUM ANALYZE}。
 
@@ -21,7 +13,7 @@
 
 最終採用 I1 Partial Covering Index：
 
-\begin{reportcode}{SQL}{I1 部分覆蓋索引}
+\begin{reportcode}{ReportSQL}{I1 部分覆蓋索引}
 CREATE INDEX
 ix_remark_published_offering_scores
 ON remark (offering_id)
@@ -33,12 +25,20 @@ INCLUDE (
 WHERE status = 'Published';
 \end{reportcode}
 
-此索引僅包含公開評價，
-並收錄查詢平均分數需要的欄位，
-使 PostgreSQL 可用 Index Only Scan，從索引取得所需欄位，減少存取資料表。
-共用緩衝區命中頁數指執行時由 PostgreSQL 快取取得的資料頁次數。
+此索引僅包含公開評價，並收錄查詢平均分數需要的欄位，使 PostgreSQL 可用 Index Only Scan，
+從索引取得所需欄位，減少存取資料表。
+另兩組候選同樣是只收公開評價的 Partial Index：I2 建在
+(\texttt{offering\_id}, \texttt{published\_at DESC}, \texttt{remark\_id DESC})，目的是讓 U04 依時間排序時省去排序；
+I3 建在 (\texttt{offering\_id}, \texttt{like\_count DESC})，供 U04 依讚數排序。
+實測時 planner 低估列數而改用 Bitmap Heap Scan，I2 仍需另外排序；
+U04 依讚數排序的是 \texttt{CASE} 運算式，用不到 I3，而且 \texttt{like\_count} 進入索引後，
+按讚的更新無法再走 HOT 更新。
 
-表~\ref{tab:index-perf} 為主要查詢的量測結果。
+表~\ref{tab:index-perf} 為主要查詢的量測結果\footnote{\raggedright 案例名稱為「查詢代號-參數情境」：
+\texttt{-all} 為不給篩選條件、依平均分數排序取第一頁（API 預設），\texttt{-q} 為關鍵字「微積分」，
+\texttt{-tags} 為標籤「涼課」「甜課」且平均分數 \(\ge\) 3.5；X02（教師跨學期品質趨勢）的
+\texttt{-all} 為後臺預設參數（每學期至少 3 篇、前 10 位教師）。表~\ref{tab:query-opt} 沿用相同名稱。}；
+共用緩衝區命中頁數指執行時由 PostgreSQL 快取取得的資料頁次數。
 
 \begin{table}[htbp]
 \centering
@@ -57,43 +57,27 @@ U01-all & 585.1 ms & 580.0 ms & 0.9\% \\
 \end{tabular}
 \end{table}
 
-X01 與 X02-all 使用 I1 後，
-共用緩衝區命中頁數減少約 75\%，
-執行時間降低約 20\%。
+X01 與 X02-all 使用 I1 後，共用緩衝區命中頁數減少約 75\%，執行時間降低約 20\%。
+相較之下，U01 的共用緩衝區命中頁數雖減少約 15\%，但執行時間沒有明顯改善，
+表示增加索引未必能解決查詢效能瓶頸。
 
-相較之下，U01 的共用緩衝區命中頁數雖減少約 15\%，
-但執行時間沒有明顯改善。
-這表示增加索引未必能解決查詢效能瓶頸。
-
-I1 額外占用約 5.4 MiB。
-測試亦發現，新增索引會使按讚時
-更新 \texttt{like\_count} 的寫入成本增加。
-因此未採用缺乏明顯讀取效益的 I2 與 I3。
+索引也有代價。I1 額外占用約 5.4 MiB；\texttt{remark} 多一個索引後，按讚時更新
+\texttt{like\_count} 的中位數時間比沒有候選索引時慢約 27～50\%（每列多約 1.6～2.7 µs）。
+因此只採用 I1，未採用缺乏明顯讀取效益的 I2 與 I3。
 
 \subsubsection{查詢最佳化}
 
-透過執行計畫分析，
-我們發現原始 U01 會先統計所有課程的
-評分與熱門標籤，最後才進行分頁。
-
-當使用標籤篩選時，
-相關子查詢重複掃描 Materialized CTE，
-在 J28 採用索引的情境造成 3,402,560 頁暫存讀取（約 26 GiB）。
-
-J28 因此設計替代查詢，
-將評分先依班次聚合，
-並僅為當前頁面的課程取得熱門標籤；
-標籤條件則改為陣列包含運算，
-避免反覆掃描相同結果。
-
-表~\ref{tab:query-opt}
-比較 J28 另一次量測中，原查詢與替代寫法在
-同一 \texttt{perf} 分支、同一份資料與 I1 下的結果。
+透過執行計畫分析，我們發現原本 U01 的寫法會先統計所有課程的評分與熱門標籤，最後才進行分頁。
+當使用標籤篩選時，相關子查詢重複掃描 Materialized CTE，在採用索引的情境造成
+3,402,560 頁暫存讀取（約 26 GiB）。於是我們設計替代查詢（第~\ref{sec:features} 節的 U01）：將評分先依班次聚合，
+並僅為當前頁面的課程取得熱門標籤；標籤條件則改為陣列包含運算，避免反覆掃描相同結果。
+表~\ref{tab:query-opt} 比較了原查詢與替代寫法在同一 \texttt{perf} 分支、
+同一份資料與 I1 下的結果。
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{J28 的 U01 改寫比較（\texttt{perf} 分支，p95）}
+\caption{U01 改寫比較（\texttt{perf} 分支，p95）}
 \label{tab:query-opt}
 \begin{tabular}{lrrr}
 \toprule
@@ -107,45 +91,25 @@ U01-tags & 38,826.3 ms & 162.3 ms & 99.6\% \\
 \end{tabular}
 \end{table}
 
-替代寫法在三種情境下皆達到
-p95 小於 300 ms 的效能目標，
-而且不再產生暫存檔讀寫。
+替代寫法在三種情境下皆達到 p95 小於 300 ms 的效能目標，而且不再產生暫存檔讀寫。
+在 production 分支實測 \texttt{U01-tags} 也有明顯改善，p95 從 705.9 ms 降至
+45.0 ms，達到 200 ms 門檻。
 
-J28 量測工具先逐案例比對原查詢與替代寫法的回傳資料列
-及順序，再比較速度。替代寫法於 12 月 10 日透過 PR \#142
-換入 \texttt{main} 的 U01 查詢檔，並通過查詢合約測試。
-
-P12 在 production 的 MVP 資料量上量測，兩輪均在套用 I1 前進行。
-U01 標籤篩選只計 PostgreSQL 查詢執行時間，p95 從 705.9 ms 降至
-45.0 ms，達到 200 ms 門檻。兩輪量測後，production 於 12 月 10 日套用
-migration 0005 加入 I1，繳交備份亦在套用後重新匯出。
-同一份\reportSource{docs/report/perf/mvp/results.md}{P12 最終紀錄}中，
-N01、N02 的 MongoDB 用戶端時間中位數分別為 238.7、305.3 ms（含網路往返）。
-N02 的 PostgreSQL 階段執行時間另為 p95 4.1 ms。
-
-N02 的原 MongoDB 寫法用 \texttt{\$addToSet} 累積每門課訪客，
-在 production 約 30 萬筆瀏覽事件下超過分組的 100 MB 記憶體上限
-（code 292）。PR \#140 改用兩段分組，先計課程與訪客配對，再按課程聚合。
-305.3 ms 是修正後的用戶端中位數，原查詢在該資料量下未成功完成。
+另外，N02 的原 MongoDB 寫法用 \texttt{\$addToSet} 累積每門課訪客，
+在 production 分支約 30 萬筆瀏覽事件下超過分組的 100 MB 記憶體上限。
+因此改為先計課程與訪客配對，再按課程聚合，
+實測發現修正後的用戶端中位數為 305.3 ms，而原查詢在該資料量下未成功完成。
 
 \subsection{交易管理與併行控制}
 
-系統使用 PostgreSQL Transaction
-維護寫入資料的原子性與一致性。
-
-一般寫入交易採用 \texttt{READ COMMITTED}，
-搭配 Row-level Lock、條件式 UPDATE
-及 Unique Constraint 處理併行衝突。
-
-依序執行多個查詢的唯讀 API，
-則使用 \texttt{REPEATABLE READ READ ONLY}，
-確保回應資料來自同一個 Snapshot，
-避免 Unrepeatable Read 與 Phantom。
+系統使用 PostgreSQL Transaction 維護寫入資料的原子性與一致性。一般寫入交易採用
+\texttt{READ COMMITTED}，搭配 Row-level Lock、條件式 UPDATE 及 Unique Constraint 處理併行衝突。
+依序執行多個查詢的唯讀 API 則使用 \texttt{REPEATABLE READ READ ONLY}，確保回應資料來自同一個
+Snapshot，避免 Unrepeatable Read 與 Phantom。
 
 \subsubsection{代表性併行情境}
 
-表~\ref{tab:concurrency}
-整理主要併行控制機制。
+表~\ref{tab:concurrency} 整理主要併行控制機制。
 
 \begin{reporttable}
 \centering
@@ -206,26 +170,20 @@ T-01 以 (\texttt{user\_id}, \texttt{remark\_id}) 複合主鍵去重。
 \centering\small
 \caption{T-02 兩個交易審核同一份待審評價的時間軸}
 \label{tab:t02-timeline}
-\begin{tabular}{@{}l p{.41\linewidth} p{.43\linewidth}@{}}
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{.44\linewidth} >{\raggedright\arraybackslash}p{.46\linewidth}@{}}
 \toprule 階段 & 先鎖定的交易 & 另一筆交易\\\midrule
 1 & \texttt{FOR UPDATE} 鎖定評價 & 請求同一列鎖並等待\\
 2 & 檢查身分、待審狀態與 \texttt{updated\_at}，更新並寫管理紀錄 & 等待先到交易提交或回滾\\
-3 & 提交並釋放鎖，回 200 & 取得鎖後重讀，發現已非待審，回 \texttt{409 state\_conflict}\\
+3 & 提交並釋放鎖，回 200 & 取得鎖後重讀，發現已非待審，回 409 \texttt{state\_conflict}\\
 \bottomrule
 \end{tabular}
 \end{reporttable}
-T-02 測試重複 20 輪，逐輪比對 200／409、最終狀態及唯一管理紀錄；
-T-06 另模擬寫紀錄失敗並驗證回滾。展示腳本
+T-02 的測試讓兩位 Admin 同時對同一份待審評價送出核准與退回，重複 20 輪：
+每輪都恰好一方回 200、另一方回 409 \texttt{state\_conflict}，
+評價的最終狀態與成功的一方一致，管理紀錄只有一筆且動作相符。展示腳本
 \texttt{scripts/concurrency\_demo.py} 以多執行緒同時送出請求，
-兩個前端的 SSE 驗證見圖~\ref{fig:system-architecture} 所述架構及第二章展示紀錄。
+兩個前端實例的 SSE 驗證見第~\ref{sec:sync} 節。
 
-系統亦規定固定的跨表鎖定順序，
-遇到 Deadlock 或 Serialization Failure
-時最多重試三次。
-
-寫入交易衍生的 SSE 通知與 MongoDB 互動事件於 PostgreSQL 提交後送出。
-搜尋與瀏覽事件由各自的讀取端點記錄。
-
-依照專案測試紀錄，
-T-01 至 T-07 均設有多執行緒測試，
-並經重複執行驗證其併行行為。
+系統亦規定固定的跨表鎖定順序，遇到 Deadlock 或 Serialization Failure 時最多重試三次。
+寫入交易衍生的 SSE 通知與 MongoDB 互動事件於 PostgreSQL 提交後送出；搜尋與瀏覽事件由各自的
+讀取端點記錄。對於每個情境均設有多執行緒測試，透過腳本驗證與人工審視確認其併行行為合乎預期。
