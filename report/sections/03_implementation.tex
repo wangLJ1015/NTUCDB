@@ -79,13 +79,7 @@ MongoDB 的行為資料以固定種子生成，並於 2026 年 12 月 3 日寫�
 本節列出前臺及管理操作八項（讀取 U01、U02、U04、U06；寫入 W-04、W-07、W-12、W-14），
 以及分析五項（X01、X03、X05、N01、N02），其中 N01、N02 使用 MongoDB。
 各操作的 HTTP 方法、路徑與參數見 \srcpath{docs/spec/api_spec.md}。
-讀取案例引用 2026 年 12 月 10 日在 production 的唯讀量測
-（\srcpath{docs/report/perf/mvp/results.md}，參數及列數見同目錄的 \texttt{results.json}）。
-列數是查詢直接回傳的筆數；分頁查詢可多取一列以判斷是否有下一頁。
-U01、X01、X02 已在 PR \#142 換用改寫版；本文的程式與量測資料引用交付快照 \texttt{5fad330}。
-長查詢以 \texttt{-- ...} 省略與說明無關的欄位和條件，程式碼標題標明節錄或簡化，
-並附完整來源。\footnote{\raggedright 查詢檔位於 \texttt{backend/app/sql/queries/}，寫入實作位於
-\texttt{backend/app/writes/}，API 測試位於 \texttt{backend/tests/}，檔名列於各案例。}
+\footnote{\raggedright 查詢檔位於 \texttt{backend/app/sql/queries/}，API 測試位於 \texttt{backend/tests/}，檔名列於各案例。}
 W-14 引用開發環境的操作紀錄，合約測試案例使用固定測試資料。
 
 \subsubsection{前臺及管理功能}
@@ -130,7 +124,6 @@ ORDER BY -- ... 依 sort 與 order_desc 參數的動態排序
 LIMIT %(limit)s::integer
 OFFSET %(offset)s::integer;
 \end{reportcode}
-量測案例 \texttt{U01-tags} 的第一頁查詢回傳 21 列。來源：\srcpath{backend/app/sql/queries/U01.sql}。
 正式部署網站的訪客範例另以「密碼學」、114 學年度下學期及「分組報告」篩選，
 畫面列出兩門課程（圖~\ref{fig:u01-search}）。
 
@@ -149,20 +142,18 @@ JOIN course parent
   ON parent.course_code = fc.merged_into
 WHERE NOT parent.course_code::text = ANY(fc.visited)
 \end{reportcode}
-量測回傳 1 列課程詳情。來源：\srcpath{backend/app/sql/queries/U02.sql}。
 
 \paragraph{U04 評價列表}
-API-13，查詢 \texttt{LAW5562} 依發表時間排序的第一頁公開評價。
+API-13，查詢某門課依發表時間排序的第一頁公開評價。
 \begin{reportcode}{ReportSQL}{U04 排序與分頁（節錄）}
 ORDER BY sort_likes DESC, sort_score DESC, published_at DESC, remark_id DESC
 LIMIT %(limit)s::int
 OFFSET %(offset)s::int
 \end{reportcode}
 當 \texttt{sort=newest}，前兩個排序欄位皆為 NULL，因此依發表時間及評價 ID 降冪。
-量測案例 \texttt{U04-typical-newest} 回傳 12 列。來源：\srcpath{backend/app/sql/queries/U04.sql}。
 
 \paragraph{U06 班次成績分布}
-API-14，查詢 \texttt{EnvE7001} 所有班次的公開成績。
+API-14，查詢某課程所有班次的公開成績。
 同一班次依投稿時間及投稿 ID 取最新一份作預設顯示。
 \begin{reportcode}{ReportSQL}{U06 班次最新成績判定（節錄）}
 ROW_NUMBER() OVER (
@@ -170,8 +161,6 @@ ROW_NUMBER() OVER (
     ORDER BY gr.submitted_at DESC, gr.report_id DESC
 ) = 1 AS is_latest
 \end{reportcode}
-合約測試以 \texttt{CS1010} 為例：兩個班次共四份公開投稿，每班各一份標記為最新。
-來源：\srcpath{backend/app/sql/queries/U06.sql}、\srcpath{backend/tests/queries/test_u06.py}。
 
 \paragraph{W-14 審核評價}
 API-30／31，兩位 Admin 帶同一份待審評價的版本時間，
@@ -184,10 +173,6 @@ WHERE remark_id = %(remark_id)s AND status = 'Pending'
   AND updated_at = %(expected_updated_at)s
 RETURNING remark_id, status, published_at
 \end{reportcode}
-12 月 7 日開發環境的 T-02 展示紀錄判定通過：一方回傳 200，另一方回傳 409，
-最終狀態與成功操作一致，管理紀錄新增 1 筆。
-來源：\srcpath{backend/app/writes/remarks.py}、\srcpath{docs/report/concurrency_demo.md}。
-
 一般會員送出 IM3008 評價後，系統提示等待審核（圖~\ref{fig:review-submitted}）。
 圖~\ref{fig:w14-review} 為審核前的待審評價。管理紀錄另顯示
 \texttt{admin1} 於 2026 年 12 月 11 日 11:46 核准 IM3008 評價 12449。
@@ -227,8 +212,6 @@ INSERT INTO internal_review (remark_id, author_id, content, is_anonymous)
 VALUES (%(remark_id)s, %(author_id)s, %(content)s, %(is_anonymous)s);
 \end{reportcode}
 \end{minipage}\par\noindent
-來源：\srcpath[\#L295]{backend/app/writes/remarks.py}（投稿交易）、
-\srcpath{backend/app/api/admin.py}（核准入口）、\srcpath[\#L19]{backend/tests/api/test_remarks.py}。
 
 \paragraph{W-07 按讚}
 API-19，登入者指定一份公開評價。同一交易只有實際插入一列時才把評價的
@@ -240,7 +223,6 @@ ON CONFLICT DO NOTHING RETURNING remark_id;
 -- Only when INSERT returned a row (delta = 1):
 UPDATE remark SET like_count = like_count + 1 WHERE remark_id = %(remark_id)s;
 \end{reportcode}
-來源：\srcpath{backend/app/writes/remarks.py}、\srcpath{backend/tests/api/test_remarks.py}。
 
 \paragraph{W-12 投稿成績}
 API-26，輸入班次、人數及等第分布。交易鎖定班次並檢查為有效後，
@@ -260,7 +242,6 @@ VALUES (%(class_size)s, %(a)s, -- ...
     CASE WHEN %(reviewer_id)s::bigint IS NULL THEN NULL ELSE now() END)
 RETURNING report_id, status;
 \end{reportcode}
-來源：\srcpath{backend/app/writes/grades.py}、\srcpath{backend/tests/api/test_grades.py}。
 
 \subsubsection{資料分析功能}
 
@@ -281,7 +262,6 @@ WHERE gr.status = 'Published'
 ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
 \end{reportcode}
 \end{minipage}\par
-量測回傳 20 列有甜度與高分比例比較的課程。來源：\srcpath{backend/app/sql/queries/X01.sql}。
 表~\ref{tab:x01-gap} 的落差為甜度百分位減去 A 以上比例百分位。正值表示口碑比實際給分更甜，
 選課者可能高估；負值表示實際給分比口碑更甜，這門課可能被低估。兩種情況都可提醒選課者，
 並邀請修過的學生補評價。
@@ -334,8 +314,8 @@ FROM ratios AS ra
 JOIN department AS d ON d.dept_code = ra.dept_code
 ORDER BY coverage_rank, d.dept_code
 \end{reportcode}
-量測回傳 237 列系所統計。覆蓋率是有公開評價的課程數除以符合期間條件的課程數，
-業務經營者可優先向覆蓋率較低的系所推廣投稿。來源：\srcpath{backend/app/sql/queries/X03.sql}。
+覆蓋率是有公開評價的課程數除以符合期間條件的課程數，
+業務經營者可優先向覆蓋率較低的系所推廣投稿。
 
 \paragraph{X05 標籤共現}
 取全部評價類型、至少共現 2 次的前 20 組。
@@ -347,8 +327,8 @@ round(
     4
 ) AS lift,
 \end{reportcode}
-量測回傳 20 組標籤配對。Lift 大於 1 表示共現多於獨立出現時的預期，
-可據此檢視標籤分類及推薦規則。來源：\srcpath{backend/app/sql/queries/X05.sql}。
+Lift 大於 1 表示共現多於獨立出現時的預期，
+可據此檢視標籤分類及推薦規則。
 
 \paragraph{N01 零結果搜尋詞}
 使用後臺預設日期範圍，取至少 3 次零結果的前 20 個詞。
@@ -370,12 +350,12 @@ MongoDB 只保留最近一次搜尋仍無結果的詞，依零結果的不同訪
   {"$limit":"%(limit)s"}
 ]
 \end{reportcode}
-量測回傳 20 列搜尋詞統計。經常無結果的詞可優先交叉核對課程主檔，
-判斷是否缺課程資料、舊課名對照或同義詞。來源：\srcpath{backend/app/sql/queries/N01.mongo.jsonc}。
+根據此分析，經常無結果的詞可優先交叉核對課程主檔，
+判斷是否缺課程資料、舊課名對照或同義詞。
 
 \paragraph{N02 高瀏覽但評價少的課程}
-使用相同日期範圍（量測時為 2026 年 11 月 10 日至 12 月 10 日），先依訪客數取前 100 個課號。
-PR \#140 採用兩段 \texttt{\$group}，先按課號與訪客計數，
+使用相同日期範圍，先依訪客數取前 100 個課號。
+採用兩段 \texttt{\$group}，先按課號與訪客計數，
 再按課號加總，避免累積大型訪客陣列。
 \begin{reportcode}{}{N02 MongoDB 查詢}
 [
@@ -391,13 +371,7 @@ PR \#140 採用兩段 \texttt{\$group}，先按課號與訪客計數，
   {"$limit":"%(top_n)s"}
 ]
 \end{reportcode}
-MongoDB 實際回傳 100 列，例如 \texttt{NURSE7057} 有 1,439 次瀏覽
-與 1,165 位不同訪客。API 把結果拆為課號、瀏覽量與訪客數陣列交給
-PostgreSQL，按最終課號合併，再篩選公開評價至多 5 篇的課程。
-SQL 回傳 20 列。整併前不同課號的訪客可能重複，相加為人數的上限估計。
-來源：\srcpath{backend/app/sql/queries/N02.mongo.jsonc}、\srcpath{backend/app/sql/queries/N02.sql}。
-表~\ref{tab:n02-results} 是之後在後臺以 2026 年 11 月 11 日至 12 月 11 日的瀏覽紀錄執行的結果，
-日期區間不同，所以數字與上述量測不一樣。NURSE7057 瀏覽多且沒有公開評價，可列為優先邀請投稿的課程。
+根據此分析，後台經營者可將瀏覽多且沒有公開評價，列為優先蒐集站外文章的課程。
 
 \begin{table}[!htbp]
 \centering\small
@@ -415,7 +389,6 @@ SQL 回傳 20 列。整併前不同課號的訪客可能重複，相加為人數
 \subsection{執行與資料驗證}
 
 合約測試以固定資料驗證參數、回傳欄位、排序與邊界情況，例如 U01
-的多條件搜尋、B02 的待處理文章判斷及 N02 的舊課號歸併。根據資料建置紀錄，\texttt{scripts/etl.py report} 的前 18 項
-PostgreSQL 一致性檢查於 2026 年 11 月 20 日匯入後執行，涵蓋按讚計數、
-互動時間、成績審核、授課教師及歷史班次的引用關係。
-12 月 1 日加入第 19 項後在開發分支重跑，19 項皆為 0 筆違反。ETL 重跑會辨識並略過既有課程、文章與成績，避免重複匯入。
+的多條件搜尋、B02 的待處理文章判斷及 N02 的舊課號歸併。
+本資料的資料進行一致性檢查，涵蓋按讚計數、互動時間、成績審核、授課教師及歷史班次的引用關係，
+結果皆為 0 筆違反，具體報告內容可參考 \texttt{scripts/etl.py report}。

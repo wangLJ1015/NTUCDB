@@ -31,7 +31,7 @@ NTUCDB 的關聯式資料庫共包含 19 張資料表。為了清楚呈現不同
 
 \texttt{COURSE\_OFFERING} 記錄流水號、班別、上課時間、地點及開課狀態。
 一個班次可由多位教師授課，一位教師也可以教授多個班次，
-因此使用 \texttt{OFFERING\_INSTRUCTOR} 表示兩者的多對多關係。
+因此在 relational schema 中使用 \texttt{OFFERING\_INSTRUCTOR} 表示兩者的多對多關係。
 
 \subsubsection{課程評價}
 
@@ -97,7 +97,7 @@ NTUCDB 的關聯式資料庫共包含 19 張資料表。為了清楚呈現不同
 
 \texttt{GRADE\_REPORT} 儲存特定開課班次的成績分布，包含班級人數及十個成績等第的比例。
 每份成績資料對應一個 \texttt{COURSE\_OFFERING}，並記錄投稿使用者、審核管理者與審核狀態。
-依 BR-38，同一班次可有多份成績資料。非 Admin 投稿時，
+非 Admin 投稿時，
 若該班次尚無已公開的成績，投稿直接公開，審核欄位留空；
 已有公開成績時則列為待審。Admin 投稿一律直接公開，
 \texttt{reviewer\_id} 記為本人，審核時間等於送出時間。
@@ -445,7 +445,7 @@ API 使用標準化的錯誤回應，區分權限不足、資料驗證失敗與�
 例如，使用者按讚或 Admin 審核評價後，後端於 PostgreSQL 交易提交成功後發送事件；
 其他瀏覽器收到通知時，使對應查詢的快取失效並重新取得資料。
 12 月 7 日的展示以同一份前端開在 5173、5174 兩個埠、使用獨立的瀏覽器工作階段，
-驗證一端審核提交後，另一端的待審佇列經 SSE 更新（紀錄見
+驗證一端審核提交後，另一端的待審佇列經 SSE 更新（詳細紀錄見
 \srcpath[\#L208]{docs/report/concurrency_demo.md}）。
 
 \subsection{NoSQL 資料庫設計}
