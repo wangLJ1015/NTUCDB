@@ -26,7 +26,18 @@ WHERE status = 'Published';
 \end{reportcode}
 
 此索引僅包含公開評價，並收錄查詢平均分數需要的欄位，使 PostgreSQL 可用 Index Only Scan，
-從索引取得所需欄位，減少存取資料表。表~\ref{tab:index-perf} 為主要查詢的量測結果；
+從索引取得所需欄位，減少存取資料表。
+另兩組候選同樣是只收公開評價的 Partial Index：I2 建在
+(\texttt{offering\_id}, \texttt{published\_at DESC}, \texttt{remark\_id DESC})，目的是讓 U04 依時間排序時省去排序；
+I3 建在 (\texttt{offering\_id}, \texttt{like\_count DESC})，供 U04 依讚數排序。
+實測時 planner 低估列數而改用 Bitmap Heap Scan，I2 仍需另外排序；
+U04 依讚數排序的是 \texttt{CASE} 運算式，用不到 I3，而且 \texttt{like\_count} 進入索引後，
+按讚的更新無法再走 HOT 更新。
+
+表~\ref{tab:index-perf} 為主要查詢的量測結果\footnote{\raggedright 案例名稱為「查詢代號-參數情境」：
+\texttt{-all} 為不給篩選條件、依平均分數排序取第一頁（API 預設），\texttt{-q} 為關鍵字「微積分」，
+\texttt{-tags} 為標籤「涼課」「甜課」且平均分數 \(\ge\) 3.5；X02（教師跨學期品質趨勢）的
+\texttt{-all} 為後臺預設參數（每學期至少 3 篇、前 10 位教師）。表~\ref{tab:query-opt} 沿用相同名稱。}；
 共用緩衝區命中頁數指執行時由 PostgreSQL 快取取得的資料頁次數。
 
 \begin{table}[htbp]
@@ -81,7 +92,7 @@ U01-tags & 38,826.3 ms & 162.3 ms & 99.6\% \\
 \end{table}
 
 替代寫法在三種情境下皆達到 p95 小於 300 ms 的效能目標，而且不再產生暫存檔讀寫。
-至於在 production 分支進行實測也提升了相當大的效率，p95 從 705.9 ms 降至
+在 production 分支實測 \texttt{U01-tags} 也有明顯改善，p95 從 705.9 ms 降至
 45.0 ms，達到 200 ms 門檻。
 
 另外，N02 的原 MongoDB 寫法用 \texttt{\$addToSet} 累積每門課訪客，
@@ -167,8 +178,9 @@ T-01 以 (\texttt{user\_id}, \texttt{remark\_id}) 複合主鍵去重。
 \bottomrule
 \end{tabular}
 \end{reporttable}
-T-02 測試重複 20 輪，逐輪比對 200／409、最終狀態及唯一管理紀錄；
-T-06 另模擬寫紀錄失敗並驗證回滾。展示腳本
+T-02 的測試讓兩位 Admin 同時對同一份待審評價送出核准與退回，重複 20 輪：
+每輪都恰好一方回 200、另一方回 409 \texttt{state\_conflict}，
+評價的最終狀態與成功的一方一致，管理紀錄只有一筆且動作相符。展示腳本
 \texttt{scripts/concurrency\_demo.py} 以多執行緒同時送出請求，
 兩個前端實例的 SSE 驗證見第~\ref{sec:sync} 節。
 

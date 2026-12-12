@@ -82,7 +82,7 @@ MongoDB 的行為資料以固定種子生成，並於 2026 年 12 月 3 日寫�
 \footnote{\raggedright 查詢檔位於 \texttt{backend/app/sql/queries/}，API 測試位於 \texttt{backend/tests/}，檔名列於各案例。}
 W-14 引用開發環境的操作紀錄，合約測試案例使用固定測試資料。
 
-\subsubsection{前臺及管理功能}
+\subsubsection{前臺及管理功能}\label{sec:frontend-ops}
 
 \paragraph{U01 課程搜尋}
 API-10，搜尋同時有「涼課」「甜課」標籤且平均分數至少 3.5 的課程。查詢先把公開評價的分數
@@ -177,21 +177,21 @@ RETURNING remark_id, status, published_at
 圖~\ref{fig:w14-review} 為審核前的待審評價。管理紀錄另顯示
 \texttt{admin1} 於 2026 年 12 月 11 日 11:46 核准 IM3008 評價 12449。
 
-\begin{figure}[!tbp]
+\begin{reportfigure}
 \centering
-\begin{minipage}[b]{.485\linewidth}
+\begin{minipage}[t]{.485\linewidth}
     \centering
-    \includegraphics[width=\linewidth,trim=310.83bp 205.22bp 313.83bp 71.41bp,clip]{screenshot_review_submitted.png}
+    \parbox[c][3.6cm][c]{\linewidth}{\centering\includegraphics[width=\linewidth,height=3.6cm,keepaspectratio,trim=310.83bp 205.22bp 313.83bp 71.41bp,clip]{screenshot_review_submitted.png}}
     \caption{會員送出 IM3008 評價後，畫面提示目前為待審，通過審核後才公開。}
     \label{fig:review-submitted}
 \end{minipage}\hfill
-\begin{minipage}[b]{.485\linewidth}
+\begin{minipage}[t]{.485\linewidth}
     \centering
-    \includegraphics[width=\linewidth,trim=118.81bp 107.41bp 600bp 247bp,clip]{screenshot_admin_pending.png}
+    \parbox[c][3.6cm][c]{\linewidth}{\centering\includegraphics[width=\linewidth,height=3.6cm,keepaspectratio,trim=118.81bp 107.41bp 600bp 247bp,clip]{screenshot_admin_pending.png}}
     \caption{IM3008 待審評價及核准操作。}
     \label{fig:w14-review}
 \end{minipage}
-\end{figure}
+\end{reportfigure}
 
 \paragraph{W-04 發表站內評價}
 API-16，會員在圖~\ref{fig:review-submitted} 的 IM3008 班次送出四項分數與內文。
@@ -371,7 +371,7 @@ MongoDB 只保留最近一次搜尋仍無結果的詞，依零結果的不同訪
   {"$limit":"%(top_n)s"}
 ]
 \end{reportcode}
-根據此分析，後台經營者可將瀏覽多且沒有公開評價，列為優先蒐集站外文章的課程。
+根據此分析，業務經營者可將瀏覽多但沒有公開評價的課程，列為優先蒐集站外文章的對象（表~\ref{tab:n02-results}）。
 
 \begin{table}[!htbp]
 \centering\small
@@ -390,5 +390,5 @@ MongoDB 只保留最近一次搜尋仍無結果的詞，依零結果的不同訪
 
 合約測試以固定資料驗證參數、回傳欄位、排序與邊界情況，例如 U01
 的多條件搜尋、B02 的待處理文章判斷及 N02 的舊課號歸併。
-本資料的資料進行一致性檢查，涵蓋按讚計數、互動時間、成績審核、授課教師及歷史班次的引用關係，
-結果皆為 0 筆違反，具體報告內容可參考 \texttt{scripts/etl.py report}。
+資料匯入後以 \texttt{scripts/etl.py report} 執行一致性檢查，涵蓋按讚計數、互動時間、成績審核、
+授課教師及歷史班次的引用關係，結果皆為 0 筆違反。

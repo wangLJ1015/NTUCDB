@@ -7,22 +7,10 @@
 \subsection{實體關聯圖}
 
 NTUCDB 的關聯式資料庫共包含 19 張資料表。為了清楚呈現不同功能之間的資料關係，
-我們將 ER Diagram 分為四個部分：課程與開課班次、課程評價、使用者互動，以及成績分布。
+我們將 ER Diagram 分為四個部分，圖~\ref{fig:erd-course}～\ref{fig:erd-grade} 依序為課程與開課班次、課程評價、
+使用者與互動功能，以及成績分布資料。以下先說明各部分，四張圖附於本節末。
 
 \subsubsection{課程與開課班次}
-
-圖~\ref{fig:erd-course} 展示課程資料的主要實體與關係。
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[
-        width=0.95\textwidth,
-        height=0.30\textheight,
-        keepaspectratio
-    ]{fig1_erd_course_offering.png}
-    \caption{課程與開課班次 ER Diagram}
-    \label{fig:erd-course}
-\end{figure}
 
 本系統區分 \texttt{COURSE}、\texttt{COURSE\_TERM} 與 \texttt{COURSE\_OFFERING}，
 分別表示課程主檔、特定學期的課程資訊，以及實際開設的班次。一門課可跨學期開設，
@@ -35,19 +23,6 @@ NTUCDB 的關聯式資料庫共包含 19 張資料表。為了清楚呈現不同
 
 \subsubsection{課程評價}
 
-圖~\ref{fig:erd-remark} 展示課程評價及其來源的資料模型。
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[
-        width=0.95\textwidth,
-        height=0.29\textheight,
-        keepaspectratio
-    ]{fig2_erd_remark.png}
-    \caption{課程評價 ER Diagram}
-    \label{fig:erd-remark}
-\end{figure}
-
 系統使用 \texttt{REMARK} 作為評價的共同主體，儲存開課班次、四項評分、評價狀態、
 按讚數與時間資訊。每篇評價都必須對應一個特定的 \texttt{COURSE\_OFFERING}，
 使不同學期、不同班次的修課心得可以明確區分。
@@ -59,19 +34,6 @@ NTUCDB 的關聯式資料庫共包含 19 張資料表。為了清楚呈現不同
 
 \subsubsection{使用者與互動功能}
 
-圖~\ref{fig:erd-user} 展示使用者、管理者及互動紀錄。
-
-\begin{reportfigure}
-    \centering
-    \includegraphics[
-        width=0.95\textwidth,
-        height=0.29\textheight,
-        keepaspectratio
-    ]{fig3_erd_user_interaction.png}
-    \caption{使用者與互動功能 ER Diagram}
-    \label{fig:erd-user}
-\end{reportfigure}
-
 系統以 \texttt{USER} 表示一般使用者，並透過 \texttt{ADMIN} 表示具有額外管理權限的使用者。
 使用者可對評價進行按讚、收藏與留言，其中按讚與收藏分別透過 \texttt{REMARK\_LIKE} 與
 \texttt{BOOKMARK} 表示多對多關係。
@@ -81,19 +43,6 @@ NTUCDB 的關聯式資料庫共包含 19 張資料表。為了清楚呈現不同
 動作、原因與時間，避免管理操作後失去歷史資訊。
 
 \subsubsection{成績分布資料}
-
-圖~\ref{fig:erd-grade} 展示成績分布的投稿及審核關係。
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[
-        width=0.90\textwidth,
-        height=0.22\textheight,
-        keepaspectratio
-    ]{fig4_erd_grade_report.png}
-    \caption{成績分布資料 ER Diagram}
-    \label{fig:erd-grade}
-\end{figure}
 
 \texttt{GRADE\_REPORT} 儲存特定開課班次的成績分布，包含班級人數及十個成績等第的比例。
 每份成績資料對應一個 \texttt{COURSE\_OFFERING}，並記錄投稿使用者、審核管理者與審核狀態。
@@ -105,223 +54,271 @@ Admin 可審核他人投稿，也可將有誤的公開資料改為
 \texttt{Rejected}，並記錄審核者與時間。
 Admin 不得核准或退回自己的投稿，包含投稿後才取得 Admin 身分者。
 
+\begin{reportfigure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.43\textheight,keepaspectratio]{fig1_erd_course_offering.png}
+    \caption{課程與開課班次 ER Diagram}
+    \label{fig:erd-course}
+\end{reportfigure}
+\begin{reportfigure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.43\textheight,keepaspectratio]{fig2_erd_remark.png}
+    \caption{課程評價 ER Diagram}
+    \label{fig:erd-remark}
+\end{reportfigure}
+\begin{reportfigure}
+    \centering
+    \includegraphics[width=0.95\textwidth,height=0.42\textheight,keepaspectratio]{fig3_erd_user_interaction.png}
+    \caption{使用者與互動功能 ER Diagram}
+    \label{fig:erd-user}
+\end{reportfigure}
+\begin{reportfigure}
+    \centering
+    \includegraphics[width=0.90\textwidth,height=0.24\textheight,keepaspectratio]{fig4_erd_grade_report.png}
+    \caption{成績分布資料 ER Diagram}
+    \label{fig:erd-grade}
+\end{reportfigure}
+
 \subsection{關聯式資料庫綱要}
 
 圖~\ref{fig:relational-schema} 列出 19 張表的主要欄位及全部主、外鍵。
 圖中依功能分為兩欄：左欄為課程、成績與站外來源，右欄為帳號、評價與管理紀錄；
-每張表依序列出 PK、FK（箭頭指向參照的主鍵，括號內為刪除規則）與其餘欄位。
-複合外鍵依欄位順序對應目標表的 PK，外鍵更新統一為 CASCADE。完整欄位見表~\ref{tab:data-dictionary}。
+每張表依序列出 PK、FK（箭頭指向參照的主鍵）與其餘欄位。
+複合外鍵依欄位順序對應目標表的 PK。完整欄位及外鍵的刪除規則見表~\ref{tab:data-dictionary}。
 
 \begin{reportfigure}
     \centering
     \includegraphics[page=1,width=\linewidth]{relational-schema-fields.pdf}
-    \caption{NTUCDB 關聯式綱要。外鍵刪除規則：R 為 RESTRICT、C 為 CASCADE、N 為 SET NULL。}
+    \caption{NTUCDB 關聯式綱要}
     \label{fig:relational-schema}
 \end{reportfigure}
-\begin{figure}[!t]
+\begin{reportfigure}
     \centering
     \includegraphics[page=2,width=\linewidth]{relational-schema-fields.pdf}\par
     \small 圖~\ref{fig:relational-schema}（續）
-\end{figure}
+\end{reportfigure}
 
 \subsection{資料字典}
 
 ER 圖的 \texttt{USER} 在 PostgreSQL 實作為 \texttt{app\_user}，以避開保留字。
-表~\ref{tab:data-dictionary} 列出全部欄位。PK 為主鍵，FK 為外鍵，UQ 為唯一；
-未標「可空」即為必填。父表同名欄位為 FK 預設目標，例外見下文。
-值域以具名 CHECK 實作；各表的代理主鍵採 IDENTITY，評價子表沿用父鍵。
-為節省篇幅，表格分左右兩欄排列，外鍵的參照目標見圖~\ref{fig:relational-schema}。
+表~\ref{tab:data-dictionary} 列出各表欄位，各列依序為欄位、型態，以及鍵、空值與限制。PK 為主鍵，FK 為外鍵，UQ 為唯一；未標「可空」即為必填，
+值域以具名 CHECK 實作，代理主鍵採 IDENTITY。各表下方的 Referential triggers 列出外鍵參照的表（皆參照其主鍵）
+及 On Delete 規則，所有外鍵的 On Update 都設定為 Cascade；無法以 CHECK 或 UNIQUE 表達的規則以 trigger 實作，列在所屬的表中。
 
-\begin{multicols}{2}[\captionof{table}{NTUCDB 資料字典（各列依序為欄位、型態，以及鍵、空值與限制）}\label{tab:data-dictionary}]\raggedcolumns
-\footnotesize\setlength{\tabcolsep}{1.5pt}\renewcommand{\arraystretch}{0.92}
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{app\_user}}} \\ \midrule
-\texttt{user\_id} & \texttt{bigint} & PK \\
-\texttt{username} & \texttt{varchar(30)} & UQ \\
-\texttt{email} & \texttt{varchar(100)} & UQ \\
-\texttt{password\_hash} & \texttt{varchar(255)} &  \\
-\texttt{account\_status} & \texttt{varchar(10)} & Active, Suspended, Deleted \\
-\texttt{created\_at} & \texttt{timestamptz} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{admin}}} \\ \midrule
-\texttt{admin\_id} & \texttt{bigint} & PK \\
-\texttt{user\_id} & \texttt{bigint} & FK、UQ \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{department}}} \\ \midrule
-\texttt{dept\_code} & \texttt{varchar(10)} & PK \\
-\texttt{dept\_name} & \texttt{varchar(50)} & UQ \\
-\texttt{college\_name} & \texttt{varchar(50)} &  \\
-\texttt{status} & \texttt{varchar(10)} & Active, Deleted \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{instructor}}} \\ \midrule
-\texttt{instructor\_id} & \texttt{bigint} & PK \\
-\texttt{instructor\_name} & \texttt{varchar(50)} &  \\
-\texttt{dept\_code} & \texttt{varchar(10)} & FK、可空 \\
-\texttt{status} & \texttt{varchar(10)} & Active, Deleted \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{course}}} \\ \midrule
-\texttt{course\_code} & \texttt{varchar(10)} & PK \\
-\texttt{course\_identifier} & \texttt{varchar(12)} & UQ \\
-\texttt{course\_name} & \texttt{varchar(100)} &  \\
-\texttt{credits} & \texttt{smallint} & \(\ge\) 0 \\
-\texttt{dept\_code} & \texttt{varchar(10)} & FK \\
-\texttt{merged\_into} & \texttt{varchar(10)} & FK、可空；\(\ne\) \texttt{course\_code} \\
-\texttt{ai\_summary} & \texttt{text} & 可空 \\
-\texttt{ai\_summary\_\allowbreak updated\_at} & \texttt{timestamptz} & 可空 \\
-\texttt{status} & \texttt{varchar(10)} & Active, Deleted \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{course\_term}}} \\ \midrule
-\texttt{course\_code} & \texttt{varchar(10)} & PK、FK \\
-\texttt{academic\_year} & \texttt{smallint} & PK \\
-\texttt{term} & \texttt{smallint} & PK；1, 2, 3 \\
-\texttt{course\_name} & \texttt{varchar(100)} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{course\_offering}}} \\ \midrule
-\texttt{offering\_id} & \texttt{bigint} & PK \\
-\texttt{course\_code} & \texttt{varchar(10)} & FK、UQ2 \\
-\texttt{academic\_year} & \texttt{smallint} & FK、UQ2、UQ1 \\
-\texttt{term} & \texttt{smallint} & FK、UQ2、UQ1；1, 2, 3 \\
-\texttt{serial\_no} & \texttt{varchar(10)} & UQ1 \\
-\texttt{class\_code} & \texttt{varchar(10)} & 可空、UQ2 \\
-\texttt{schedule\_text} & \texttt{varchar(100)} & 可空 \\
-\texttt{location\_text} & \texttt{varchar(50)} & 可空 \\
-\texttt{status} & \texttt{varchar(10)} & Active, Cancelled \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{offering\_instructor}}} \\ \midrule
-\texttt{offering\_id} & \texttt{bigint} & PK、FK \\
-\texttt{instructor\_id} & \texttt{bigint} & PK、FK \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{remark}}} \\ \midrule
-\texttt{remark\_id} & \texttt{bigint} & PK \\
-\texttt{offering\_id} & \texttt{bigint} & FK \\
-\texttt{quality\_score} & \texttt{smallint} & 1–5 \\
-\texttt{coolness\_score} & \texttt{smallint} & 1–5 \\
-\texttt{sweetness\_score} & \texttt{smallint} & 1–5 \\
-\texttt{substance\_score} & \texttt{smallint} & 1–5 \\
-\texttt{score\_source} & \texttt{varchar(10)} & User, AI, Admin \\
-\texttt{status} & \texttt{varchar(10)} & Pending, Published, Rejected, Hidden, Deleted \\
-\texttt{like\_count} & \texttt{int} & \(\ge\) 0 \\
-\texttt{created\_at} & \texttt{timestamptz} &  \\
-\texttt{updated\_at} & \texttt{timestamptz} &  \\
-\texttt{published\_at} & \texttt{timestamptz} & 可空 \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{remark\_tag}}} \\ \midrule
-\texttt{remark\_id} & \texttt{bigint} & PK、FK \\
-\texttt{tag} & \texttt{varchar(30)} & PK \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{internal\_review}}} \\ \midrule
-\texttt{remark\_id} & \texttt{bigint} & PK、FK \\
-\texttt{author\_id} & \texttt{bigint} & FK \\
-\texttt{content} & \texttt{text} &  \\
-\texttt{is\_anonymous} & \texttt{boolean} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{external\_article}}} \\ \midrule
-\texttt{article\_id} & \texttt{bigint} & PK \\
-\texttt{platform} & \texttt{varchar(20)} & PTT, Dcard \\
-\texttt{original\_url} & \texttt{varchar(500)} & UQ \\
-\texttt{title} & \texttt{varchar(200)} &  \\
-\texttt{posted\_at} & \texttt{timestamptz} & 可空 \\
-\texttt{crawled\_at} & \texttt{timestamptz} &  \\
-\texttt{is\_multi\_course} & \texttt{boolean} &  \\
-\texttt{status} & \texttt{varchar(10)} & Active, Broken, Removed \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{external\_review}}} \\ \midrule
-\texttt{remark\_id} & \texttt{bigint} & PK、FK \\
-\texttt{article\_id} & \texttt{bigint} & FK \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{comment}}} \\ \midrule
-\texttt{comment\_id} & \texttt{bigint} & PK \\
-\texttt{remark\_id} & \texttt{bigint} & FK \\
-\texttt{user\_id} & \texttt{bigint} & FK \\
-\texttt{content} & \texttt{varchar(1000)} &  \\
-\texttt{status} & \texttt{varchar(10)} & Visible, Hidden, Deleted \\
-\texttt{created\_at} & \texttt{timestamptz} &  \\
-\texttt{updated\_at} & \texttt{timestamptz} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{bookmark}}} \\ \midrule
-\texttt{user\_id} & \texttt{bigint} & PK、FK \\
-\texttt{remark\_id} & \texttt{bigint} & PK、FK \\
-\texttt{created\_at} & \texttt{timestamptz} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{remark\_like}}} \\ \midrule
-\texttt{user\_id} & \texttt{bigint} & PK、FK \\
-\texttt{remark\_id} & \texttt{bigint} & PK、FK \\
-\texttt{created\_at} & \texttt{timestamptz} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{moderation\_log}}} \\ \midrule
-\texttt{log\_id} & \texttt{bigint} & PK \\
-\texttt{remark\_id} & \texttt{bigint} & FK \\
-\texttt{admin\_id} & \texttt{bigint} & FK \\
-\texttt{action} & \texttt{varchar(15)} & Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move \\
-\texttt{reason} & \texttt{varchar(200)} & 可空 \\
-\texttt{action\_at} & \texttt{timestamptz} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{comment\_moderation\_log}}} \\ \midrule
-\texttt{log\_id} & \texttt{bigint} & PK \\
-\texttt{comment\_id} & \texttt{bigint} & FK \\
-\texttt{admin\_id} & \texttt{bigint} & FK \\
-\texttt{action} & \texttt{varchar(10)} & Hide, Restore \\
-\texttt{reason} & \texttt{varchar(200)} & 可空 \\
-\texttt{action\_at} & \texttt{timestamptz} &  \\
-\bottomrule
-\end{tabular}\par\smallskip
-\noindent\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.365\linewidth}p{.285\linewidth}>{\raggedright\arraybackslash}p{.31\linewidth}@{}}
-\multicolumn{3}{@{}l}{\textbf{\texttt{grade\_report}}} \\ \midrule
-\texttt{report\_id} & \texttt{bigint} & PK \\
-\texttt{class\_size} & \texttt{int} & 可空；\(>0\) \\
-\texttt{pct\_a\_plus}～\texttt{pct\_f} & \texttt{numeric(5,2)} & 可空；各 0–100 \\
-\multicolumn{3}{@{}>{\raggedright\arraybackslash}p{.96\linewidth}@{}}{\quad 十欄依序為 A+、A、A$-$、B+、B、B$-$、C+、C、C$-$、F 的比例} \\
-\texttt{offering\_id} & \texttt{bigint} & FK \\
-\texttt{submitter\_id} & \texttt{bigint} & FK \\
-\texttt{reviewer\_id} & \texttt{bigint} & FK、可空 \\
-\texttt{status} & \texttt{varchar(10)} & Pending, Published, Rejected \\
-\texttt{submitted\_at} & \texttt{timestamptz} &  \\
-\texttt{reviewed\_at} & \texttt{timestamptz} & 可空 \\
-\bottomrule
-\end{tabular}\par\smallskip
+\begin{multicols}{2}[\captionof{table}{NTUCDB 資料字典}\label{tab:data-dictionary}]\raggedcolumns
+\footnotesize\linespread{1.0}\selectfont
+\ddname{department}
+\ddrow{\texttt{dept\_code}}{\texttt{varchar(10)}}{PK}
+\ddrow{\texttt{dept\_name}}{\texttt{varchar(50)}}{UQ}
+\ddrow{\texttt{college\_name}}{\texttt{varchar(50)}}{}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Active, Deleted}
+\ddend
+\ddname{instructor}
+\ddrow{\texttt{instructor\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{instructor\_name}}{\texttt{varchar(50)}}{}
+\ddrow{\texttt{dept\_code}}{\texttt{varchar(10)}}{FK、可空}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Active, Deleted}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{dept\_code} \(\rightarrow\) \texttt{department}}{Set Null}
+\ddend
+\ddname{course}
+\ddrow{\texttt{course\_code}}{\texttt{varchar(10)}}{PK}
+\ddrow{\texttt{course\_identifier}}{\texttt{varchar(12)}}{UQ}
+\ddrow{\texttt{course\_name}}{\texttt{varchar(100)}}{}
+\ddrow{\texttt{credits}}{\texttt{smallint}}{\(\ge\) 0}
+\ddrow{\texttt{dept\_code}}{\texttt{varchar(10)}}{FK}
+\ddrow{\texttt{merged\_into}}{\texttt{varchar(10)}}{FK、可空；\(\ne\) \texttt{course\_code}}
+\ddrow{\texttt{ai\_summary}}{\texttt{text}}{可空}
+\ddrow{\texttt{ai\_summary\_\allowbreak updated\_at}}{\texttt{timestamptz}}{可空}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Active, Deleted}
+\ddmid
+\ddwide{Trigger：沿 \texttt{merged\_into} 鏈往下走不得回到自己（整併不成環）}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{dept\_code} \(\rightarrow\) \texttt{department}}{Restrict}
+\ddref{\texttt{merged\_into} \(\rightarrow\) \texttt{course}}{Restrict}
+\ddend
+\ddname{course\_term}
+\ddrow{\texttt{course\_code}}{\texttt{varchar(10)}}{PK、FK}
+\ddrow{\texttt{academic\_year}}{\texttt{smallint}}{PK}
+\ddrow{\texttt{term}}{\texttt{smallint}}{PK；1, 2, 3}
+\ddrow{\texttt{course\_name}}{\texttt{varchar(100)}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{course\_code} \(\rightarrow\) \texttt{course}}{Restrict}
+\ddend
+\ddname{course\_offering}
+\ddrow{\texttt{offering\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{course\_code}}{\texttt{varchar(10)}}{FK、UQ2}
+\ddrow{\texttt{academic\_year}}{\texttt{smallint}}{FK、UQ2、UQ1}
+\ddrow{\texttt{term}}{\texttt{smallint}}{FK、UQ2、UQ1；1, 2, 3}
+\ddrow{\texttt{serial\_no}}{\texttt{varchar(10)}}{UQ1}
+\ddrow{\texttt{class\_code}}{\texttt{varchar(10)}}{可空、UQ2}
+\ddrow{\texttt{schedule\_text}}{\texttt{varchar(100)}}{可空}
+\ddrow{\texttt{location\_text}}{\texttt{varchar(50)}}{可空}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Active, Cancelled}
+\ddmid
+\ddwide{UQ1：Unique (\texttt{academic\_year}, \texttt{term}, \texttt{serial\_no})}
+\ddwide{UQ2：Unique (\texttt{course\_code}, \texttt{academic\_year}, \texttt{term}, \texttt{class\_code})，視 NULL 為相同}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{(course\_code, academic\_year, term)} \(\rightarrow\) \texttt{course\_term}}{Restrict}
+\ddend
+\ddname{offering\_instructor}
+\ddrow{\texttt{offering\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{instructor\_id}}{\texttt{bigint}}{PK、FK}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{offering\_id} \(\rightarrow\) \texttt{course\_offering}}{Cascade}
+\ddref{\texttt{instructor\_id} \(\rightarrow\) \texttt{instructor}}{Restrict}
+\ddend
+\ddname{app\_user}
+\ddrow{\texttt{user\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{username}}{\texttt{varchar(30)}}{UQ}
+\ddrow{\texttt{email}}{\texttt{varchar(100)}}{UQ}
+\ddrow{\texttt{password\_hash}}{\texttt{varchar(255)}}{}
+\ddrow{\texttt{account\_status}}{\texttt{varchar(10)}}{Active, Suspended, Deleted}
+\ddrow{\texttt{created\_at}}{\texttt{timestamptz}}{}
+\ddend
+\ddname{admin}
+\ddrow{\texttt{admin\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{user\_id}}{\texttt{bigint}}{FK、UQ}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{user\_id} \(\rightarrow\) \texttt{app\_user}}{Cascade}
+\ddend
+\ddname{remark}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{offering\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{quality\_score}}{\texttt{smallint}}{1–5}
+\ddrow{\texttt{coolness\_score}}{\texttt{smallint}}{1–5}
+\ddrow{\texttt{sweetness\_score}}{\texttt{smallint}}{1–5}
+\ddrow{\texttt{substance\_score}}{\texttt{smallint}}{1–5}
+\ddrow{\texttt{score\_source}}{\texttt{varchar(10)}}{User, AI, Admin}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Pending, Published, Rejected, Hidden, Deleted}
+\ddrow{\texttt{like\_count}}{\texttt{int}}{\(\ge\) 0}
+\ddrow{\texttt{created\_at}}{\texttt{timestamptz}}{}
+\ddrow{\texttt{updated\_at}}{\texttt{timestamptz}}{}
+\ddrow{\texttt{published\_at}}{\texttt{timestamptz}}{可空}
+\ddmid
+\ddwide{Trigger：每筆評價在 \texttt{internal\_review} 與 \texttt{external\_review} 中恰有一列，交易提交時檢查}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{offering\_id} \(\rightarrow\) \texttt{course\_offering}}{Restrict}
+\ddend
+\ddname{remark\_tag}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{tag}}{\texttt{varchar(30)}}{PK}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Cascade}
+\ddend
+\ddname{internal\_review}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{author\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{content}}{\texttt{text}}{}
+\ddrow{\texttt{is\_anonymous}}{\texttt{boolean}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Cascade}
+\ddref{\texttt{author\_id} \(\rightarrow\) \texttt{app\_user}}{Restrict}
+\ddend
+\ddname{external\_article}
+\ddrow{\texttt{article\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{platform}}{\texttt{varchar(20)}}{PTT, Dcard}
+\ddrow{\texttt{original\_url}}{\texttt{varchar(500)}}{UQ}
+\ddrow{\texttt{title}}{\texttt{varchar(200)}}{}
+\ddrow{\texttt{posted\_at}}{\texttt{timestamptz}}{可空}
+\ddrow{\texttt{crawled\_at}}{\texttt{timestamptz}}{}
+\ddrow{\texttt{is\_multi\_course}}{\texttt{boolean}}{}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Active, Broken, Removed}
+\ddend
+\ddname{external\_review}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{article\_id}}{\texttt{bigint}}{FK}
+\ddmid
+\ddwide{Trigger：同一篇文章下未刪除的站外評價，班次不得重複}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Cascade}
+\ddref{\texttt{article\_id} \(\rightarrow\) \texttt{external\_article}}{Restrict}
+\ddend
+\ddname{comment}
+\ddrow{\texttt{comment\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{user\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{content}}{\texttt{varchar(1000)}}{}
+\ddrow{\texttt{status}}{\texttt{varchar(10)}}{Visible, Hidden, Deleted}
+\ddrow{\texttt{created\_at}}{\texttt{timestamptz}}{}
+\ddrow{\texttt{updated\_at}}{\texttt{timestamptz}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Restrict}
+\ddref{\texttt{user\_id} \(\rightarrow\) \texttt{app\_user}}{Restrict}
+\ddend
+\ddname{bookmark}
+\ddrow{\texttt{user\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{created\_at}}{\texttt{timestamptz}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{user\_id} \(\rightarrow\) \texttt{app\_user}}{Cascade}
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Cascade}
+\ddend
+\ddname{remark\_like}
+\ddrow{\texttt{user\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK、FK}
+\ddrow{\texttt{created\_at}}{\texttt{timestamptz}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{user\_id} \(\rightarrow\) \texttt{app\_user}}{Cascade}
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Cascade}
+\ddend
+\ddname{moderation\_log}
+\ddrow{\texttt{log\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{remark\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{admin\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{action}}{\texttt{varchar(15)}}{Create, Approve, Reject, Hide, Delete, Restore, EditScore, EditTag, Move}
+\ddrow{\texttt{reason}}{\texttt{varchar(200)}}{可空}
+\ddrow{\texttt{action\_at}}{\texttt{timestamptz}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Restrict}
+\ddref{\texttt{admin\_id} \(\rightarrow\) \texttt{admin}}{Restrict}
+\ddend
+\ddname{comment\_moderation\_log}
+\ddrow{\texttt{log\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{comment\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{admin\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{action}}{\texttt{varchar(10)}}{Hide, Restore}
+\ddrow{\texttt{reason}}{\texttt{varchar(200)}}{可空}
+\ddrow{\texttt{action\_at}}{\texttt{timestamptz}}{}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{comment\_id} \(\rightarrow\) \texttt{comment}}{Restrict}
+\ddref{\texttt{admin\_id} \(\rightarrow\) \texttt{admin}}{Restrict}
+\ddend
+\ddname{grade\_report}
+\ddrow{\texttt{report\_id}}{\texttt{bigint}}{PK}
+\ddrow{\texttt{class\_size}}{\texttt{int}}{可空；\(>0\)}
+\ddrow{\texttt{pct\_a\_plus}～\texttt{pct\_f}}{\texttt{numeric(5,2)}}{可空；各 0–100}
+\ddwide{\quad 十欄依序為 A+、A、A$-$、B+、B、B$-$、C+、C、C$-$、F 的比例}
+\ddrow{\texttt{offering\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{submitter\_id}}{\texttt{bigint}}{FK}
+\ddrow{\texttt{reviewer\_id}}{\texttt{bigint}}{FK、可空}
+\penalty0 \ddrow{\texttt{status}}{\texttt{varchar(10)}}{Pending, Published, Rejected}
+\ddrow{\texttt{submitted\_at}}{\texttt{timestamptz}}{}
+\ddrow{\texttt{reviewed\_at}}{\texttt{timestamptz}}{可空}
+\ddmid
+\ddwide{Check：十個比例至少一項有值，合計不得超過 102}
+\ddmid
+\ddref{Referential triggers}{On Delete}\ddmid
+\ddref{\texttt{offering\_id} \(\rightarrow\) \texttt{course\_offering}}{Restrict}
+\ddref{\texttt{submitter\_id} \(\rightarrow\) \texttt{app\_user}}{Restrict}
+\ddref{\texttt{reviewer\_id} \(\rightarrow\) \texttt{admin}}{Restrict}
+\ddend
 \end{multicols}
-
-同表多個 PK 欄合成一個主鍵。班次的 UQ1 為學年、學期與流水號，
-UQ2 為課號、學年、學期與分班代碼，後者視 NULL 為相同。
-班次以課號、學年與學期組成外鍵參照 \texttt{course\_term}。
-\texttt{merged\_into} 參照課程主鍵；\texttt{author\_id}、
-\texttt{submitter\_id} 參照使用者主鍵，\texttt{reviewer\_id} 參照 Admin 主鍵。
-十個成績比例至少一項有值，合計不得超過 102。Trigger 檢查評價互斥且完全特化、
-同站外文章與班次的未刪除評價唯一，以及課程整併不得成環。
 
 \subsection{ER 模型轉為關聯表與刪除策略}
 
@@ -332,10 +329,8 @@ UQ2 為課號、學年、學期與分班代碼，後者視 NULL 為相同。
 
 主檔、帳號、評價、留言、站外文章及成績以狀態保留歷史；課程學期列保留，
 管理紀錄只新增。只有收藏、按讚、標籤及授課關係可由業務操作移除。
-外鍵刪除預設 RESTRICT，教師的系所外鍵為 SET NULL，外鍵更新均為 CASCADE。
-刪除時 CASCADE 的外鍵只有下列幾個，因為這些從屬列離開父列就沒有意義：
-\texttt{admin} 的 \texttt{user\_id}；\texttt{offering\_instructor} 的 \texttt{offering\_id}；
-\texttt{remark\_tag} 與兩種評價子表的 \texttt{remark\_id}；收藏與按讚表的兩個外鍵。
+各外鍵的刪除規則見表~\ref{tab:data-dictionary}：預設 RESTRICT，仍有歷史資料參照的列無法實際刪除；教師的系所外鍵為 SET NULL；
+設為 CASCADE 的只有管理者、授課關係、標籤、評價子表、收藏與按讚，因為這些從屬列離開父列就沒有意義。
 
 \subsection{正規化分析}
 
@@ -406,14 +401,14 @@ Neon PostgreSQL（交易）\qquad MongoDB Atlas（事件）
 \begin{enumerate}
 \setlength{\itemsep}{0pt}
 \item \textbf{訪客：}在首頁或搜尋頁輸入關鍵字（例如「密碼學」）→ 套用學期、標籤、分數門檻與排序，
-結果列出符合的課程（圖~\ref{fig:u01-search}）→ 開啟課程頁，查看基本資料、四項平均分數、AI 摘要、
+結果列出符合的課程（見第~\ref{sec:frontend-ops} 節的圖~\ref{fig:u01-search}）→ 開啟課程頁，查看基本資料、四項平均分數、AI 摘要、
 歷年班次、站內外評價與各班次成績分布；以舊課號進入時自動導向整併後的課程。
 \item \textbf{會員：}登入 → 在發表評價頁依序選學期、課程與班次，填四項分數、內文及是否匿名 →
-送出後畫面提示待審（圖~\ref{fig:review-submitted}）→ 在課程頁對公開評價按讚、收藏或留言 →
+送出後畫面提示待審（見第~\ref{sec:frontend-ops} 節的圖~\ref{fig:review-submitted}）→ 在課程頁對公開評價按讚、收藏或留言 →
 在投稿成績頁填十個等第比例，送出後顯示直接公開或待審 → 在「我的頁面」查看自己的評價、
 留言、投稿與收藏，並可修改或撤回。
 \item \textbf{Admin：}由頁首的「後臺」進入 → 在評價管理依課號篩選待審評價，檢視後核准或退回
-（圖~\ref{fig:w14-review}）→ 在管理紀錄確認操作 → 視需要審核成績、處理站外文章、整併課程、
+（見第~\ref{sec:frontend-ops} 節的圖~\ref{fig:w14-review}）→ 在管理紀錄確認操作 → 視需要審核成績、處理站外文章、整併課程、
 維護主檔或停權帳號 → 在分析頁調整參數並執行 X01～X05、N01、N02。
 \end{enumerate}
 
