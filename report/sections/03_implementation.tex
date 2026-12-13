@@ -152,8 +152,7 @@ OFFSET %(offset)s::int
 當 \texttt{sort=newest}，前兩個排序欄位皆為 NULL，因此依發表時間及評價 ID 降冪。
 
 \paragraph{U06 班次成績分布}
-API-14，查詢某課程所有班次的公開成績。
-同一班次依投稿時間及投稿 ID 取最新一份作預設顯示。
+API-14，查詢某課程各班次的公開成績，同一班次預設顯示最新一份。
 \begin{reportcode}{ReportSQL}{U06 班次最新成績判定（節錄）}
 ROW_NUMBER() OVER (
     PARTITION BY offering.offering_id
@@ -163,14 +162,17 @@ ROW_NUMBER() OVER (
 
 \paragraph{W-14 審核評價}
 API-30／31，兩位 Admin 帶同一份待審評價的版本時間，
-分別送出核准與退回。交易先鎖評價，再依狀態與版本更新。
-\begin{reportcode}{ReportSQL}{W-14 條件式更新評價}
-UPDATE remark
-SET status = %(to_status)s,
-    published_at = CASE WHEN %(publish)s THEN now() ELSE published_at END
+分別送出核准與退回。交易先鎖評價，依狀態與版本更新並寫管理紀錄。
+\begin{reportcode}{ReportSQL}{W-14 審核交易（簡化）\label{code:w14}}
+BEGIN; -- READ COMMITTED
+SELECT status, updated_at FROM remark -- 鎖定後檢查，不符則 ROLLBACK 回 409
+WHERE remark_id = %(remark_id)s FOR UPDATE; -- 後到者在此等待
+UPDATE remark SET status = %(to_status)s -- ... published_at
 WHERE remark_id = %(remark_id)s AND status = 'Pending'
-  AND updated_at = %(expected_updated_at)s
-RETURNING remark_id, status, published_at
+  AND updated_at = %(expected_updated_at)s; -- 條件再確認一次
+INSERT INTO moderation_log (remark_id, admin_id, action, reason, action_at)
+VALUES (%(remark_id)s, %(admin_id)s, %(action)s, %(reason)s, now());
+COMMIT; -- 提交後才送出 SSE 通知
 \end{reportcode}
 一般會員送出 IM3008 評價後，系統提示等待審核（圖~\ref{fig:review-submitted}）。
 圖~\ref{fig:w14-review} 顯示審核前的待審評價及操作按鈕。T-02 的併行測試見第~\ref{sec:perf} 章。
