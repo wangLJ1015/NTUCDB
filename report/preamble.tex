@@ -27,6 +27,13 @@
 \usepackage{array}
 \usepackage{hyperref}
 \usepackage{amsmath}
+\usepackage{multicol}
+\usepackage{caption}
+\captionsetup{skip=4pt,labelsep=quad}
+\captionsetup[table]{position=top,skip=3pt}
+
+% 英文詞不在行尾斷字
+\hyphenation{Admin PostgreSQL MongoDB}
 
 
 
@@ -36,13 +43,18 @@
 
 
 % 依照助教範例
-\renewcommand{\baselinestretch}{1.15}
+\renewcommand{\baselinestretch}{1.08}
 \setlength{\parskip}{5pt}
 \setlength{\parindent}{22pt}
 \setlength{\emergencystretch}{5em}
 
 
-% 超連結
+% 超連結。引用的來源都指向交付快照 5fad330；\srcpath 直接印出檔案路徑，
+% 讓印出的報告也看得到出處，選填的第一個參數是行號錨點，例如 [\#L208]。
+\newcommand{\reportSource}[2]{%
+  \href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330c8238e5c829ac16169e0167f9c13a0bf7/#1}{#2}}
+\newcommand{\srcpath}[2][]{%
+  \href{https://github.com/wangLJ1015/NTUCDB/blob/5fad330c8238e5c829ac16169e0167f9c13a0bf7/#2#1}{\nolinkurl{#2}}}
 \hypersetup{
     colorlinks=true,
     linkcolor=black,
@@ -59,9 +71,30 @@
   \par\smallskip\noindent\begin{minipage}{\linewidth}\def\@captype{table}}
   {\end{minipage}\par\smallskip}
 \makeatother
+% 資料字典：每列是一個段落，表格可在欄位列之間分欄，避免整張表被推到下一欄而留白；
+% 註記列與 Referential triggers 一律跟著前一列。
+\newcommand{\ddname}[1]{\par\vspace{3pt}\noindent\textbf{\texttt{#1}}\par\nobreak\vspace{1.5pt}\hrule height .6pt\nobreak\vspace{2pt}\nobreak}
+\newcommand{\ddrow}[3]{\nobreak\noindent\parbox[t]{.365\linewidth}{\raggedright\strut#1\strut}\hfill
+  \parbox[t]{.285\linewidth}{\raggedright\strut#2\strut}\hfill
+  \parbox[t]{.31\linewidth}{\raggedright\strut#3\strut}\par}
+\newcommand{\ddwide}[1]{\nobreak\noindent\parbox[t]{\linewidth}{\raggedright\strut#1\strut}\par}
+\newcommand{\ddref}[2]{\nobreak\noindent\parbox[t]{.64\linewidth}{\raggedright\strut#1\strut}\hfill
+  \parbox[t]{.32\linewidth}{\raggedright\strut#2\strut}\par}
+\newcommand{\ddmid}{\nobreak\vspace{1pt}\hrule height .3pt\nobreak\vspace{2pt}\nobreak}
+\newcommand{\ddend}{\nobreak\vspace{1pt}\hrule height .6pt\vspace{2pt}}
+% 程式碼標題至少要和前幾行在同一頁。不用 needspace：它的 \penalty-100
+% 在 raggedbottom 下會成為最便宜的分頁點，造成整段提早換頁。
+\makeatletter
+\newcommand{\reportneedspace}[1]{\par\penalty\z@\begingroup
+  \setlength{\dimen@}{#1}\dimen@ii\pagegoal\advance\dimen@ii-\pagetotal
+  \ifdim\dimen@>\dimen@ii\ifdim\dimen@ii>\z@\vfil\fi\break\fi\endgroup}
+\makeatother
+% 第三章的案例標題（\paragraph）後面緊接說明與程式碼，不讓標題單獨留在頁尾。
+\usepackage{etoolbox}
+\pretocmd{\paragraph}{\reportneedspace{7\baselineskip}}{}{}
 \newcounter{reportcode}
 \newcommand{\reportcodetitle}[1]{%
-  \par\ifdim\dimexpr\pagegoal-\pagetotal\relax<4\baselineskip\newpage\fi
+  \reportneedspace{5\baselineskip}
   \refstepcounter{reportcode}\smallskip
   \noindent\textbf{程式碼 \thereportcode\quad #1}\par\nobreak}
 \newif\ifreportlistings
@@ -69,11 +102,18 @@
 \ifreportlistings
   \usepackage{listings}
   \lstdefinestyle{reportcode}{
-    basicstyle=\ttfamily\small\linespread{1.03}\selectfont,
+    basicstyle=\ttfamily\footnotesize\linespread{1.0}\selectfont,
     keywordstyle=\color{blue!55!black},
     frame=l, framesep=3pt, xleftmargin=5pt, breaklines=true,
     columns=fullflexible, keepspaces=true, showstringspaces=false,
     aboveskip=2pt, belowskip=3pt
+  }
+  % 預設的 SQL 關鍵字不含下列幾個，補上以統一上色
+  \lstdefinelanguage{ReportSQL}[]{SQL}{
+    morekeywords={OFFSET,RETURNING,ROW_NUMBER,OVER,FILTER,PARTITION,
+      CONFLICT,NOTHING,RECURSIVE,LATERAL,MATERIALIZED,COALESCE,RANK,
+      ARRAY_AGG,EXISTS,NULLS,FIRST,LAST,BOOLEAN,BIGINT,NUMERIC,IS,ANY},
+    sensitive=false
   }
   \lstnewenvironment{reportcode}[2]{\reportcodetitle{#2}%
     \lstset{style=reportcode,language=#1}}{}
