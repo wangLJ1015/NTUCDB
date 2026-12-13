@@ -134,7 +134,7 @@ OFFSET %(offset)s::integer;
 \end{figure}
 
 \paragraph{U02 課程詳情}
-API-11，輸入課號 \texttt{EnvE7001}。遞迴查詢沿課程整併鏈尋找最終課程。
+API-11，輸入課號，透過遞迴查詢沿課程整併鏈找出最終課程。
 \begin{reportcode}{ReportSQL}{U02 追蹤整併鏈（節錄）}
 FROM forward_chain fc
 JOIN course parent
@@ -192,9 +192,8 @@ RETURNING remark_id, status, published_at
 \end{reportfigure}
 
 \paragraph{W-04 發表站內評價}
-API-16，會員在圖~\ref{fig:review-submitted} 的 IM3008 班次送出四項分數與內文。
+API-16，會員對某班次送出四項分數與評價內文。
 交易先對有效班次取共用鎖，再建立待審主列及子列。核准後才另排背景工作擷取並寫入標籤。
-匿名投稿測試驗證回傳 201、保留作者且公開時間為空。
 \par\noindent\begin{minipage}{\linewidth}
 \begin{reportcode}{ReportSQL}{W-04 鎖班次並建立待審主列與子列（簡化）}
 SELECT status, course_code FROM course_offering
@@ -213,7 +212,7 @@ VALUES (%(remark_id)s, %(author_id)s, %(content)s, %(is_anonymous)s);
 
 \paragraph{W-07 按讚}
 API-19，登入者指定一份公開評價。同一交易只有實際插入一列時才把評價的
-\texttt{like\_count} 加一；API 測試重複按讚仍只有一筆關係。
+\texttt{like\_count} 加一。
 \begin{reportcode}{ReportSQL}{W-07 插入關係後更新計數（簡化 SQL）}
 INSERT INTO remark_like (user_id, remark_id, created_at)
 VALUES (%(user_id)s, %(remark_id)s, now())
@@ -225,7 +224,6 @@ UPDATE remark SET like_count = like_count + 1 WHERE remark_id = %(remark_id)s;
 \paragraph{W-12 投稿成績}
 API-26，輸入班次、人數及等第分布。交易鎖定班次並檢查為有效後，
 Admin 投稿直接公開並記錄審核者及時間；一般會員僅在同班無公開資料時直接公開，其餘待審。
-測試以 40 人、A 比例 30.5\% 驗證首份回 201 公開、次份待審。
 \begin{reportcode}{ReportSQL}{W-12 鎖班次、檢查及寫入（簡化欄位）}
 SELECT status, course_code FROM course_offering
 WHERE offering_id = %(offering_id)s FOR NO KEY UPDATE;
@@ -260,7 +258,8 @@ ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
 \end{minipage}\par
 表~\ref{tab:x01-gap} 的落差為甜度百分位減去 A$-$ 以上比例（A+、A、A$-$ 合計）的百分位。
 正值表示口碑比實際給分更甜，選課者可能高估；負值表示實際給分比口碑更甜，這門課可能被低估。
-兩種情況都可提醒選課者，並邀請修過的學生補評價。
+業務經營者可優先檢視落差大的課程，例如 AI 從站外文章擷取的甜度分數是否有誤，必要時修改分數；
+也可邀請修過的學生補評價。
 
 \begin{table}[!htbp]
 \centering\small
@@ -276,7 +275,7 @@ ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
 \end{table}
 
 \paragraph{X03 系所評價覆蓋率}
-查詢 113 至 114 學年度、全部學院，按系所統計有公開評價的課程。
+查詢指定學年度區間（後臺預設 113 至 114 學年度）、全部學院，按系所統計有公開評價的課程。
 先篩出期間內有有效班次的課程，彙總每門課的公開評價，再按系所計算覆蓋率並排名。
 \par\noindent\begin{minipage}{\linewidth}
 \begin{reportcode}{ReportSQL}{X03 系所覆蓋率（節錄）}
