@@ -4,7 +4,9 @@
 #   docker compose down -v          # 停止並刪除資料（下次 up 會重新還原）
 #
 # 只在本機使用：連接埠只綁在 127.0.0.1，資料庫不設密碼（trust）。
-# 為了不和本機已安裝的資料庫衝突，對外的埠是 55432 與 57017。
+# 為了不和本機已安裝的資料庫衝突，對外的埠是 15432 與 17017。不用 49152 以上的埠：那是 Windows
+# 的動態連接埠範圍，Hyper-V／WSL 會從中保留一段（例如 55379–55478），落在裡面時容器無法啟動。
+# 這兩個埠也被占用時，在 .env 設 NTUCDB_PG_PORT、NTUCDB_MONGO_PORT，並把 .env 連線字串的埠一起改。
 # 連線設定見 docker/local.env.example；安裝步驟見 README.md。
 
 name: ntucdb
@@ -17,7 +19,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_HOST_AUTH_METHOD: trust
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${NTUCDB_PG_PORT:-15432}:5432"
     volumes:
       - ./backups:/backups:ro
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
@@ -33,7 +35,7 @@ services:
   mongo:
     image: mongo:8.0.20
     ports:
-      - "127.0.0.1:57017:27017"
+      - "127.0.0.1:${NTUCDB_MONGO_PORT:-17017}:27017"
     volumes:
       - ./backups:/backups:ro
       - ./docker/mongo:/docker-entrypoint-initdb.d:ro

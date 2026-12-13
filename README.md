@@ -90,7 +90,8 @@ docker compose up -d --wait
 ```
 
 - 第一次執行會下載 `postgres:18.7` 與 `mongo:8.0.20` 映像檔，並從 `backups/ntucdb_pg.sql.gz`、`backups/ntucdb_mongo.archive.gz` 還原資料，兩個資料庫都還原完成後指令才結束（視網路而定，約 1～3 分鐘）。之後再執行只是啟動，不會重新還原。
-- PostgreSQL 在 `127.0.0.1:55432`，MongoDB 在 `127.0.0.1:57017`，只有本機連得到，沒有設定密碼。用這兩個埠是為了不和本機已安裝的資料庫衝突。
+- PostgreSQL 在 `127.0.0.1:15432`，MongoDB 在 `127.0.0.1:17017`，只有本機連得到，沒有設定密碼。用這兩個埠是為了不和本機已安裝的資料庫衝突，也避開 Windows 的動態連接埠範圍（49152 以上，Hyper-V／WSL 會從中保留一段）。
+- 啟動時出現連接埠被占用或無法綁定（例如 `bind: An attempt was made to access a socket in a way forbidden by its access permissions`），可以用 `netsh int ipv4 show excludedportrange protocol=tcp` 查看 Windows 保留的範圍。換埠的方法：在 `.env` 加上 `NTUCDB_PG_PORT=<埠>`、`NTUCDB_MONGO_PORT=<埠>`，並把 `.env` 中連線字串的 `15432`、`17017` 改成同樣的埠。
 - 還原時另外建立 API 用的 `ntucdb_api` 角色（只有 DML 權限）與自動測試用的空資料庫 `ntucdb_test`（[`docker/postgres/10_restore.sh`](docker/postgres/10_restore.sh)）。
 - `docker compose ps` 查看狀態（兩個服務都是 `healthy`）。要回到剛還原的狀態時，執行 `docker compose down -v`（刪除容器與資料）再重新 `up`。
 
@@ -237,13 +238,13 @@ curl "http://localhost:8000/api/departments"
 2. 建立 `.env.perf`（不進版控），只放這個資料庫的連線。量測工具只連這份設定檔，和 `.env` 的資料庫相同時拒絕執行，所以不會把大量資料寫進第 3 步還原的資料庫。
 
    ```powershell
-   Set-Content -Path .env.perf -Value "DATABASE_URL_DIRECT=postgresql://postgres@127.0.0.1:55432/ntucdb_perf"
+   Set-Content -Path .env.perf -Value "DATABASE_URL_DIRECT=postgresql://postgres@127.0.0.1:15432/ntucdb_perf"
    ```
 
    macOS 與 Linux：
 
    ```bash
-   echo "DATABASE_URL_DIRECT=postgresql://postgres@127.0.0.1:55432/ntucdb_perf" > .env.perf
+   echo "DATABASE_URL_DIRECT=postgresql://postgres@127.0.0.1:15432/ntucdb_perf" > .env.perf
    ```
 
 3. 產生大量資料（一個交易以 `COPY` 寫入，之後 `VACUUM ANALYZE`）。`--as-of` 是 `performance.md` 1.2 節記錄的資料「現在」，給同一個值才會抽出同一串亂數：
