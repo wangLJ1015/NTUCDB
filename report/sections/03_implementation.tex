@@ -79,8 +79,7 @@ MongoDB 的行為資料以固定種子生成，並於 2026 年 12 月 3 日寫�
 本節列出前臺及管理操作八項（讀取 U01、U02、U04、U06；寫入 W-04、W-07、W-12、W-14），
 以及分析五項（X01、X03、X05、N01、N02），其中 N01、N02 使用 MongoDB。
 各操作的 HTTP 方法、路徑與參數見 \srcpath{docs/spec/api_spec.md}。
-\footnote{\raggedright 讀取案例標記的 P12 為 12 月 10 日唯讀量測；分頁可多取一列判斷下一頁。}
-W-14 引用開發環境的操作紀錄，合約測試案例使用固定測試資料。
+\footnote{\raggedright 查詢檔位於 \texttt{backend/app/sql/queries/}，API 測試位於 \texttt{backend/tests/}，檔名列於各案例。}
 
 \subsubsection{前臺及管理功能}\label{sec:frontend-ops}
 
@@ -142,10 +141,9 @@ JOIN course parent
   ON parent.course_code = fc.merged_into
 WHERE NOT parent.course_code::text = ANY(fc.visited)
 \end{reportcode}
-\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L22}{P12} 回傳 1 列課程詳情。
 
 \paragraph{U04 評價列表}
-API-13，以 \texttt{LAW5562} 查詢最新公開評價，第一頁回傳 12 列（\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L26}{P12}）。
+API-13，查詢某門課依發表時間排序的第一頁公開評價。
 \begin{reportcode}{ReportSQL}{U04 排序與分頁（節錄）}
 ORDER BY sort_likes DESC, sort_score DESC, published_at DESC, remark_id DESC
 LIMIT %(limit)s::int
@@ -154,7 +152,8 @@ OFFSET %(offset)s::int
 當 \texttt{sort=newest}，前兩個排序欄位皆為 NULL，因此依發表時間及評價 ID 降冪。
 
 \paragraph{U06 班次成績分布}
-API-14，依投稿時間及 ID 標記各班次最新公開成績。\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L28}{P12} 查 \texttt{EnvE7001} 全部班次，回傳 0 列；\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/backend/tests/queries/test_u06.py\#L13}{合約測試} 查 \texttt{CS1010}，兩班共四份公開成績，每班各標記一份最新。
+API-14，查詢某課程所有班次的公開成績。
+同一班次依投稿時間及投稿 ID 取最新一份作預設顯示。
 \begin{reportcode}{ReportSQL}{U06 班次最新成績判定（節錄）}
 ROW_NUMBER() OVER (
     PARTITION BY offering.offering_id
@@ -259,7 +258,9 @@ WHERE gr.status = 'Published'
 ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
 \end{reportcode}
 \end{minipage}\par
-表~\ref{tab:x01-gap} 的落差為甜度百分位減去 A$-$ 以上比例百分位。其中高分包含 A+、A、A$-$。正值表示口碑較甜，負值表示實際給分相對較甜，可供選課者參考。
+表~\ref{tab:x01-gap} 的落差為甜度百分位減去 A$-$ 以上比例（A+、A、A$-$ 合計）的百分位。
+正值表示口碑比實際給分更甜，選課者可能高估；負值表示實際給分比口碑更甜，這門課可能被低估。
+兩種情況都可提醒選課者，並邀請修過的學生補評價。
 
 \begin{table}[!htbp]
 \centering\small
@@ -279,10 +280,13 @@ ORDER BY gr.offering_id, gr.submitted_at DESC, gr.report_id DESC
 先篩出期間內有有效班次的課程，彙總每門課的公開評價，再按系所計算覆蓋率並排名。
 \par\noindent\begin{minipage}{\linewidth}
 \begin{reportcode}{ReportSQL}{X03 系所覆蓋率（節錄）}
--- ... course_stats: one row per eligible course
+WITH target_courses AS (...), -- 期間內至少有一個 Active 班次的有效課程
+period_remarks AS (...),        -- 期間內班次上的公開評價
+course_stats AS (...),          -- 每門課的公開評價數；... 站內外、讚、留言、收藏
 dept_stats AS (
     SELECT cs.dept_code, COUNT(*) AS course_count,
         COUNT(*) FILTER (WHERE cs.remark_count > 0) AS covered_course_count
+    -- ... 各項計數加總
     FROM course_stats AS cs GROUP BY cs.dept_code
 ), ratios AS (
     SELECT ds.*, ROUND(ds.covered_course_count::numeric / ds.course_count, 4)
@@ -297,7 +301,8 @@ JOIN department AS d ON d.dept_code = ra.dept_code
 ORDER BY coverage_rank, d.dept_code
 \end{reportcode}
 \end{minipage}\par
-\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L39}{P12} 回傳 237 列系所結果，可依覆蓋率安排投稿推廣。
+覆蓋率是有公開評價的課程數除以符合期間條件的課程數，
+業務經營者可優先向覆蓋率較低的系所推廣投稿。
 
 \paragraph{X05 標籤共現}
 取全部評價類型、至少共現 2 次的前 20 組。
@@ -309,7 +314,8 @@ round(
     4
 ) AS lift,
 \end{reportcode}
-\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L41}{P12} 回傳 20 組。Lift 大於 1 表示共現多於獨立預期，可用於檢視標籤推薦。
+Lift 大於 1 表示共現多於獨立出現時的預期，
+可據此檢視標籤分類及推薦規則。
 
 \paragraph{N01 零結果搜尋詞}
 使用後臺預設日期範圍，取至少 3 次零結果的前 20 個詞。
@@ -331,7 +337,8 @@ MongoDB 只保留最近一次搜尋仍無結果的詞，依零結果的不同訪
   {"$limit":"%(limit)s"}
 ]
 \end{reportcode}
-\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L42}{P12} 最近 30 天回傳 20 個詞，可用於查找缺漏課名、舊課名對照或同義詞。
+根據此分析，經常無結果的詞可優先交叉核對課程主檔，
+判斷是否缺課程資料、舊課名對照或同義詞。
 
 \paragraph{N02 高瀏覽但評價少的課程}
 使用相同日期範圍，先依訪客數取前 100 個課號。
@@ -351,7 +358,9 @@ MongoDB 只保留最近一次搜尋仍無結果的詞，依零結果的不同訪
   {"$limit":"%(top_n)s"}
 ]
 \end{reportcode}
-MongoDB 依課號回傳瀏覽數及不同訪客數，API 將課號、瀏覽數、訪客數三組陣列交給 PostgreSQL。SQL 歸併最終課號，統計公開與近期評價、篩選後計算名次；跨舊課號的訪客可能重複，加總是上限估計。\href{https://github.com/wangLJ1015/NTUCDB/blob/e648ac92e9f812ca7f5e10a7b1fb929d00e60f5c/docs/report/perf/mvp/results.md\#L43}{P12} 的 MongoDB／SQL 分別回傳 100／20 列；表~\ref{tab:n02-results} 是另一日期區間的後臺畫面，供經營者挑選優先補評價的課程。
+MongoDB 回傳各課號的瀏覽數與不同訪客數，API 再把課號、瀏覽數、訪客數三組陣列交給 PostgreSQL，
+由 SQL 歸併到最終課號、統計公開與近期評價並排名；跨舊課號的訪客可能重複計算，因此訪客數是上限估計。
+業務經營者可將瀏覽多但沒有公開評價的課程，列為優先蒐集站外文章的對象（表~\ref{tab:n02-results}）。
 
 \begin{table}[!htbp]
 \centering\small
