@@ -44,6 +44,7 @@ def test_redacts_password_hashes_and_real_emails_and_counts_rows() -> None:
         "tables": {"app_user": 3, "remark": 2, "bookmark": 0},
         "redacted_passwords": 1,
         "redacted_emails": 1,
+        "dropped_neon_options": 0,
     }
     assert "$2b$" not in out and "example.com" not in out
     assert "2\tadmin1\tadmin1@ntucdb.invalid\t!\tActive\t2026-11-01\n" in out
@@ -53,6 +54,27 @@ def test_redacts_password_hashes_and_real_emails_and_counts_rows() -> None:
     )
     assert out == expected
     assert len(out.splitlines()) == len(DUMP.splitlines())
+
+
+def test_drops_neon_column_options_only() -> None:
+    """Neon 的 SET (pg_attver=…) 只有 postgres:18.7 認得；刪掉後其他行一字不改。"""
+    neon = (
+        "ALTER TABLE ONLY public.admin ALTER COLUMN admin_id SET (pg_attver=51095856);\n"
+        "ALTER TABLE ONLY public.app_user ALTER COLUMN user_id SET (pg_attver=51107072);\n"
+    )
+    dump = DUMP.replace("SET client_encoding = 'UTF8';\n", "SET client_encoding = 'UTF8';\n" + neon)
+    out, stats = run(dump)
+    assert stats["dropped_neon_options"] == 2
+    assert "pg_attver" not in out
+    assert out == run(DUMP)[0]
+    out, stats = run(dump.replace("\n", "\r\n"))
+    assert stats["dropped_neon_options"] == 2 and "pg_attver" not in out
+
+
+def test_rejects_an_unrecognized_neon_option() -> None:
+    dump = "ALTER TABLE ONLY public.admin ALTER COLUMN admin_id SET (pg_attver=1, n_distinct=5);\n"
+    with pytest.raises(sb.BackupError, match="pg_attver"):
+        run(dump)
 
 
 def test_column_order_comes_from_the_copy_header() -> None:
