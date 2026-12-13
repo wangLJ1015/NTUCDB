@@ -238,7 +238,7 @@ ER 圖的 \texttt{USER} 在 PostgreSQL 實作為 \texttt{app\_user}，以避開�
 \ddrow{\texttt{remark\_id}}{\texttt{bigint}}{PK、FK}
 \ddrow{\texttt{article\_id}}{\texttt{bigint}}{FK}
 \ddmid
-\ddwide{Trigger：同一篇文章下未刪除的站外評價，班次不得重複}
+\ddwide{G-10：檢查站外子列新增／更新及 \texttt{remark.offering\_id} 實際變更，阻擋未刪除的同文章同班次重複。單改 \texttt{remark.status} 不觸發。}
 \ddmid
 \ddref{Referential triggers}{On Delete}\ddmid
 \ddref{\texttt{remark\_id} \(\rightarrow\) \texttt{remark}}{Cascade}

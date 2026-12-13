@@ -34,11 +34,7 @@ I3 建在 (\texttt{offering\_id}, \texttt{like\_count DESC})，供 U04 依讚數
 U04 依讚數排序的是 \texttt{CASE} 運算式，用不到 I3，而且 \texttt{like\_count} 進入索引後，
 按讚的更新無法再走 HOT 更新。
 
-表~\ref{tab:index-perf} 為主要查詢的量測結果\footnote{\raggedright 案例名稱為「查詢代號-參數情境」：
-\texttt{-all} 為不給篩選條件、依平均分數排序取第一頁（API 預設），\texttt{-q} 為關鍵字「微積分」，
-\texttt{-tags} 為標籤「涼課」「甜課」且平均分數 \(\ge\) 3.5；X02（教師跨學期品質趨勢）的
-\texttt{-all} 為後臺預設參數（每學期至少 3 篇、前 10 位教師）。表~\ref{tab:query-opt} 沿用相同名稱。}；
-共用緩衝區命中頁數指執行時由 PostgreSQL 快取取得的資料頁次數。
+表~\ref{tab:index-perf} 與表~\ref{tab:query-opt} 的 U01 案例中，\texttt{-all} 取無篩選、依平均分數排序的第一頁；\texttt{-q} 搜尋「微積分」；\texttt{-tags} 選「涼課」「甜課」且均分 \(\ge 3.5\)。X02-all 用後臺預設（每學期至少 3 篇、前 10 位教師）。
 
 \begin{table}[htbp]
 \centering
@@ -57,9 +53,8 @@ U01-all & 585.1 ms & 580.0 ms & 0.9\% \\
 \end{tabular}
 \end{table}
 
-X01 與 X02-all 使用 I1 後，共用緩衝區命中頁數減少約 75\%，執行時間降低約 20\%。
-相較之下，U01 的共用緩衝區命中頁數雖減少約 15\%，但執行時間沒有明顯改善，
-表示增加索引未必能解決查詢效能瓶頸。
+I1 使 X01 與 X02-all 的共用緩衝區命中頁數減少約 75\%、執行時間減少約 20\%；
+U01 的命中頁數減少約 15\%，執行時間近似，瓶頸見下一節。
 
 索引也有代價。I1 額外占用約 5.4 MiB；\texttt{remark} 多一個索引後，按讚時更新
 \texttt{like\_count} 的中位數時間比沒有候選索引時慢約 27～50\%（每列多約 1.6～2.7 µs）。
@@ -92,8 +87,7 @@ U01-tags & 38,826.3 ms & 162.3 ms & 99.6\% \\
 \end{table}
 
 替代寫法在三種情境下皆達到 p95 小於 300 ms 的效能目標，而且不再產生暫存檔讀寫。
-在 production 分支實測 \texttt{U01-tags} 也有明顯改善，p95 從 705.9 ms 降至
-45.0 ms，達到 200 ms 門檻。
+P12 在 production 的 \texttt{U01-tags} PostgreSQL 執行時間 p95 由 705.9 降至 45.0 ms（門檻 200 ms），不含 API 往返。兩輪均未套用 I1；2026/12/10 量測後才透過 migration 0005 部署，隨後重匯繳交備份。
 
 另外，N02 的原 MongoDB 寫法用 \texttt{\$addToSet} 累積每門課訪客，
 在 production 分支約 30 萬筆瀏覽事件下超過分組的 100 MB 記憶體上限。
