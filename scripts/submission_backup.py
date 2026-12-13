@@ -18,6 +18,9 @@ create 的步驟：
    * `email` 不是 `<username>@ntucdb.invalid` 的一律換成這個值。合成資料本來就是這個格式，
      所以實際改到的是合成資料以外的帳號（包括 admin1、admin2）。
    只改這兩欄，筆數不變。各表的筆數直接由備份檔中 COPY 區塊的列數算出。
+   另外刪掉 Neon 匯出的欄位設定 `ALTER TABLE ONLY … ALTER COLUMN … SET (pg_attver=…);`：
+   這是 Neon 自己的設定，`postgres:18.7` 映像檔接受，但 18.6 以前的 PostgreSQL 不認得，
+   以單一交易還原時整個停下來。刪掉不影響結構與資料，助教用任何版本的 psql 都能還原。
    `--original-dir` 另外保留一份未遮蔽的備份（純文字 SQL 與同一份 MongoDB 封存檔），作為
    production 的災難復原用；這個目錄必須不進版控（例如 wangLJ1015 本機的 data/backups/）。
 2. `mongodump --archive --gzip`（scripts/mongo_backup.py）。本機沒有 MongoDB Database Tools 時，
@@ -63,6 +66,10 @@ REDACTED = "!"
 EMAIL_DOMAIN = "@ntucdb.invalid"
 
 COPY_RE = re.compile(r"^COPY public\.(\w+) \((.*)\) FROM stdin;$")
+# Neon 匯出的欄位設定，vanilla PostgreSQL（18.6 以前）不認得
+NEON_OPTION_RE = re.compile(
+    r"^ALTER TABLE ONLY public\.\S+ ALTER COLUMN \S+ SET \(pg_attver=\d+\);$"
+)
 
 
 class BackupError(Exception):
@@ -76,16 +83,23 @@ class BackupError(Exception):
 
 def redact_dump(lines: Iterable[str]) -> Iterator[str | dict[str, Any]]:
     """逐行處理 pg_dump 的純文字輸出。產生處理後的每一行，最後產生一個統計 dict：
-    {"tables": {表: 列數}, "redacted_passwords": n, "redacted_emails": n}。"""
+    {"tables": {表: 列數}, "redacted_passwords": n, "redacted_emails": n,
+    "dropped_neon_options": n}。"""
     counts: dict[str, int] = {}
     redacted = 0
     redacted_emails = 0
+    dropped = 0
     table: str | None = None
     hash_index: int | None = None
     user_index = email_index = 0
     for line in lines:
         content = line.rstrip("\r\n")
         if table is None:
+            if NEON_OPTION_RE.match(content):
+                dropped += 1
+                continue
+            if "pg_attver" in content:
+                raise BackupError(f"無法處理的 Neon 欄位設定：{content[:120]}")
             match = COPY_RE.match(content)
             if match:
                 table = match.group(1)
@@ -117,7 +131,12 @@ def redact_dump(lines: Iterable[str]) -> Iterator[str | dict[str, Any]]:
         yield line
     if table is not None:
         raise BackupError(f"備份檔在 {table} 的 COPY 區塊中途結束")
-    yield {"tables": counts, "redacted_passwords": redacted, "redacted_emails": redacted_emails}
+    yield {
+        "tables": counts,
+        "redacted_passwords": redacted,
+        "redacted_emails": redacted_emails,
+        "dropped_neon_options": dropped,
+    }
 
 
 def write_redacted_gzip(source: Path, output: Path) -> dict[str, Any]:
@@ -293,6 +312,7 @@ def cmd_create(args: argparse.Namespace) -> int:
             "tables": stats["tables"],
             "redacted_passwords": stats["redacted_passwords"],
             "redacted_emails": stats["redacted_emails"],
+            "dropped_neon_options": stats["dropped_neon_options"],
         },
         "mongodb": {
             **file_info(mongo_out),

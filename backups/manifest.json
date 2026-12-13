@@ -1,10 +1,10 @@
 {
-  "created_at": "2026-12-13T09:40:24+00:00",
+  "created_at": "2026-12-13T09:54:58+00:00",
   "source_env_file": ".env.prod",
   "postgres": {
     "file": "ntucdb_pg.sql.gz",
-    "bytes": 3771029,
-    "sha256": "5cfaa5e3509c50634fce81fc550eb0604c03ef6686d62ce89296fc90f636ed66",
+    "bytes": 3770112,
+    "sha256": "09b57205cf0effa6bfe4a03dd11dcbb996d5effb4f04322e7ffc2b5475a0ef8f",
     "server_version": "18.7 (1a43115)",
     "pg_dump_version": "18.6",
     "tables": {
@@ -29,7 +29,8 @@
       "remark_tag": 22020
     },
     "redacted_passwords": 2,
-    "redacted_emails": 0
+    "redacted_emails": 0,
+    "dropped_neon_options": 111
   },
   "mongodb": {
     "file": "ntucdb_mongo.archive.gz",
