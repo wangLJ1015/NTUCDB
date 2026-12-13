@@ -165,11 +165,11 @@ API-30／31，兩位 Admin 帶同一份待審評價的版本時間，
 分別送出核准與退回。交易先鎖評價，依狀態與版本更新並寫管理紀錄。
 \begin{reportcode}{ReportSQL}{W-14 審核交易（簡化）\label{code:w14}}
 BEGIN; -- READ COMMITTED
-SELECT status, updated_at FROM remark
+SELECT status, updated_at FROM remark -- 鎖定後檢查，不符則 ROLLBACK 回 409
 WHERE remark_id = %(remark_id)s FOR UPDATE; -- 後到者在此等待
 UPDATE remark SET status = %(to_status)s -- ... published_at
 WHERE remark_id = %(remark_id)s AND status = 'Pending'
-  AND updated_at = %(expected_updated_at)s; -- 不符則 ROLLBACK，回 409
+  AND updated_at = %(expected_updated_at)s; -- 條件再確認一次
 INSERT INTO moderation_log (remark_id, admin_id, action, reason, action_at)
 VALUES (%(remark_id)s, %(admin_id)s, %(action)s, %(reason)s, now());
 COMMIT; -- 提交後才送出 SSE 通知
